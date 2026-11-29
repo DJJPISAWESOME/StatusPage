@@ -1,24 +1,16 @@
-// When a breaking story may make sound on the Board, and how loudly.
-// Adjust SOUND_SCHEDULE to the school's bell schedule.
+// When a breaking story may make sound on the Board. There is no bell schedule:
+// sound plays on weekdays during the day and stays silent at night and on weekends.
 import { WARREN, localParts } from './board-weather.js';
 
-export const SOUND_SCHEDULE = Object.freeze({
-  timezone: WARREN.timezone,
-  // Before and after school: full sting and voice.
-  dayStart: [6, 30], dayEnd: [17, 0],
-  // Class time: a soft chime, no voice.
-  classStart: [7, 45], classEnd: [14, 30]
-});
+export const SOUND_SCHEDULE = Object.freeze({ timezone: WARREN.timezone, start: [7, 0], end: [18, 0] });
 
 const minutes = ([h, m]) => h * 60 + m;
 
-/** 'full', 'chime' or 'silent' for this moment. Nights and weekends are silent. */
+/** 'full' (sting and spoken headline) or 'silent' for this moment. */
 export function breakingMode(now = Date.now(), schedule = SOUND_SCHEDULE) {
   const local = localParts(now / 1000, schedule.timezone), at = local.hour * 60 + local.minute;
   if (['Sat', 'Sun'].includes(local.weekday)) return 'silent';
-  if (at < minutes(schedule.dayStart) || at >= minutes(schedule.dayEnd)) return 'silent';
-  if (at >= minutes(schedule.classStart) && at < minutes(schedule.classEnd)) return 'chime';
-  return 'full';
+  return at >= minutes(schedule.start) && at < minutes(schedule.end) ? 'full' : 'silent';
 }
 
 /**

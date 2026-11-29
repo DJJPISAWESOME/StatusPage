@@ -1,7 +1,7 @@
 import { servicePageDuration, serviceSlot, boardSummary, issuePages, ago, until } from './board-services.js';
 import { renderPowerMap } from './power-map.js';
 import { appendNetworkFeed, visibleNetworkASNs } from './network-report.js';
-import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, restOfDay, schoolDayOutlook, modelDailyHighs, weekWatch, localParts } from './board-weather.js';
+import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, restOfDay, modelDailyHighs, weekWatch, localParts } from './board-weather.js';
 import { renderNetworkWatch } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
 import { breakingMode, createBreakingGate } from './board-sound.js';
@@ -222,7 +222,7 @@ export function initTV({ api, setAudioDuck }) {
     if (!active) return; const version = ++newsVersion;
     try {
       const data = await api('/api/news'); if (!active || version !== newsVersion) return; news = data;
-      // New breaking stories get the breaking sound, within the school-day schedule and limits.
+      // New breaking stories get the breaking sound, within quiet hours and limits.
       const story = breakingGate.pick(news.breaking || []), mode = breakingMode();
       if (story && mode !== 'silent') sound.breaking(story, mode);
     }
@@ -412,9 +412,7 @@ export function initTV({ api, setAudioDuck }) {
     metrics.append(metric('Wind',`${wind} ${number(data.wind_speed_10m,' mph')}`.trim()),metric('Wind gusts',number(data.wind_gusts_10m,' mph')),metric('Humidity',number(data.relative_humidity_2m,'%')),metric('Dew point',number(data.dew_point_2m,'°F')),metric('Pressure',pressure),metric('Visibility',visibility),metric('UV index',uv),metric('Cloud cover',number(data.cloud_cover,'%')),metric('Today’s rain chance',number(daily?.precipitation_probability_max?.[day],'%')));
     const side=node('aside','mc-weather-side');
     const parts=restOfDay(forecast.conditions.hourly);
-    if(parts.length){const box=node('section','mc-weather-box');box.append(node('h3','','Rest of today'));for(const part of parts){const row=node('div','mc-part');row.append(node('span','',part.name),node('b','',condition(part.code)),node('strong','',number(part.temperature,'°')),node('small','',`${number(part.rain,'%')} rain`));box.append(row);}side.append(box);}
-    const school=schoolDayOutlook(forecast.conditions.hourly);
-    if(school){const box=node('section','mc-weather-box mc-school');box.append(node('h3','',`School day · ${school.label}`));for(const moment of school.moments){const row=node('div','mc-part');row.append(node('span','',`${moment.label} ${moment.hour%12||12}:${String(moment.minute).padStart(2,'0')}`),node('b','',condition(moment.code)),node('strong','',number(moment.temperature,'°')),node('small','',`${number(moment.rain,'%')} rain`));box.append(row);}side.append(box);}
+    if(parts.length){const box=node('section','mc-weather-box');box.append(node('h3','','Rest of today & tomorrow'));for(const part of parts){const row=node('div','mc-part');row.append(node('span','',part.tomorrow?`Tomorrow ${part.name.toLowerCase()}`:part.name),node('b','',condition(part.code)),node('strong','',number(part.temperature,'°')),node('small','',`${number(part.rain,'%')} rain`));box.append(row);}side.append(box);}
     main.append(hero,metrics);if(side.childElementCount)main.append(side);content.append(main);
     const length=Number.isFinite(daily?.daylight_duration?.[day])?`${Math.floor(daily.daylight_duration[day]/3600)} h ${Math.round(daily.daylight_duration[day]%3600/60)} m`:'—';
     const air=forecast.air?.available?`${Math.round(forecast.air.aqi)} · ${forecast.air.aqi<=50?'good':forecast.air.aqi<=100?'moderate':forecast.air.aqi<=150?'unhealthy for sensitive groups':'unhealthy'}`:'Unavailable';

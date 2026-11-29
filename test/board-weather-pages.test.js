@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { restOfDay, schoolDayOutlook, modelDailyHighs, weekWatch, localParts } from '../public/board-weather.js';
+import { restOfDay, modelDailyHighs, weekWatch, localParts } from '../public/board-weather.js';
 
 // Sunday 2026-11-29 12:00 ET = 17:00 UTC
 const now = Date.parse('2026-11-29T17:00:00Z');
@@ -17,16 +17,11 @@ test('local parts use the board time zone', () => {
 
 test('rest of today groups the next hours into day parts', () => {
   const parts = restOfDay(hourly, now);
-  assert.deepEqual(parts.map(p => p.name), ['Afternoon', 'Evening', 'Overnight', 'Morning']);
+  assert.deepEqual(parts.map(p => p.name), ['Afternoon', 'Evening', 'Overnight', 'Morning', 'Afternoon', 'Evening']);
+  assert.equal(restOfDay(hourly, now, 'America/New_York', 4).length, 4);
+  assert.deepEqual(parts.map(p => p.tomorrow), [false, false, false, true, true, true]);
   assert.ok(Number.isFinite(parts[0].temperature));
   assert.equal(parts[0].code, 3);
-});
-
-test('school-day outlook skips the weekend and finds Monday', () => {
-  const outlook = schoolDayOutlook(hourly, now);
-  assert.equal(outlook.label, 'Mon');
-  assert.deepEqual(outlook.moments.map(m => m.label), ['Buses', 'Lunch & recess', 'Dismissal']);
-  assert.equal(outlook.moments[0].temperature, 40 + 12); // Mon 07:00 ET = 12:00 UTC
 });
 
 test('AI model daily highs and agreement', () => {

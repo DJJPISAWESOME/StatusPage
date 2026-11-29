@@ -290,3 +290,8 @@
 .mc-diag-side{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
 .tv-board .tv-probe{flex:none;padding:12px 20px;gap:8px}
 @media(max-width:1100px){.mc-diag{grid-template-columns:minmax(0,1fr)}}
+
+/* Rest of today & tomorrow fills the weather side column. */
+.mc-weather-side>.mc-weather-box:only-child{flex:1;justify-content:space-between}
+.mc-weather-side>.mc-weather-box:only-child .mc-part{flex:1;align-items:center}
+.mc-weather-side>.mc-weather-box:only-child .mc-part strong{font-size:26px}

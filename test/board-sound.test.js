@@ -4,11 +4,12 @@ import { breakingMode, createBreakingGate } from '../public/board-sound.js';
 import { createBoardAlerts, spokenBreaking, stingLength } from '../public/board-alerts.js';
 
 const et = (iso) => Date.parse(iso); // times below are UTC; Eastern is UTC-5 in December
-test('breaking sound follows the school-day schedule', () => {
+test('breaking sound plays on weekday daytimes and is silent at night and on weekends', () => {
+  assert.equal(breakingMode(et('2026-11-30T11:59:00Z')), 'silent');   // Mon 6:59 AM
   assert.equal(breakingMode(et('2026-11-30T12:00:00Z')), 'full');     // Mon 7:00 AM
-  assert.equal(breakingMode(et('2026-11-30T15:00:00Z')), 'chime');    // Mon 10:00 AM, class time
-  assert.equal(breakingMode(et('2026-11-30T20:00:00Z')), 'full');     // Mon 3:00 PM
-  assert.equal(breakingMode(et('2026-12-01T02:00:00Z')), 'silent');   // Mon 9:00 PM
+  assert.equal(breakingMode(et('2026-11-30T15:00:00Z')), 'full');     // Mon 10:00 AM
+  assert.equal(breakingMode(et('2026-11-30T22:59:00Z')), 'full');     // Mon 5:59 PM
+  assert.equal(breakingMode(et('2026-11-30T23:00:00Z')), 'silent');   // Mon 6:00 PM
   assert.equal(breakingMode(et('2026-11-29T16:00:00Z')), 'silent');   // Sunday
 });
 
@@ -41,8 +42,7 @@ test('a breaking announcement mutes the radio for the sting and while speaking',
   assert.deepEqual(gains, [0], 'still muted while the headline is spoken');
   utterance.onstart(); t.mock.timers.tick(5000); assert.deepEqual(gains, [0]);
   utterance.onend(); assert.equal(gains.at(-1), 1, 'radio back afterwards');
-  alerts.breaking(story, 'chime'); assert.equal(gains.at(-1), 0); t.mock.timers.tick(5000);
-  assert.equal(gains.at(-1), 1);
+  alerts.breaking(story, 'chime'); assert.equal(gains.at(-1), 1, 'unknown styles are ignored');
   // Speech that never starts (blocked by the browser) unmutes after 3 seconds.
   alerts.breaking(story, 'full'); t.mock.timers.tick(stingLength('full') * 1000 + 200); t.mock.timers.tick(3100);
   assert.equal(gains.at(-1), 1);

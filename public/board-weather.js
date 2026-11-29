@@ -27,13 +27,6 @@ export function weatherEffect(code,isDay=1){
   return isDay===0?'night':'sunny';
 }
 
-// School-day moments for the weather outlook. Adjust these to the district's schedule.
-export const SCHOOL_DAY = Object.freeze([
-  { label: 'Buses', hour: 7, minute: 0 },
-  { label: 'Lunch & recess', hour: 12, minute: 0 },
-  { label: 'Dismissal', hour: 14, minute: 30 }
-]);
-
 /** Local calendar parts of a Unix time (seconds) in a time zone. */
 export function localParts(stamp, timezone = WARREN.timezone) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(stamp * 1000).map(p => [p.type, p.value]));
@@ -43,39 +36,22 @@ export function localParts(stamp, timezone = WARREN.timezone) {
 const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN;
 const most = values => { const counts = new Map(); for (const v of values) if (Number.isFinite(v)) counts.set(v, (counts.get(v) || 0) + 1); return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0]; };
 
-/** The next four parts of the day (morning, afternoon, evening, overnight) from the hourly forecast. */
-export function restOfDay(hourly, now = Date.now(), timezone = WARREN.timezone) {
+/** The next parts of the day (morning, afternoon, evening, overnight) from the hourly forecast. */
+export function restOfDay(hourly, now = Date.now(), timezone = WARREN.timezone, count = 6) {
   const part = hour => hour >= 6 && hour < 12 ? 'Morning' : hour >= 12 && hour < 17 ? 'Afternoon' : hour >= 17 && hour < 21 ? 'Evening' : 'Overnight';
   const groups = [];
   (hourly?.time || []).forEach((stamp, i) => {
     if ((stamp + 3600) * 1000 <= now) return;
     const local = localParts(stamp, timezone), name = part(local.hour);
     // Overnight spans midnight, so it belongs to the evening's date.
-    const key = `${name}-${name === 'Overnight' ? localParts(stamp - 21600, timezone).date : local.date}`;
+    const date = name === 'Overnight' ? localParts(stamp - 21600, timezone).date : local.date, key = `${name}-${date}`;
     let group = groups.at(-1);
-    if (!group || group.key !== key) { if (groups.length === 4) return; group = { key, name, temps: [], rain: [], codes: [] }; groups.push(group); }
+    if (!group || group.key !== key) { if (groups.length === count) return; group = { key, name, date, temps: [], rain: [], codes: [] }; groups.push(group); }
     group.temps.push(hourly.temperature_2m?.[i]); group.rain.push(hourly.precipitation_probability?.[i]); group.codes.push(hourly.weather_code?.[i]);
   });
-  return groups.map(g => ({ name: g.name, temperature: mean(g.temps.filter(Number.isFinite)), rain: Math.max(-Infinity, ...g.rain.filter(Number.isFinite)), code: most(g.codes) }))
+  const today = localParts(now / 1000, timezone).date;
+  return groups.map(g => ({ name: g.name, tomorrow: g.date > today, temperature: mean(g.temps.filter(Number.isFinite)), rain: Math.max(-Infinity, ...g.rain.filter(Number.isFinite)), code: most(g.codes) }))
     .map(g => ({ ...g, rain: Number.isFinite(g.rain) ? g.rain : NaN }));
-}
-
-/** Forecast at each school-day moment for the next weekday whose dismissal hasn't passed. */
-export function schoolDayOutlook(hourly, now = Date.now(), timezone = WARREN.timezone, schedule = SCHOOL_DAY) {
-  const times = hourly?.time || [];
-  for (let offset = 0; offset < 8; offset++) {
-    const day = localParts(now / 1000 + offset * 86400, timezone);
-    if (['Sat', 'Sun'].includes(day.weekday)) continue;
-    const last = schedule.at(-1);
-    if (offset === 0 && (day.hour > last.hour || day.hour === last.hour && day.minute >= last.minute)) continue;
-    const moments = schedule.map(moment => {
-      const i = times.findIndex(stamp => { const local = localParts(stamp, timezone); return local.date === day.date && local.hour === moment.hour; });
-      return i < 0 ? null : { ...moment, temperature: hourly.temperature_2m?.[i], rain: hourly.precipitation_probability?.[i], wind: hourly.wind_speed_10m?.[i], code: hourly.weather_code?.[i] };
-    });
-    if (moments.some(m => !m)) return null;
-    return { label: offset === 0 ? 'Today' : day.weekday, moments };
-  }
-  return null;
 }
 
 /** Each AI model's daily high for the next days, with how far apart the models are. */

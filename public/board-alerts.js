@@ -10,11 +10,9 @@ export function preferredAlertVoice(voices=[]){
   };
   return voices.filter(voice=>/^en(?:[-_]|$)/i.test(voice.lang)).sort((a,b)=>score(b)-score(a))[0]||null;
 }
-// Original breaking-news stings, synthesized in the browser. 'full' is a rising call with a
-// held chord; 'chime' is three soft falling bells for class time.
+// Original breaking-news sting, synthesized in the browser: a rising call with a held chord.
 export const STINGS={
-  full:[...[659.3,987.8,1318.5,659.3,987.8,1318.5].map((frequency,i)=>({frequency,at:i*.11,length:.16,type:'triangle',peak:.13})),{frequency:55,at:.66,length:1.2,type:'sine',peak:.35},...[440,659.3,880].map(frequency=>({frequency,at:.7,length:1.9,type:'sawtooth',peak:.035}))],
-  chime:[1046.5,784,659.3].map((frequency,i)=>({frequency,at:i*.32,length:1.4,type:'sine',peak:.16}))
+  full:[...[659.3,987.8,1318.5,659.3,987.8,1318.5].map((frequency,i)=>({frequency,at:i*.11,length:.16,type:'triangle',peak:.13})),{frequency:55,at:.66,length:1.2,type:'sine',peak:.35},...[440,659.3,880].map(frequency=>({frequency,at:.7,length:1.9,type:'sawtooth',peak:.035}))]
 };
 export const stingLength=style=>Math.max(...STINGS[style].map(n=>n.at+n.length));
 export function spokenBreaking(story){return `Breaking from the Signal Desk. ${story.title}. Reported by ${story.source}.`;}
