@@ -15,7 +15,14 @@ export function initEnhancements({api,onChange}) {
   const backgroundAlerts=()=>preferences.alerts.enabled&&globalThis.Notification?.permission==='granted';
   function save(reset=true){preferences=savePreferences(preferences);if(reset)baseline.clear();applyLayout();onChange();}
   function applyLayout(){
-    const footer=document.querySelector('.page-footer');for(const id of preferences.panelOrder){const node=$(id);node.hidden=preferences.hiddenPanels.includes(id);footer.before(node);}
+    // Move a panel only when it is out of place. Re-inserting nodes that are already in order
+    // needlessly rebuilds layout and accessibility state (and trips a Firefox ARIA-reflection crash).
+    const footer=document.querySelector('.page-footer');let previous=null;
+    for(const id of preferences.panelOrder){
+      const node=$(id);node.hidden=preferences.hiddenPanels.includes(id);
+      if(previous?previous.nextElementSibling!==node:node.parentElement!==footer.parentElement)(previous?previous.after(node):footer.before(node));
+      previous=node;
+    }
     document.body.dataset.density=preferences.density;
   }
   async function sendNotification(service,previous,next){

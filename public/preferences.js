@@ -1,5 +1,5 @@
-export const PANELS = ['overview','services','forecast','connection-panels','integration-health','incident-history'];
-export const PANEL_NAMES = ['Overview','Services','Forecast','Connection & activity','Integration health','Observation history'];
+export const PANELS = ['overview','services','forecast','news','connection-panels','network-watch','integration-health','incident-history'];
+export const PANEL_NAMES = ['Overview','Services','Forecast','Tech news','Connection & activity','Diagnostics & network watch','Integration health','Observation history'];
 const strings = x => Array.isArray(x) ? [...new Set(x.filter(v=>typeof v==='string' && v.length<150))].slice(0,1000) : [];
 export function normalizePreferences(value = {}) {
   const v=value && typeof value==='object'?value:{}, alerts=v.alerts || {};

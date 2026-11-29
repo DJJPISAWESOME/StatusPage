@@ -3,7 +3,7 @@ export const inNorthAmerica=event=>(event.countries||[]).some(c=>NORTH_AMERICA.h
 const DAY=86400000,RECOVERY=6*3600000;
 const time=event=>Date.parse(event.lastSeen||event.start);
 export function curateNetworkEvents(events,networks,{at=Date.now(),scope='upstream',directIds=new Set(),limit=6}={}){
-  const watched=new Set(networks.map(n=>n.asn)),providers=new Set(networks.filter(n=>!n.neighboursStale).flatMap(n=>n.upstream||[]));
+  const watched=new Set(networks.map(n=>n.asn)),observed=new Set(networks.filter(n=>!n.neighboursStale).flatMap(n=>n.upstream||[])),providers=new Set([...observed,...networks.flatMap(n=>n.launch?.planned||[])]);
   const summary={collected:events.length,historical:0,unrelated:0,transitOnly:0,olderOrUnknown:0,roleUnknown:0,omittedByLimit:0,direct:0,relevant:0,shown:0};
   const direct=[],context=[];
   for(const event of events){
@@ -20,7 +20,7 @@ export function curateNetworkEvents(events,networks,{at=Date.now(),scope='upstre
     // Provider/context reports need an observation within 24h; this is a display policy, not proof of impact.
     if(!isDirect&&(!Number.isFinite(time(event))||at-time(event)>DAY)){summary.olderOrUnknown++;continue;}
     if(!isDirect&&event.type==='Potential route hijack'&&!(event.confidence>=8)){summary.olderOrUnknown++;continue;}
-    const item={...event,relevance:isDirect?(recovery?'Recent direct recovery':'Direct monitored-ASN report'):providerRole?'Observed upstream named as incident actor/victim':'Regional outage context',localImpactConfirmed:false,observationFresh:Number.isFinite(time(event))&&at-time(event)<=DAY};
+    const item={...event,relevance:isDirect?(recovery?'Recent direct recovery':'Direct monitored-ASN report'):providerRole?((routing?[event.actorASN,...(event.victimASNs||[])]:event.asns||[]).some(asn=>observed.has(asn))?'Observed upstream named as incident actor/victim':'Planned upstream named as incident actor/victim'):'Regional outage context',localImpactConfirmed:false,observationFresh:Number.isFinite(time(event))&&at-time(event)<=DAY};
     if(isDirect){direct.push(item);summary.direct++;}else context.push(item);
   }
   const sort=(a,b)=>(Number(b.confidence)||0)-(Number(a.confidence)||0)||(Number(b.prefixCount)||0)-(Number(a.prefixCount)||0)||(time(b)||0)-(time(a)||0);

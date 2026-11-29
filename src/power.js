@@ -1,4 +1,4 @@
-import { coordinates, upstream } from './security.js';
+import { coordinates, upstream, readLimited } from './security.js';
 
 // These utilities report regional totals, not a household's power status.
 const SOURCES = {
@@ -18,7 +18,7 @@ export function powerRegion(point, preferred = '') {
 
 export function parsePowerCount(html, marker) {
   // Only use a positive number with the exact source label. A redesign must fail closed.
-  const text = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ');
+  const text = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ').replace(/<[^<>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ');
   const match = text.match(marker);
   return match ? Number(match[1].replaceAll(',', '')) : null;
 }
@@ -39,7 +39,8 @@ async function officialCount(source, fetcher) {
   if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) return null;
   const length = Number(response.headers.get('content-length') || 0);
   if (length > 5_000_000) return null;
-  return parsePowerCount((await response.text()).slice(0, 5_000_000), source.marker);
+  // Read at most 5 MB even when the page sends no Content-Length.
+  return parsePowerCount(await readLimited(response, 5_000_000), source.marker);
 }
 
 export function parseLocalPower(data) {

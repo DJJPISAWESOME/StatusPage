@@ -26,3 +26,35 @@ test('four complete passes fit five minutes without accumulated timer rounding',
   }
 });
 test('empty feed retains a usable page',()=>assert.deepEqual(servicePages([],6),[[]]));
+
+import { boardSummary, issuePages, ago } from '../public/board-services.js';
+test('board summary orders issues, separates unconfirmed, and gathers notices and scheduled work', () => {
+  const now = Date.parse('2026-11-29T16:00:00Z');
+  const fresh = { checkedAt: '2026-11-29T15:59:00Z', staleAfterMs: 720000 };
+  const services = [
+    { id: 'a', name: 'Alpha', status: 'degraded', ...fresh },
+    { id: 'b', name: 'Beta', status: 'outage', ...fresh },
+    { id: 'c', name: 'Gamma', status: 'operational', notices: [{ title: 'Paris PoP rerouted' }], upcoming: [{ title: 'Later', scheduledFor: '2026-11-30T03:00:00Z' }], ...fresh },
+    { id: 'd', name: 'Delta', status: 'unknown', error: 'timed out', ...fresh },
+    { id: 'e', name: 'Echo', status: 'operational', checkedAt: '2026-11-29T15:00:00Z', staleAfterMs: 720000 },
+    { id: 'f', name: 'Foxtrot', status: 'maintenance', held: true, ...fresh }
+  ];
+  const view = boardSummary(services, now);
+  assert.deepEqual(view.issues.map(x => x.service.id), ['b', 'a', 'f']);
+  assert.deepEqual(view.unconfirmed.map(x => x.service.id), ['d', 'e']);
+  assert.deepEqual(view.held.map(x => x.service.id), ['f']);
+  assert.equal(view.verdict.tone, 'outage');
+  assert.equal(view.verdict.title, '1 outage and 1 degraded service');
+  assert.equal(view.notices[0].item.title, 'Paris PoP rerouted');
+  assert.equal(view.upcoming[0].service.id, 'c');
+  assert.equal(boardSummary([{ id: 'x', name: 'X', status: 'unknown' }], now).verdict.title, 'Status can’t be confirmed right now');
+  assert.equal(boardSummary([{ id: 'x', name: 'X', status: 'operational' }], now).verdict.title, 'All services operational');
+});
+test('issue pages and relative times', () => {
+  assert.deepEqual(issuePages([1, 2, 3], 2), [[1, 2], [3]]);
+  assert.deepEqual(issuePages([], 2), [[]]);
+  const now = Date.parse('2026-11-29T16:00:00Z');
+  assert.equal(ago('2026-11-29T15:57:00Z', now), '3 min ago');
+  assert.equal(ago('2026-11-29T13:00:00Z', now), '3 h ago');
+  assert.equal(ago('2026-11-26T16:00:00Z', now), '3 days ago');
+});

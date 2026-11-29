@@ -26,3 +26,59 @@ export function weatherEffect(code,isDay=1){
   if(code===1||code===2)return isDay===0?'night-cloudy':'partly-cloudy';
   return isDay===0?'night':'sunny';
 }
+
+/** Local calendar parts of a Unix time (seconds) in a time zone. */
+export function localParts(stamp, timezone = WARREN.timezone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(stamp * 1000).map(p => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour), minute: Number(parts.minute), weekday: parts.weekday };
+}
+
+const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN;
+const most = values => { const counts = new Map(); for (const v of values) if (Number.isFinite(v)) counts.set(v, (counts.get(v) || 0) + 1); return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0]; };
+
+/** The next parts of the day (morning, afternoon, evening, overnight) from the hourly forecast. */
+export function restOfDay(hourly, now = Date.now(), timezone = WARREN.timezone, count = 6) {
+  const part = hour => hour >= 6 && hour < 12 ? 'Morning' : hour >= 12 && hour < 17 ? 'Afternoon' : hour >= 17 && hour < 21 ? 'Evening' : 'Overnight';
+  const groups = [];
+  (hourly?.time || []).forEach((stamp, i) => {
+    if ((stamp + 3600) * 1000 <= now) return;
+    const local = localParts(stamp, timezone), name = part(local.hour);
+    // Overnight spans midnight, so it belongs to the evening's date.
+    const date = name === 'Overnight' ? localParts(stamp - 21600, timezone).date : local.date, key = `${name}-${date}`;
+    let group = groups.at(-1);
+    if (!group || group.key !== key) { if (groups.length === count) return; group = { key, name, date, temps: [], rain: [], codes: [] }; groups.push(group); }
+    group.temps.push(hourly.temperature_2m?.[i]); group.rain.push(hourly.precipitation_probability?.[i]); group.codes.push(hourly.weather_code?.[i]);
+  });
+  const today = localParts(now / 1000, timezone).date;
+  return groups.map(g => ({ name: g.name, tomorrow: g.date > today, temperature: mean(g.temps.filter(Number.isFinite)), rain: Math.max(-Infinity, ...g.rain.filter(Number.isFinite)), code: most(g.codes) }))
+    .map(g => ({ ...g, rain: Number.isFinite(g.rain) ? g.rain : NaN }));
+}
+
+/** Each AI model's daily high for the next days, with how far apart the models are. */
+export function modelDailyHighs(models = [], timezone = WARREN.timezone, now = Date.now(), days = 5) {
+  const today = localParts(now / 1000, timezone).date, byDay = new Map();
+  models.forEach((model, m) => (model.available ? model.hourly?.time || [] : []).forEach((stamp, i) => {
+    const value = model.hourly.temperature_2m?.[i]; if (!Number.isFinite(value)) return;
+    const local = localParts(stamp, timezone); if (local.date <= today) return;
+    const row = byDay.get(local.date) || { date: local.date, weekday: local.weekday, highs: models.map(() => -Infinity) };
+    row.highs[m] = Math.max(row.highs[m], value); byDay.set(local.date, row);
+  }));
+  return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, days).map(row => {
+    const highs = row.highs.map(v => Number.isFinite(v) ? v : null), known = highs.filter(v => v !== null);
+    const gap = known.length > 1 ? Math.max(...known) - Math.min(...known) : null;
+    return { ...row, highs, gap, agreement: gap === null ? 'One model' : gap <= 2 ? 'Close' : gap <= 5 ? 'Some spread' : 'Uncertain' };
+  });
+}
+
+/** Plain-language things worth noticing in the week ahead. */
+export function weekWatch(daily, timezone = WARREN.timezone) {
+  const notes = [];
+  (daily?.time || []).forEach((stamp, i) => {
+    const day = localParts(stamp + 43200, timezone).weekday;
+    if (daily.wind_gusts_10m_max?.[i] >= 35) notes.push({ day, title: `Windy ${day}`, detail: `Gusts near ${Math.round(daily.wind_gusts_10m_max[i])} mph` });
+    if (daily.temperature_2m_min?.[i] <= 32) notes.push({ day, title: `Freezing ${day} morning`, detail: `Low ${Math.round(daily.temperature_2m_min[i])}° · icy spots possible` });
+    if (daily.precipitation_probability_max?.[i] >= 70 && daily.precipitation_sum?.[i] >= 0.5) notes.push({ day, title: `Soaking rain ${day}`, detail: `${daily.precipitation_sum[i].toFixed(1)} in expected` });
+    if (daily.uv_index_max?.[i] >= 6) notes.push({ day, title: `High UV ${day}`, detail: `UV index ${Math.round(daily.uv_index_max[i])}` });
+  });
+  return notes.slice(0, 4);
+}

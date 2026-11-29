@@ -40,7 +40,9 @@ try {
   socket.send(JSON.stringify(snapshot(2000, 'unknown')));
   await page.waitForFunction(() => document.getElementById('unknown-count').textContent === '32');
   await page.locator('#board').click();
-  assert.match(await page.locator('#tv-content .tv-subtitle').textContent(), /32 unconfirmed/);
+  assert.match(await page.locator('#tv-content .tv-verdict .tv-title').textContent(), /can’t be confirmed/);
+  assert.equal(await page.locator('#tv-content .tv-tile.tv-unknown').count(), 32);
+  assert.match(await page.locator('#tv-overview').textContent(), /32 unconfirmed/);
   await mkdir('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/status-race.png' });
   assert.deepEqual(errors, []);

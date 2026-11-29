@@ -96,9 +96,9 @@ test('weather models fail independently; official alerts failure is explicit',as
 });
 test('shared weather cache keys separate coordinates and preserve fetch time',async()=>{
  const entries=new Map();const cache={async match(req){return entries.get(req.url)?.clone();},async put(req,res){entries.set(req.url,res.clone());}};let calls=0;
- const mock=async url=>{calls++;return Response.json(url.includes('/data/')?{last_run_initialisation_time:1800000000,last_run_availability_time:1800000500}:url.includes('weather.gov')?{features:[]}:url.includes('models=')?{hourly:{time:[1800000000],temperature_2m:[60]},timezone:'America/New_York'}:{current:{temperature_2m:61}});};
+ const mock=async url=>{calls++;return Response.json(url.includes('/data/')?{last_run_initialisation_time:1800000000,last_run_availability_time:1800000500}:url.includes('weather.gov')?{features:[]}:url.includes('air-quality')?{current:{us_aqi:30}}:url.includes('models=')?{hourly:{time:[1800000000],temperature_2m:[60]},timezone:'America/New_York'}:{current:{temperature_2m:61}});};
  const a=await weather({latitude:41.82,longitude:-71.41},{},mock,cache);const first=calls;const b=await weather({latitude:41.82,longitude:-71.41},{},mock,cache);assert.equal(calls,first);assert.equal(a.models[0].fetchedAt,b.models[0].fetchedAt);
- await weather({latitude:40.71,longitude:-74},{},mock,cache);assert.equal(calls,first+4); // Model metadata is shared across coordinates.
+ await weather({latitude:40.71,longitude:-74},{},mock,cache);assert.equal(calls,first+5); // Model metadata is shared across coordinates.
 });
 test('replay receipts persist and invalidate only known service after authenticated ingress',async()=>{
  const calls=[];const env={WEBHOOK_SECRETS:JSON.stringify({cloudflare:secret}),STATUS_HUB:{idFromName(){return 'x';},get(){return{async fetch(url,init){calls.push(JSON.parse(init.body));return Response.json({accepted:true},{status:202});}};}}};

@@ -1,9 +1,10 @@
-import {initAudioLeveler} from './audio-leveler.js';
-import { initRequestRadio } from './request-radio.js';
+import { createRadioControl } from './radio-control.js';
 import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
 import { initTV } from './tv.js';
+import { initDashboardExtras } from './dashboard-extras.js';
+import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 const $ = id => document.getElementById(id);
 const store = { get(key, fallback = null) { try { const value = localStorage.getItem(`signal:${key}`); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }, set(key, value) { try { localStorage.setItem(`signal:${key}`, JSON.stringify(value)); } catch {} }, delete(key) { try { localStorage.removeItem(`signal:${key}`); } catch {} } };
@@ -18,7 +19,7 @@ function age(value) { const min = Math.floor((Date.now() - Date.parse(value)) / 
 function notify(text) { $('notice').textContent = text; $('notice').hidden = !text; }
 async function api(path, { signal } = {}) { const r = await fetch(path, { signal: signal || AbortSignal.timeout(25000), cache: 'no-store' }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Request failed'); return d; }
 function effective(s) { return s.checkedAt && Date.now() - Date.parse(s.checkedAt) > s.staleAfterMs ? 'unknown' : s.status; }
-function statusLabel(s) { return effective(s) !== s.status ? 'Stale · unconfirmed' : s.error ? 'Source unavailable' : s.note ? 'Update feed' : labels[s.status] || 'Unconfirmed'; }
+function statusLabel(s) { return effective(s) !== s.status ? 'Stale · unconfirmed' : s.held ? `${labels[s.status] || 'Unconfirmed'} · check failed` : s.error ? 'Source unavailable' : s.note ? 'Update feed' : labels[s.status] || 'Unconfirmed'; }
 function renderSummary() {
   const count = key => state.services.filter(s => effective(s) === key).length;
   const issues = count('outage') + count('degraded') + count('maintenance'); const unknown = count('unknown'); const healthy = count('operational');
@@ -56,9 +57,21 @@ function showService(id) {
   const body = $('service-dialog-body'); body.replaceChildren(el('p', `status-${effective(s)}`, statusLabel(s)), el('p', 'fine-print', `Last check: ${s.checkedAt ? new Date(s.checkedAt).toLocaleString() : 'Awaiting first check'}. ${s.mode === 'webhook' ? 'Webhook notifications with hourly reconciliation.' : 'Shared scheduled collection every five minutes.'}`));
   if (s.lastSuccessAt) body.append(el('p', 'fine-print', `Last successful fetch: ${new Date(s.lastSuccessAt).toLocaleString()}`));
   if (s.scope) body.append(el('p','fine-print',`Coverage: ${s.scope}`));
+  if (s.held) body.append(el('p', 'fine-print', `The latest check failed, so this is the last confirmed status (${age(s.lastSuccessAt)}). It becomes Unconfirmed if checks keep failing.`));
   if (s.error || s.note) body.append(el('p', 'fine-print', s.error || s.note));
-  for (const item of s.incidents || []) { const row = el('section', 'incident-detail'); row.append(el('h3', '', item.title), el('p', '', item.body)); if (item.updatedAt) row.append(el('p', 'fine-print', `Provider update: ${new Date(item.updatedAt).toLocaleString()}`)); body.append(row); }
-  if (!s.incidents?.length) body.append(el('p', 'fine-print', s.status === 'operational' ? 'The provider reports operational status.' : 'No incident details are currently available.'));
+  if (s.affected?.length) body.append(el('p', 'fine-print', `Affected components: ${s.affected.map(c => `${c.name} (${labels[c.status] || c.status})`).join(', ')}${s.affectedCount > s.affected.length ? `, +${s.affectedCount - s.affected.length} more` : ''}`));
+  for (const item of s.incidents || []) {
+    const row = el('section', 'incident-detail'); row.append(el('h3', '', item.title));
+    const facts = [item.kind === 'maintenance' ? 'Maintenance' : null, item.status ? item.status[0].toUpperCase() + item.status.slice(1) : null, item.startedAt ? `started ${new Date(item.startedAt).toLocaleString()}` : null, item.updatedAt ? `updated ${age(item.updatedAt)}` : null].filter(Boolean);
+    if (facts.length) row.append(el('p', 'fine-print', facts.join(' · ')));
+    if (item.body) row.append(el('p', '', item.body));
+    if (item.components?.length) row.append(el('p', 'fine-print', `Affects: ${item.components.join(', ')}${item.componentCount > item.components.length ? ` +${item.componentCount - item.components.length} more` : ''}`));
+    if (item.url) { const link = el('a', 'detail-link', 'Incident page ↗'); link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; row.append(link); }
+    body.append(row);
+  }
+  if (!s.incidents?.length) body.append(el('p', 'fine-print', s.status === 'operational' ? 'The provider reports no active incidents affecting the US.' : 'No incident details are currently available.'));
+  for (const item of s.upcoming || []) body.append(el('p', 'fine-print', `Scheduled: ${item.title}${item.scheduledFor || item.startedAt ? ` · ${new Date(item.scheduledFor || item.startedAt).toLocaleString()}` : ''}`));
+  for (const item of s.notices || []) body.append(el('p', 'fine-print', `Not affecting the US — ${item.title}${item.body ? `: ${item.body}` : ''}`));
   const a = el('a', 'detail-link', 'Open provider status page ↗'); a.href = s.homepage; a.target = '_blank'; a.rel = 'noopener noreferrer'; body.append(a);
   $('service-dialog').showModal();
 }
@@ -71,7 +84,7 @@ function receive(snapshot) {
   if (snapshot.demo) notify('DESIGN PREVIEW · Synthetic service and weather data. Run with Cloudflare for live data.');
   state.rawSnapshot = snapshot; snapshot = enhancements.processSnapshot(snapshot); state.services = snapshot.services; state.history = snapshot.history || []; state.updatedAt = snapshot.updatedAt;
   tv?.update({ snapshot: { ...state.rawSnapshot, services: state.rawSnapshot.services.map(service => snapshot.services.find(scoped => scoped.id === service.id) || service) } });
-  renderSummary(); renderServices(); renderActivity(); $('last-updated').textContent = snapshot.updatedAt ? `Checked ${age(snapshot.updatedAt)}` : 'First collection in progress';
+  renderSummary(); renderServices(); renderActivity(); extras.servicesChanged(); $('last-updated').textContent = snapshot.updatedAt ? `Checked ${age(snapshot.updatedAt)}` : 'First collection in progress';
 }
 async function loadStatus() { try { receive(await api('/api/status')); } catch { $('connection-detail').textContent = 'Status feed unavailable'; } }
 function connection(live, text) { $('connection-dot').classList.toggle('live', live); $('connection-label').textContent = text; $('connection-detail').textContent = live ? 'Updates pushed as they arrive' : 'One shared fallback request / minute'; }
@@ -98,12 +111,12 @@ function renderWeather() {
   if (!w.alerts.available) $('weather-alerts').append(el('p', 'fine-print', 'NWS alerts unavailable. This does not mean there are no alerts. Check weather.gov for official guidance.'));
   for (const alert of w.alerts.items) { const d = el('details', 'weather-alert'); d.append(el('summary', '', `${alert.event} · ${alert.severity}`), el('p', '', alert.headline), el('p', '', alert.description), el('p', '', alert.instruction)); $('weather-alerts').append(d); }
   const days = w.conditions.daily;
-  replace('daily-forecast', ...(days?.time || []).slice(0, 5).map((stamp, i) => {
+  replace('daily-forecast', ...(days?.time || []).slice(0, 7).map((stamp, i) => {
     const day = el('div', 'daily-row'); const range = el('span', '', num(days.temperature_2m_max?.[i], '°')); range.append(el('small', '', num(days.temperature_2m_min?.[i], '°')));
     day.append(el('span', '', i === 0 ? 'Today' : new Date(stamp * 1000).toLocaleDateString([], { weekday: 'short', timeZone: w.conditions.timezone })), el('span', '', condition(days.weather_code?.[i])[1]), el('span', '', num(days.precipitation_probability_max?.[i], '% rain')), range); return day;
   }));
   if (!days?.time?.length) replace('daily-forecast', el('p', 'empty', 'Daily forecast unavailable.'));
-  renderChart(); enhancements.weatherDetails(w,state.place);
+  renderChart(); enhancements.weatherDetails(w,state.place); extras.weather(w,state.place);
 }
 function svgElement(tag, attrs, text) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k,v] of Object.entries(attrs)) e.setAttribute(k,v); if (text !== undefined) e.textContent = text; return e; }
 function renderChart() {
@@ -153,31 +166,30 @@ const savedTheme=store.get('theme');document.documentElement.dataset.theme=['lig
 $('theme').addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;store.set('theme',theme);});
 // The theme control remains reachable on compact layouts through a keyboard shortcut-free button.
 const mobileTheme=$('theme').cloneNode(true);mobileTheme.id='mobile-theme';mobileTheme.className='outline-button';mobileTheme.textContent='◐';mobileTheme.setAttribute('aria-label','Switch theme');mobileTheme.addEventListener('click',()=>$('theme').click());document.querySelector('.top-actions').prepend(mobileTheme);
-function setBoard(on){document.dispatchEvent(new Event('request-radio-layout'));document.body.classList.toggle('board-mode',on);renderServices();$('board').setAttribute('aria-pressed',String(on));$('board').textContent=on?'↙ Exit board':'↗ Board view';if(on)tv.start();else tv.stop();}
+function setBoard(on){document.body.classList.toggle('board-mode',on);renderServices();$('board').setAttribute('aria-pressed',String(on));$('board').textContent=on?'↙ Exit board':'↗ Board view';if(on)tv.start();else tv.stop();}
 $('board').addEventListener('click',async()=>{const on=!document.body.classList.contains('board-mode');setBoard(on);if(on){try{await document.documentElement.requestFullscreen();}catch{}}else if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}});
 $('tv-exit').addEventListener('click',async()=>{setBoard(false);if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('board-mode')&&!document.body.dataset.audioCapturePrompt)setBoard(false);});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('board-mode'))setBoard(false);});
 for(const a of document.querySelectorAll('.nav-link'))a.addEventListener('click',()=>{document.querySelector('.nav-link.selected')?.classList.remove('selected');a.classList.add('selected');});
 async function loadNetwork(){try{const d=await api('/api/network');tv?.update({network:d});replace('network-details',...[['Cloudflare edge',d.colo],['Network',d.asOrganization],['Protocol',d.protocol],['Encryption',d.tls]].map(([name,value])=>{const row=el('div','network-detail');row.append(el('span','',name),el('strong','',value||'Not available locally'));return row;}));}catch{replace('network-details',el('p','muted','Connection information unavailable.'));}}
 $('test-connection').addEventListener('click',async()=>{const b=$('test-connection');b.disabled=true;$('latency-result').textContent='Checking connection…';try{const samples=[];for(let i=0;i<5;i++){const start=performance.now();await api(`/api/ping?sample=${Date.now()}`);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);$('latency-result').textContent=`${Math.round(samples[2])} ms median · 5 requests · includes server time`;}catch{$('latency-result').textContent='Connection check failed. Try again.';}finally{b.disabled=false;}});
-const audio=$('audio');for(const s of STATIONS){const o=el('option','',s.name);o.value=s.id;$('station').append(o);}const savedStation=store.get('station','river');$('station').value=STATIONS.some(s=>s.id===savedStation)?savedStation:store.get('radioFallback','river');if(!$('station').value)$('station').value='river';
+const audio=$('audio');for(const s of STATIONS){const o=el('option','',s.name);o.value=s.id;$('station').append(o);}const savedStation=store.get('station','river');$('station').value=STATIONS.some(s=>s.id===savedStation)?savedStation:'river';if(!$('station').value)$('station').value='river';
 function selectedStation(){return STATIONS.find(s=>s.id===$('station').value)||STATIONS[0];}
-let radioTrack=null,metadataBusy=false;
-function paintStation(){for(const option of $('station').options)option.textContent=option.value===selectedStation().id&&requestRadio.requestPlaying?'Song Request':STATIONS.find(s=>s.id===option.value).name;}
-function setStation(){const s=selectedStation();radioTrack=null;store.set('radioFallback',s.id);store.set('station',s.id);$('station-site').href=s.site;$('station-site').textContent='Station ↗';document.querySelector('.radio-art').replaceChildren(document.createTextNode(s.id==='river'?'r':'♫'),el('span','',s.frequency));requestRadio.changeStation();paintStation();if(!requestRadio.active)$('radio-state').textContent='Ready when you are';}
-const recovery=new RadioRecovery(audio,message=>{$('radio-state').textContent=message;document.querySelector('.radio-bar').dataset.playing=String(recovery.active);},{onConnecting:()=>requestRadio.radioConnecting(),onPlaying:()=>requestRadio.radioPlaying()});
-const requestRadio=initRequestRadio({onStation:id=>{$('station').value=id;setStation();},onVolume:value=>{store.set('volume',value);$('volume').value=value;},container:document.querySelector('.radio-bar'),audio,getRadio:()=>({station:selectedStation().id,title:radioTrack?.title||null,artist:radioTrack?.artist||null,song:radioTrack?.song||null,playing:!audio.paused}),startFallback:()=>{const s=selectedStation();paintStation();recovery.start(s);},stopFallback:()=>recovery.stop(),onState:(message,playing)=>{$('tv-queue-here').disabled=playing;$('radio-state').textContent=message;$('radio-play').textContent=playing?'Ⅱ':'▶';$('radio-play').setAttribute('aria-label',playing?'Stop playback':'Play radio and song requests');paintStation();}});
-initAudioLeveler({button:$('tv-level-audio'),requestRadio});
-$('tv-queue-here').addEventListener('click',()=>requestRadio.takeover());
-$('radio-play').addEventListener('click',()=>requestRadio.toggle());
+let radioTrack=null,metadataFor=null;
+function setStation(){const s=selectedStation();radioTrack=null;store.set('station',s.id);$('station-site').href=s.site;$('station-site').textContent='Station ↗';document.querySelector('.radio-art').replaceChildren(document.createTextNode(s.id==='river'?'r':'♫'),el('span','',s.frequency));if(recovery.active)recovery.start(s);else $('radio-state').textContent='Ready when you are';}
+const radioOut=createRadioControl(audio);
+function paintPlay(){const on=recovery.active;$('radio-play').textContent=on?'Ⅱ':'▶';$('radio-play').setAttribute('aria-label',on?'Stop radio':'Play radio');}
+const recovery=new RadioRecovery(audio,message=>{$('radio-state').textContent=message;document.querySelector('.radio-bar').dataset.playing=String(recovery.active);paintPlay();},{onConnecting:()=>radioOut.connecting(),onPlaying:()=>radioOut.playing()});
+$('radio-play').addEventListener('click',()=>{if(recovery.active){recovery.stop();radioOut.reset();document.querySelector('.radio-bar').dataset.playing='false';$('radio-state').textContent='Stopped';}else recovery.start(selectedStation());paintPlay();});
 $('station').addEventListener('change',setStation);
-const volume=store.get('volume',.4);requestRadio.setVolume(Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):.4);
-$('volume').addEventListener('input',e=>{const value=Number(e.target.value);requestRadio.setVolume(value);});
-function playingStation(){return requestRadio.fallbackActive?selectedStation():null;}
-async function nowPlaying(){const station=playingStation();if(!station||audio.paused||document.hidden||metadataBusy)return;const id=station.id;metadataBusy=true;try{const d=await api(`/api/radio?station=${encodeURIComponent(id)}`);if(playingStation()?.id===id&&!audio.paused){radioTrack=d.available?d:null;$('radio-state').textContent=d.available?d.title:`${station.name} · Live radio · track info unavailable`;}}catch{if(playingStation()?.id===id&&!audio.paused){radioTrack=null;$('radio-state').textContent=`${station.name} · Live radio · track info unavailable`;}}finally{metadataBusy=false;}}
+function setVolume(value){radioOut.setVolume(value);store.set('volume',radioOut.volume);$('volume').value=radioOut.volume;}
+const volume=store.get('volume',.4);setVolume(Number.isFinite(volume)?volume:.4);
+$('volume').addEventListener('input',e=>setVolume(Number(e.target.value)));
+function playingStation(){return recovery.active?selectedStation():null;}
+async function nowPlaying(){const station=playingStation();if(!station||audio.paused||document.hidden||metadataFor===station.id)return;const id=station.id;metadataFor=id;try{const d=await api(`/api/radio?station=${encodeURIComponent(id)}`);if(playingStation()?.id===id&&!audio.paused){radioTrack=d.available?d:null;$('radio-state').textContent=d.available?d.title:`${station.name} · Live radio · track info unavailable`;}}catch{if(playingStation()?.id===id&&!audio.paused){radioTrack=null;$('radio-state').textContent=`${station.name} · Live radio · track info unavailable`;}}finally{if(metadataFor===id)metadataFor=null;}}
 setInterval(nowPlaying,30000);
 audio.addEventListener('playing',()=>{void nowPlaying();});
-requestRadio.select(true);setStation();
+setStation();
 
 function tick(){$('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});$('date').textContent=new Date().toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});}
 setInterval(tick,30000);tick();
@@ -187,5 +199,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!enhanceme
 window.addEventListener('offline',()=>notify('You are offline. Displayed data may be out of date.'));
 window.addEventListener('online',()=>{notify('');loadStatus();connect();loadWeather();});
 const enhancements=initEnhancements({api,onChange:()=>{if(state.rawSnapshot)receive(state.rawSnapshot);connect();}});
-const tv=initTV({api,setAudioDuck:value=>requestRadio.setDuckGain(value)});
+const tv=initTV({api,setAudioDuck:value=>radioOut.setDuckGain(value)});
+const extras=initDashboardExtras({api,services:()=>state.services,stateOf:effective,labels,notify});
+installTrain({cars:()=>state.services.filter(s=>['outage','degraded'].includes(effective(s))).sort((a,b)=>rank[effective(a)]-rank[effective(b)]).map(s=>s.name),logo:[document.querySelector('.brand'),document.querySelector('.tv-brand')],sound:()=>!document.body.classList.contains('board-mode')||$('tv-audio').getAttribute('aria-pressed')==='true',announce:text=>{$('announcer').textContent=text;}});
 loadStatus();connect();loadNetwork();const savedPlace=store.get('place');if(validPlace(savedPlace)&&savedPlace.source==='manual')choosePlace(savedPlace);else useIP();
