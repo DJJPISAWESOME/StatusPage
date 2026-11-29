@@ -4,6 +4,7 @@ import { appendNetworkFeed, visibleNetworkASNs } from './network-report.js';
 import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, restOfDay, schoolDayOutlook, modelDailyHighs, weekWatch, localParts } from './board-weather.js';
 import { renderNetworkWatch } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
+import { breakingMode, createBreakingGate } from './board-sound.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
 import { weatherInfo, weatherIcon } from './weather-icons.js';
@@ -58,6 +59,7 @@ export function initTV({ api, setAudioDuck }) {
   }
   const testStates=['outage','degraded','maintenance','operational','unknown'];let testIndex=0;
   $('tv-test-alert').title='Click again to test outage, degradation, maintenance, recovery, and unconfirmed alerts';
+  $('tv-test-breaking').addEventListener('click',()=>sound.breaking({title:'This is a test of the Signal Desk breaking news sound',source:'Signal'},'full'));
   $('tv-test-alert').addEventListener('click',()=>{const to=testStates[testIndex++%testStates.length];announce([{name:'Test service',from:to==='operational'?'outage':'operational',to}],true);});
   let servicePage = 0, serviceTimelineSlot = 0;
   // Each issue card needs room for its title, latest update and facts.
@@ -214,10 +216,16 @@ export function initTV({ api, setAudioDuck }) {
   // The Signal Desk: tech news from /api/news. Breaking stories come only from official and
   // news sources; service outages are shown on the Services channel and in alerts instead.
   let news = null, newsVersion = 0, newsRefresh;
+  const breakingGate = createBreakingGate();
   const DESK = { ai: 'AI', security: 'Security', updates: 'Software updates', industry: 'Industry' };
   async function refreshNews() {
     if (!active) return; const version = ++newsVersion;
-    try { const data = await api('/api/news'); if (!active || version !== newsVersion) return; news = data; }
+    try {
+      const data = await api('/api/news'); if (!active || version !== newsVersion) return; news = data;
+      // New breaking stories get the breaking sound, within the school-day schedule and limits.
+      const story = breakingGate.pick(news.breaking || []), mode = breakingMode();
+      if (story && mode !== 'silent') sound.breaking(story, mode);
+    }
     catch { if (!active || version !== newsVersion) return; news = news && !news.error ? { ...news, refreshFailed: true } : { error: true }; }
     paintTicker(); if (sceneId === 'news') newsDesk();
   }
