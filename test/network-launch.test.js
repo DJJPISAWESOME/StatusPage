@@ -24,7 +24,7 @@ test('AS402280 is configured as a launch with upstreams to be determined', () =>
 test('a network that has not launched is pending, not a monitoring gap', async () => {
   const report = await networkWatch({ RADAR_API_TOKEN: 'test-token' }, prelaunch, null);
   const network = report.networks.find(n => n.asn === 402280);
-  assert.deepEqual(network.launch, { phase: 'pending', planned: [] });
+  assert.deepEqual(network.launch, { phase: 'pending', planned: [], replaces: [25710, 32145] });
   assert.equal(launchPending(network), true);
   assert.equal(report.upstream.topologyIncomplete, false);
   assert.equal(report.upstream.available, true);
@@ -33,7 +33,7 @@ test('a network that has not launched is pending, not a monitoring gap', async (
 
 test('launch phase follows RIPE announcements; unknown when RIPE cannot say', () => {
   const config = { asn: 402280, launch: { upstreams: [174, '7018', -1, 'x'] } };
-  assert.deepEqual(withLaunch({ asn: 402280, announced: true }, config).launch, { phase: 'live', planned: [174, 7018] });
+  assert.deepEqual(withLaunch({ asn: 402280, announced: true }, config).launch, { phase: 'live', planned: [174, 7018], replaces: [] });
   assert.equal(withLaunch({ asn: 402280, announced: null }, config).launch.phase, 'unknown');
   assert.equal(withLaunch({ asn: 25710, announced: true }, { asn: 25710 }).launch, undefined);
 });

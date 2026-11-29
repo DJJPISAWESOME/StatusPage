@@ -3,7 +3,7 @@ import { SERVICES } from './catalog.js';
 import { json, HttpError, readLimited, verifyHmac, secretMap, equalSecret, coordinates } from './security.js';
 import { visitorLocation, weather, geocode, marine, tides } from './weather.js';
 import { radioMetadata } from './radio.js';
-import { networkWatch, networkWatchPage, networkNames } from './network-watch.js';
+import { networkWatch, networkWatchPage, networkNames, browserRoute } from './network-watch.js';
 import { powerStatus } from './power.js';
 export { StatusHub } from './hub.js';
 const hub = env => env.STATUS_HUB.get(env.STATUS_HUB.idFromName('global-v2'));
@@ -43,6 +43,7 @@ export default {
       if (path === '/api/asn-names') return json(await networkNames(url.searchParams.get('asns')));
       if (path === '/api/network-watch-page') return json(await networkWatchPage(url.searchParams,env));
       if (path === '/api/network-watch') return json(await networkWatch(env));
+      if (path === '/api/network-route') return json(await browserRoute({ asn: request.cf?.asn, organization: request.cf?.asOrganization, ip: request.headers.get('CF-Connecting-IP') }));
       if (path === '/api/network') return json({ ipVersion: request.headers.get('CF-Connecting-IP') ? request.headers.get('CF-Connecting-IP').includes(':') ? 'IPv6' : 'IPv4' : null, colo: request.cf?.colo || null, country: request.cf?.country || null, region: request.cf?.region || null, protocol: request.cf?.httpProtocol || null, tls: request.cf?.tlsVersion || null, asOrganization: request.cf?.asOrganization || null, asn: request.cf?.asn || null });
       if (isHook) {
         if (request.method !== 'POST') throw new HttpError(405, 'POST required');

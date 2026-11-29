@@ -1,21 +1,24 @@
 import { upstream, HttpError } from './security.js';
 import { cachedJSON } from './weather.js';
-// Networks on the Board's Network channel. A network with `launch` is being brought up:
-// until RIPE RIS observers see it announce routes it is shown as "launch pending" instead
-// of as a monitoring gap. List its contracted upstream ASNs in `upstreams` once they are
-// known (for example `upstreams: [7018, 174]`). Before launch, incident reports naming a
-// planned upstream are shown; after launch, planned upstreams RIPE does not observe are flagged.
+import { bgpForASN, bgpForAddress } from './bgp.js';
+// Networks on the Network channel and dashboard. A network with `launch` is being brought up:
+// until RIPE RIS route collectors see it announce routes it is shown as "launch pending"
+// instead of as a monitoring gap. Its upstreams are read from live BGP paths, so none need
+// to be configured. `upstreams` may optionally list expected providers: before launch,
+// incident reports naming them are shown; after launch, any BGP does not show are flagged.
+// `replaces` lists networks that stop being monitored once the launched network is announced.
 export const NETWORKS=Object.freeze([
   { asn: 25710 },
   { asn: 32145 },
-  { asn: 402280, launch: { upstreams: [] } } // Upstreams to be determined.
+  { asn: 402280, launch: { upstreams: [], replaces: [25710, 32145] } } // Upstreams to be determined.
 ]);
 export const WATCHED_ASNS=NETWORKS.map(n=>n.asn);
 /** Adds launch state from configuration (not cached, so edits apply on the next refresh). */
 export function withLaunch(network,config=NETWORKS.find(n=>n.asn===network.asn)){
   if(!config?.launch)return network;
-  const phase=network.announced===true?'live':network.announced===false?'pending':'unknown';
-  return {...network,launch:{phase,planned:asns(config.launch.upstreams)}};
+  const seen=network.bgp?.available?network.bgp.peers>0:null;
+  const phase=network.announced===true||seen===true?'live':network.announced===false||seen===false?'pending':'unknown';
+  return {...network,launch:{phase,planned:asns(config.launch.upstreams),replaces:asns(config.launch.replaces)}};
 }
 import { buildNetworkReport } from '../public/network-report.js';
 export { inNorthAmerica, upstreamMatches } from '../public/network-report.js';
@@ -79,14 +82,43 @@ async function radarFeed(kind,asn,token,fetcher,cache,startPage=1,at=Math.floor(
   }
 }
 
+/** Prefers upstreams from current BGP paths over RIPE's slower neighbour summary. */
+export function withBGP(network,bgp){
+  if(!bgp)return network;
+  if(!bgp.available||!bgp.upstreams?.length)return {...network,bgp};
+  return {...network,bgp,upstream:bgp.upstreams.map(u=>u.asn),neighboursAvailable:true,neighboursStale:false,upstreamSource:'bgp'};
+}
+/** Networks a launched network replaces; they leave the watch once it is announced. */
+export function retiredBy(networks){
+  return asns(networks.filter(n=>n.launch?.phase==='live').flatMap(n=>n.launch.replaces||[]));
+}
+/**
+ * The route this browser's address block is reached by in BGP: its origin AS and the
+ * upstreams in front of it. Only the /24 (IPv4) or /48 (IPv6) block is sent to RIPE.
+ */
+export async function browserRoute(visitor,fetcher=fetch,cache=globalThis.caches?.default){
+  const asn=asns([visitor?.asn])[0]||null,organization=typeof visitor?.organization==='string'?visitor.organization.slice(0,120):null;
+  const route=await bgpForAddress(visitor?.ip,fetcher,cache).catch(()=>null);
+  const origin=route?.origin||asn;
+  return {available:!!route?.peers,asn:origin,organization:origin&&origin===asn?organization:null,block:route?.block||null,prefix:route?.prefix||null,peers:route?.peers??0,upstreams:route?.upstreams||[],checkedAt:new Date().toISOString()};
+}
 export async function networkWatch(env={},fetcher=fetch,cache=globalThis.caches?.default){
   const token=env.RADAR_API_TOKEN, kinds=['outages','leaks','hijacks'],at=Math.floor(Date.now()/300000)*300000;
-  const [networks,globalFeeds,direct]=await Promise.all([
-    Promise.all(WATCHED_ASNS.map(async asn=>withLaunch(await ripe(asn,fetcher,cache)))),
-    Promise.all(kinds.map(kind=>radarFeed(kind,0,token,fetcher,cache,1,at))),
-    Promise.all(WATCHED_ASNS.map(asn=>Promise.all(kinds.map(kind=>radarFeed(kind,asn,token,fetcher,cache,1,at)))))
+  const globalFeeds=Promise.all(kinds.map(kind=>radarFeed(kind,0,token,fetcher,cache,1,at)));
+  // Routing first: a launched network decides which others are still monitored.
+  const all=await Promise.all(NETWORKS.map(async config=>{
+    // BGP paths are read only once RIPE reports the network announced; by then the networks it
+    // replaces have left the watch, which keeps a cold request inside the subrequest limit.
+    const base=await ripe(config.asn,fetcher,cache);
+    const bgp=config.launch&&base.announced===true?await bgpForASN(config.asn,fetcher,cache).catch(()=>({available:false})):null;
+    return withLaunch(withBGP(base,bgp),config);
+  }));
+  const retired=retiredBy(all),networks=all.filter(n=>!retired.includes(n.asn));
+  const [global,direct]=await Promise.all([
+    globalFeeds,
+    Promise.all(networks.map(n=>Promise.all(kinds.map(kind=>radarFeed(kind,n.asn,token,fetcher,cache,1,at)))))
   ]);
-  return buildNetworkReport(networks,[...globalFeeds,...direct.flat()],{checkedAt:new Date().toISOString(),radarConfigured:!!token,at,window:'7 days',source:'Cloudflare Radar + RIPE RIS'});
+  return buildNetworkReport(networks,[...global,...direct.flat()],{checkedAt:new Date().toISOString(),radarConfigured:!!token,at,window:'7 days',source:'Cloudflare Radar + RIPE RIS',retired});
 }
 export async function networkWatchPage(params,env={},fetcher=fetch,cache=globalThis.caches?.default){
   const kind=params.get('kind'),asn=Number(params.get('asn')),page=Number(params.get('page')),at=Number(params.get('at'));

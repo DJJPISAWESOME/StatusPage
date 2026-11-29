@@ -301,3 +301,7 @@
 
 /* A network being launched: calm blue rather than a warning. */
 .tv-board .tv-asn-launch{border-color:color-mix(in srgb,var(--maint) 55%,transparent)}.tv-board .tv-asn-launch>strong{color:var(--maint)}
+/* Upstream watch: this display's route in BGP, and path cards that fit 1–3 networks. */
+.tv-board .tv-watch-paths{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.tv-board .tv-watch-route{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:10px 16px;border-radius:12px;background:var(--mc-panel-2);border:1px solid var(--mc-line);border-left:3px solid var(--mc-accent);font-size:clamp(15px,1.05vw,19px);color:var(--mc-muted)}
+.tv-board .tv-watch-route strong{color:var(--mc-ink);font-weight:650}

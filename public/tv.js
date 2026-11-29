@@ -52,12 +52,12 @@ export function initTV({ api, setAudioDuck }) {
   }
   function launchNotice(network){
     if(!active)return;
-    const label=asnLabel(watchReport,network.asn),planned=network.launch?.planned||[];
+    const label=asnLabel(watchReport,network.asn);
     sound.announce([{name:`AS${network.asn}`,from:'unknown',to:'operational',spoken:`Network launch. A S ${network.asn} is now announced and visible to route observers.`}]);
     const panel=node('article','tv-notice tv-notice-operational');panel.dataset.status='operational';
     const heading=node('div','tv-notice-heading'),icon=node('span','tv-notice-icon','✓');icon.setAttribute('aria-hidden','true');
     const text=node('div','');text.append(node('span','tv-notice-kicker','NETWORK LAUNCH'),node('strong','tv-notice-title',`AS${network.asn} is live`));heading.append(icon,text);panel.append(heading);
-    const row=node('div','tv-notice-row tv-operational');row.append(node('strong','',label),node('span','',planned.length?`Routes now visible · checking planned upstreams ${planned.map(a=>`AS${a}`).join(', ')}`:'Routes now visible to RIPE observers · upstreams will appear as observers report them'));panel.append(row);
+    const row=node('div','tv-notice-row tv-operational');const retired=network.launch?.replaces||[];row.append(node('strong','',label),node('span','',`Routes now visible in BGP · upstreams are read from live AS paths${retired.length?` · ${retired.map(a=>`AS${a}`).join(' and ')} no longer monitored`:''}`));panel.append(row);
     const close=node('button','tv-notice-close','×');close.type='button';close.setAttribute('aria-label','Dismiss network launch');close.onclick=()=>dismissNotice(panel);panel.append(close);
     const progress=node('div','tv-notice-lifetime');progress.setAttribute('aria-hidden','true');panel.append(progress);
     $('tv-notifications').replaceChildren(panel);clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>dismissNotice(panel),18000);
@@ -571,7 +571,7 @@ export function initTV({ api, setAudioDuck }) {
   function connection() {
     screen.dataset.networkPage=String(networkPage);
     if(networkPage===0)connectionDetails();
-    else {title(networkPages[networkPage],networkPage===3?'RADAR · Networks involved in the last 7 days':'RIPE + RADAR · 3 monitored networks');renderNetworkWatch(content,watchReport,networkPage,{index:reportPages[networkPage]||0,size:reportSize(),onTurn:turnReport});}
+    else {title(networkPages[networkPage],networkPage===3?'RADAR · Networks involved in the last 7 days':`RIPE + RADAR · ${watchReport?.networks?.length||3} monitored network${watchReport?.networks?.length===1?'':'s'}`);renderNetworkWatch(content,watchReport,networkPage,{index:reportPages[networkPage]||0,size:reportSize(),onTurn:turnReport});}
     void loadVisibleNames();
   }
   async function loadVisibleNames(){
@@ -600,7 +600,7 @@ export function initTV({ api, setAudioDuck }) {
   }
   async function refreshWatch(){
     if(!active)return;clearTimeout(watchMoreTimer);const version=++watchVersion;
-    try{const data=await api('/api/network-watch');if(!active||version!==watchVersion)return;watchReport={...data,names:{...watchReport?.names,...data.names}};attemptedNames.clear();for(const network of launchTransitions(data.networks))launchNotice(network);}
+    try{const [data,route]=await Promise.all([api('/api/network-watch'),api('/api/network-route').catch(()=>null)]);if(!active||version!==watchVersion)return;const routeNames=route?.asn&&route.organization?{[route.asn]:route.organization}:{};watchReport={...data,route:route||watchReport?.route||null,names:{...watchReport?.names,...routeNames,...data.names}};attemptedNames.clear();for(const network of launchTransitions(data.networks))launchNotice(network);}
     catch{if(!active||version!==watchVersion)return;watchReport=watchReport&&!watchReport.error?{...watchReport,refreshFailed:true}:{error:true};}
     if(sceneId==='network'&&networkPage!==0)connection();
     if(watchReport.loadingMore)watchMoreTimer=setTimeout(()=>void loadMoreWatch(version),1800);

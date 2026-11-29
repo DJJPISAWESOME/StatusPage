@@ -4,7 +4,7 @@ import { networkWatch, normalizeRadar, upstreamMatches, inNorthAmerica, WATCHED_
 const event={id:'1',description:'Synthetic outage',asns:[65002],locations:['US'],startDate:new Date().toISOString(),endDate:null};
 function mock({failRadar=false}={}){return async(url,options)=>{
  const u=new URL(url),asn=Number(u.searchParams.get('resource')?.replace('AS',''));
- if(u.hostname==='stat.ripe.net')return Response.json({status:'ok',data:u.pathname.includes('as-overview')?{holder:`Network ${asn}`,announced:true,query_endtime:'2026-09-25T10:00:00'}:{neighbours:[{asn:65001,type:'right'},{asn:65002,type:'left'}],query_endtime:new Date().toISOString()}});
+ if(u.hostname==='stat.ripe.net')return Response.json({status:'ok',data:u.pathname.includes('as-overview')?{holder:`Network ${asn}`,announced:asn!==402280,query_endtime:'2026-09-25T10:00:00'}:u.pathname.includes('announced-prefixes')||u.pathname.includes('looking-glass')?{prefixes:[],rrcs:[]}:{neighbours:[{asn:65001,type:'right'},{asn:65002,type:'left'}],query_endtime:new Date().toISOString()}});
  assert.equal(options.headers.Authorization,'Bearer test-token');
  if(failRadar)return new Response('',{status:403});
  if(u.pathname.includes('outages'))return Response.json({success:true,result:{annotations:u.searchParams.has('asn')?[]:[event]}});

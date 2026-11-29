@@ -46,6 +46,7 @@ export function visibleNetworkASNs(report,page,index=0,size=6){
   const ids=report.networks.map(n=>n.asn);
   if(page===1||page===2)for(const n of report.networks)ids.push(...(n.launch?.planned||[]).slice(0,8));
   if(page===2)for(const n of report.networks)ids.push(...(n.upstream||[]).slice(0,8));
+  if(page===2&&report.route?.asn)ids.push(report.route.asn,...(report.route.upstreams||[]).slice(0,4).map(u=>u.asn));
   const section=page===2?report.upstream:report.northAmerica;
   if(page>=2)for(const event of reportPage(section?.events||[],index,size).events)ids.push(...event.asns);
   return [...new Set(ids)];
@@ -72,4 +73,13 @@ export function launchTransitions(networks=[],storage=globalThis.localStorage){
   const next={...seen};for(const n of networks)if(n.launch&&n.launch.phase!=='unknown')next[n.asn]=n.launch.phase;
   try{storage?.setItem('signal:launch-phase',JSON.stringify(next));}catch{}
   return launched;
+}
+
+/** One line describing how this browser's address block is reached in BGP. */
+export function routeSummary(report){
+  const route=report?.route;
+  if(!route)return null;
+  if(!route.available||!route.upstreams?.length)return {title:route.asn?`This display · ${asnLabel(report,route.asn)}`:'This display',detail:'Its upstream could not be read from BGP right now.'};
+  const peers=u=>u.peers&&route.peers?` (${u.peers} of ${route.peers} collector paths)`:'';
+  return {title:`This display · ${asnLabel(report,route.asn)}${route.prefix?` · ${route.prefix}`:''}`,detail:`Upstream in BGP: ${route.upstreams.slice(0,3).map(u=>asnLabel(report,u.asn)+peers(u)).join(' · ')}`};
 }

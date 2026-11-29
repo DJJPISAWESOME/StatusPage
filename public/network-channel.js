@@ -1,4 +1,4 @@
-import { reportPage, asnLabel, networkReportState, launchPending, missingPlanned } from './network-report.js';
+import { reportPage, asnLabel, networkReportState, launchPending, missingPlanned, routeSummary } from './network-report.js';
 const node=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;if(text!==undefined)el.textContent=text;return el;};
 const date=value=>value?new Date(value).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Time unavailable';
 const link=(label,url)=>{const el=node('a','tv-map-link',label);el.href=url;el.target='_blank';el.rel='noopener noreferrer';return el;};
@@ -67,6 +67,9 @@ export function renderNetworkWatch(content,report,page,{index=0,size=6,onTurn=()
   }else{
     const section=(page===2?report.upstream:report.northAmerica)||{available:false,events:[]};
     if(page===2){
+      const route=routeSummary(report);
+      if(route){const strip=node('div','tv-watch-route');strip.append(node('strong','',route.title),node('span','',route.detail));content.append(strip);}
+      if(report.retired?.length)content.append(node('p','tv-muted',`${report.retired.map(a=>`AS${a}`).join(' and ')} ${report.retired.length===1?'is':'are'} no longer monitored: ${(report.networks||[]).filter(n=>n.launch?.phase==='live').map(n=>`AS${n.asn}`).join(', ')||'the new network'} has launched.`));
       const paths=node('div','tv-watch-paths');
       for(const network of report.networks||[]){
         const card=node('article','tv-watch-path'),ids=network.upstream||[];
@@ -75,7 +78,7 @@ export function renderNetworkWatch(content,report,page,{index=0,size=6,onTurn=()
           paths.append(card);continue;
         }
         const missing=missingPlanned(network);
-        card.append(node('h2','',asnLabel(report,network.asn)),node('strong','',network.neighboursStale?'Stale routing observations':!network.neighboursAvailable?'Network links unavailable':!ids.length?'Upstreams unknown':`${ids.length} observed network ${ids.length===1?'link':'links'}`));
+        card.append(node('h2','',asnLabel(report,network.asn)),node('strong','',network.neighboursStale?'Stale routing observations':!network.neighboursAvailable?'Network links unavailable':!ids.length?'Upstreams unknown':network.upstreamSource==='bgp'?`${ids.length} ${ids.length===1?'upstream':'upstreams'} in BGP`:`${ids.length} observed network ${ids.length===1?'link':'links'}`));
         if(network.neighboursStale)card.append(node('p','', 'Previous neighbours are retained; current upstreams are unknown.'));
         else if(!network.neighboursAvailable)card.append(node('p','', 'RIPE observations could not be retrieved.'));
         else if(!ids.length)card.append(node('p','', network.announced===false?'RIPE RIS sees no announced routes or observer-side neighbours. The ISP provider is unknown.':'RIPE RIS sees no observer-side neighbours. The ISP provider is unknown.'));
@@ -92,7 +95,7 @@ export function renderNetworkWatch(content,report,page,{index=0,size=6,onTurn=()
     if(events.length&&section.limited)content.append(node('p',report.loadFailed?'tv-watch-warning':'tv-muted',report.loadFailed?'Some older reports could not be loaded. Retrying on the next refresh.':'Loading additional seven-day history…'));
     const slice=reportPage(events,index,size);
     if(slice.pages>1){const paging=node('div','tv-paging tv-report-paging');paging.append(node('span','',`PAGE ${slice.page+1} OF ${slice.pages} · ${events.length} reports · changes every 15 seconds`));for(const [label,direction,glyph] of [['Previous report page',-1,'←'],['Next report page',1,'→']]){const button=node('button','',glyph);button.type='button';button.setAttribute('aria-label',label);button.onclick=()=>onTurn(direction);paging.append(button);}content.append(paging);}
-    const list=node('div','tv-watch-events');
+    const list=node('div','tv-watch-events');list.tabIndex=0;list.setAttribute('role','region');list.setAttribute('aria-label','Network reports');
     for(const event of slice.events){
       const row=node('article','tv-watch-event');if(event.relevance)row.append(node('p','tv-watch-impact',event.relevance==='Regional outage context'?'Regional context · local impact unconfirmed':event.relevance==='Direct monitored-ASN report'?'Monitored-ASN involvement · local impact unconfirmed':event.relevance==='Recent direct recovery'?'Recent reported recovery · circuit health unconfirmed':event.relevance==='Planned upstream named as incident actor/victim'?'Planned upstream context · before or during launch':'Upstream context · local impact unconfirmed'));row.append(node('span','tv-watch-state',event.state),node('h2','',event.type),node('p','',event.description.replace(/AS(\d+)/g,(_,asn)=>asnLabel(report,asn))),node('small','tv-muted',`${event.relevance?event.relevance+' · ':''}${event.observationFresh===false?'Observation over 24h old or time unavailable · ':''}${date(event.start)} · ${event.asns.map(a=>asnLabel(report,a)).join(', ')||event.countries.join(', ')}${viaText(report,event.via)}`));list.append(row);
     }
