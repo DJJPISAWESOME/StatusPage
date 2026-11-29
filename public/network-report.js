@@ -67,11 +67,11 @@ export function networkReportState(report,section){
  * Networks that went from launch pending to announced since this display last looked.
  * Phases are remembered in storage, so a launch is announced once even across reloads.
  */
-export function launchTransitions(networks=[],storage=globalThis.localStorage){
-  let seen={};try{seen=JSON.parse(storage?.getItem('signal:launch-phase')||'{}')||{};}catch{}
+export function launchTransitions(networks=[],storage=globalThis.localStorage,key='signal:launch-phase'){
+  let seen={};try{seen=JSON.parse(storage?.getItem(key)||'{}')||{};}catch{}
   const launched=networks.filter(n=>n.launch?.phase==='live'&&seen[n.asn]==='pending');
   const next={...seen};for(const n of networks)if(n.launch&&n.launch.phase!=='unknown')next[n.asn]=n.launch.phase;
-  try{storage?.setItem('signal:launch-phase',JSON.stringify(next));}catch{}
+  try{storage?.setItem(key,JSON.stringify(next));}catch{}
   return launched;
 }
 

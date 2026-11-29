@@ -3,6 +3,7 @@ import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
 import { initTV } from './tv.js';
+import { initDashboardExtras } from './dashboard-extras.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 const $ = id => document.getElementById(id);
 const store = { get(key, fallback = null) { try { const value = localStorage.getItem(`signal:${key}`); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }, set(key, value) { try { localStorage.setItem(`signal:${key}`, JSON.stringify(value)); } catch {} }, delete(key) { try { localStorage.removeItem(`signal:${key}`); } catch {} } };
@@ -84,7 +85,7 @@ function receive(snapshot) {
   if (snapshot.demo) notify('DESIGN PREVIEW · Synthetic service and weather data. Run with Cloudflare for live data.');
   state.rawSnapshot = snapshot; snapshot = enhancements.processSnapshot(snapshot); state.services = snapshot.services; state.history = snapshot.history || []; state.updatedAt = snapshot.updatedAt;
   tv?.update({ snapshot: { ...state.rawSnapshot, services: state.rawSnapshot.services.map(service => snapshot.services.find(scoped => scoped.id === service.id) || service) } });
-  renderSummary(); renderServices(); renderActivity(); $('last-updated').textContent = snapshot.updatedAt ? `Checked ${age(snapshot.updatedAt)}` : 'First collection in progress';
+  renderSummary(); renderServices(); renderActivity(); extras.servicesChanged(); $('last-updated').textContent = snapshot.updatedAt ? `Checked ${age(snapshot.updatedAt)}` : 'First collection in progress';
 }
 async function loadStatus() { try { receive(await api('/api/status')); } catch { $('connection-detail').textContent = 'Status feed unavailable'; } }
 function connection(live, text) { $('connection-dot').classList.toggle('live', live); $('connection-label').textContent = text; $('connection-detail').textContent = live ? 'Updates pushed as they arrive' : 'One shared fallback request / minute'; }
@@ -111,12 +112,12 @@ function renderWeather() {
   if (!w.alerts.available) $('weather-alerts').append(el('p', 'fine-print', 'NWS alerts unavailable. This does not mean there are no alerts. Check weather.gov for official guidance.'));
   for (const alert of w.alerts.items) { const d = el('details', 'weather-alert'); d.append(el('summary', '', `${alert.event} · ${alert.severity}`), el('p', '', alert.headline), el('p', '', alert.description), el('p', '', alert.instruction)); $('weather-alerts').append(d); }
   const days = w.conditions.daily;
-  replace('daily-forecast', ...(days?.time || []).slice(0, 5).map((stamp, i) => {
+  replace('daily-forecast', ...(days?.time || []).slice(0, 7).map((stamp, i) => {
     const day = el('div', 'daily-row'); const range = el('span', '', num(days.temperature_2m_max?.[i], '°')); range.append(el('small', '', num(days.temperature_2m_min?.[i], '°')));
     day.append(el('span', '', i === 0 ? 'Today' : new Date(stamp * 1000).toLocaleDateString([], { weekday: 'short', timeZone: w.conditions.timezone })), el('span', '', condition(days.weather_code?.[i])[1]), el('span', '', num(days.precipitation_probability_max?.[i], '% rain')), range); return day;
   }));
   if (!days?.time?.length) replace('daily-forecast', el('p', 'empty', 'Daily forecast unavailable.'));
-  renderChart(); enhancements.weatherDetails(w,state.place);
+  renderChart(); enhancements.weatherDetails(w,state.place); extras.weather(w,state.place);
 }
 function svgElement(tag, attrs, text) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k,v] of Object.entries(attrs)) e.setAttribute(k,v); if (text !== undefined) e.textContent = text; return e; }
 function renderChart() {
@@ -200,4 +201,5 @@ window.addEventListener('offline',()=>notify('You are offline. Displayed data ma
 window.addEventListener('online',()=>{notify('');loadStatus();connect();loadWeather();});
 const enhancements=initEnhancements({api,onChange:()=>{if(state.rawSnapshot)receive(state.rawSnapshot);connect();}});
 const tv=initTV({api,setAudioDuck:value=>radioOut.setDuckGain(value)});
+const extras=initDashboardExtras({api,services:()=>state.services,stateOf:effective,labels,notify});
 loadStatus();connect();loadNetwork();const savedPlace=store.get('place');if(validPlace(savedPlace)&&savedPlace.source==='manual')choosePlace(savedPlace);else useIP();

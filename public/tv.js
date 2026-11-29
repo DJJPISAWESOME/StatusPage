@@ -8,6 +8,7 @@ import { breakingMode, createBreakingGate } from './board-sound.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
 import { weatherInfo, weatherIcon } from './weather-icons.js';
+import { DESK, relatedServices as storyServices } from './news-desk.js';
 const $ = id => document.getElementById(id);
 const SCENES = [{ id: 'services', ms: 3 * 60_000 }, { id: 'weather', ms: 3 * 60_000 }, { id: 'power', ms: 3 * 60_000 }, { id: 'network', ms: 3 * 60_000 }, { id: 'news', ms: 3 * 60_000 }];
 const names = { operational: 'Operational', degraded: 'Degraded', outage: 'Outage', maintenance: 'Maintenance', unknown: 'Unconfirmed' };
@@ -229,7 +230,6 @@ export function initTV({ api, setAudioDuck }) {
   // news sources; service outages are shown on the Services channel and in alerts instead.
   let news = null, newsVersion = 0, newsRefresh;
   const breakingGate = createBreakingGate();
-  const DESK = { ai: 'AI', security: 'Security', updates: 'Software updates', industry: 'Industry' };
   async function refreshNews() {
     if (!active) return; const version = ++newsVersion;
     try {
@@ -241,16 +241,7 @@ export function initTV({ api, setAudioDuck }) {
     catch { if (!active || version !== newsVersion) return; news = news && !news.error ? { ...news, refreshFailed: true } : { error: true }; }
     paintTicker(); if (sceneId === 'news') newsDesk();
   }
-  // Services behind each vendor the news module recognizes. A breaking story about one of
-  // these vendors also shows what that vendor's own status page currently says.
-  const VENDOR_SERVICES = { Apple: ['apple-services', 'apple-developer'], Google: ['google-workspace', 'google-cloud'], Microsoft: ['azure'], Cisco: ['duo', 'meraki'], Amazon: ['aws'], Cloudflare: ['cloudflare'], OpenAI: ['openai'], Adobe: ['adobe-cc'], Akamai: ['akamai'], Fastly: ['fastly'], Oracle: ['oracle-cloud'], IBM: ['ibm-cloud'], Jamf: ['jamf'], Tailscale: ['tailscale'], Mimecast: ['mimecast'], Quad9: ['quad9'], Clever: ['clever'], Follett: ['follett'], HMH: ['hmh'], 'Curriculum Associates': ['i-ready'] };
-  function relatedServices(item) {
-    const ids = new Set((item?.vendors || []).flatMap(vendor => VENDOR_SERVICES[vendor] || []));
-    return (snapshot?.services || []).filter(service => ids.has(service.id)).map(service => {
-      const state = status(service), incident = service.incidents?.[0];
-      return { service, state, text: `${service.name}: ${names[state]}${state !== 'operational' && incident?.title ? ` · ${incident.title}` : ''}` };
-    });
-  }
+  const relatedServices = item => storyServices(item, snapshot?.services || [], status, names);
   function deskItems() { return news && !news.error ? [news.lead, ...Object.keys(DESK).flatMap(key => news.sections?.[key] || [])].filter(Boolean) : []; }
   function paintTicker() {
     // Breaking news comes only from official and news sources, never from service status.
