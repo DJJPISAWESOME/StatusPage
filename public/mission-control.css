@@ -325,3 +325,7 @@
 /* Report cards share the panel's height; on an extremely short display they clip their last line rather than overflow. */
 .tv-board .tv-watch-events{grid-auto-rows:minmax(0,1fr)}
 .tv-board .tv-watch-event{min-height:0;overflow:hidden}
+
+/* Logo: the Signal mark beside the wordmark. */
+.tv-board .tv-brand{flex-direction:row;align-items:center;gap:12px}.tv-board .tv-brand-mark{width:46px;height:46px;flex:none;border-radius:12px}
+@media(max-width:1400px){.tv-board .tv-brand-mark{width:38px;height:38px}}
