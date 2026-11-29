@@ -1,140 +1,232 @@
-# Signal — StatusPage 2.1
+# Signal
 
-A Cloudflare Workers rewrite of the original dashboard: 32 non-transit integrations, visitor-based local weather, ECMWF AIFS and NOAA AIGFS forecasts, NWS alerts, and five radio stations including **92.5 The River**. MBTA has been removed. Version 2.1 adds all eight requested improvements; see [release notes](docs/RELEASE-2.1.md).
+Signal is a status dashboard and a full-screen display board. It follows 32 services, shows local weather and power outages, checks the network, and runs a tech-news front page. A radio plays in the background. It runs on Cloudflare: a Pages site for the UI and a Worker with a SQLite Durable Object for the API.
 
-## Run
+It has two views:
 
-Use Node.js 24 or later for the complete validation suite.
+- **Dashboard:** the everyday page for one person at a desk. It shows service status with incident detail, history, weather, network checks and the radio.
+- **Board ("Mission Control"):** a rotating, full-screen display for desktop monitors, large-format displays and projectors. It is not designed for phones.
 
-```sh
+## Contents
+
+- [What it monitors](#what-it-monitors)
+- [Dashboard](#dashboard)
+- [Board view](#board-view)
+- [Radio](#radio)
+- [Architecture](#architecture)
+- [API](#api)
+- [Run locally](#run-locally)
+- [Deploy](#deploy)
+- [Configuration and secrets](#configuration-and-secrets)
+- [Testing](#testing)
+- [Source map](#source-map)
+
+## What it monitors
+
+There are 32 services, each read from its provider's public status source (`src/catalog.js`, parsed in `src/providers.js`):
+
+- **Education:** i-Ready, HMH, Follett, IncidentIQ, Clever, Seesaw, Imagine Learning, FinalSite.
+- **Device, identity and productivity:** Jamf, Duo, Adobe CC, Google Workspace, Apple Services, Apple Developer, OpenAI, Dexcom.
+- **Network and DNS:** Cloudflare, Tailscale, Quad9, DNSFilter, Meraki.
+- **Cloud, CDN and email:** AWS, Azure, Google Cloud, Oracle Cloud, IBM Cloud, Akamai, Fastly, Bunny.net, CacheFly, Mimecast, Wasabi.
+
+Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status.io, the AWS Health feed, and RSS/Atom feeds from Azure, IBM, Fastly and Adobe. Every check runs on the server. The browser never contacts a provider directly.
+
+**US scope.** Status is scoped to the United States. A component, incident or region that names only places outside the US becomes a *notice* and does not change the service's state. Examples are a Quad9 notice for French users, Cloudflare data centers in India, or the AWS Middle East regions. Rerouted CDN points of presence are also notices. Text that names no place always counts.
+
+**Honest failures.** A failed check keeps the last confirmed status for up to 15 minutes, labeled as a failed check. After that the service shows as *Unconfirmed*, never as operational. The failure message says what went wrong, such as a timeout, an HTTP status, an unexpected redirect, a size limit or a changed format.
+
+## Dashboard
+
+- **Services.** Every service with its state, incidents (title, latest update, stage, affected components), scheduled maintenance and notices outside the US. You can search, filter and mark favorites.
+- **Settings (gear).** Show or hide services, pick exact components or regions, reorder panels, set the density and choose notifications. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.
+- **History.** Observation history for 24 hours, 7 days or 30 days. You can filter it by provider or state, page through it and export it. Coverage is shown separately from uptime; missing observations never count as uptime.
+- **Weather.** Current conditions, an hourly table with rain and gusts, and NWS alerts. An AI model comparison sets ECMWF AIFS against NOAA AIGFS, and coastal data loads on request. Location comes from the visitor's IP, a saved city or the device location. Coordinates are rounded to two decimals.
+- **Connection.** Edge location, ASN, HTTP/TLS details and a latency test against the dashboard.
+- **Theme.** Light and dark.
+
+## Board view
+
+Press **Board** to open it. The board is designed at 1920×1080 and scales up uniformly for 1440p and 4K. Every channel shares the same frame:
+
+- **Header:** channel tabs with a progress bar, a status pill naming the services that need attention, Warren, RI weather, and the clock.
+- **Footer:** the radio, a tech-news ticker and a countdown to the next channel.
+
+Channels rotate every three minutes. Select a channel name to jump to it. **Next channel**, **Exit board**, **Sound alerts**, **Test alert**, **Test power** and **Test breaking** sit in a control bar that fades out when the mouse is idle. Reduced-motion settings turn off the animations.
+
+| Channel | What it shows |
+|---|---|
+| **Services** | A verdict ("1 outage and 2 degraded services"), then a card for each affected service: the incident, the latest provider update, the stage, the start time and the affected components. Next to the cards: every service with a 7-day history bar, and a side column listing failed checks, maintenance, problems this week, notices outside the US, and this display's network. Issue cards page when there are more than fit. |
+| **Weather** | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI temperature outlook:** ECMWF AIFS vs NOAA AIGFS with a table of daily highs. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts, coast & sky:** NWS alerts, NOAA tides (Providence), Narragansett Bay waves, UV and sun times. |
+| **Power** | Appears only while the regional utility reports outages: Rhode Island Energy for RI, National Grid for MA and NY. It shows the official affected-customer count and the utility's outage map. A regional total is not proof that a particular address has lost power. |
+| **Network** | **Diagnostics** measured by the display itself: latency every 5 seconds (median, p95, jitter, loss), DNS over HTTPS timing for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and an event log. Then **Your ASNs**, **Upstream watch** and **North America**: RIPE RIS routing observations and Cloudflare Radar outage, route-leak and hijack reports for AS25710, AS32145 and AS402280. There is no speed test. Routing detections do not prove customer impact. |
+| **Tech News** | *The Signal Desk*, a newspaper-style front page. It has a lead story, breaking news, sections for AI, Security, Software updates and Industry, and a watch list that flags vendors you depend on along with the next Patch Tuesday. |
+
+### Breaking news
+
+Breaking stories come **only from official and news sources**. These are CISA, BleepingComputer, The Hacker News, The Verge, Ars Technica, Chrome Releases and Apple Developer. A story qualifies when it is recent and reports an outage, a zero-day, an actively exploited flaw or an emergency update. Service status never creates breaking news. When a breaking story names a vendor behind a watched service, that service's own status-page state is shown beneath the story.
+
+A new breaking story plays an original synthesized sting and reads the headline aloud. **The radio is muted for the whole announcement** and then restored.
+
+- **When:** weekdays from 7 AM to 6 PM Eastern. At other times and on weekends the story only appears on screen.
+- **Limits:** each story plays once, at most once every 15 minutes and three times an hour, and only within two hours of publication.
+- **Settings:** the schedule is `SOUND_SCHEDULE` in `public/board-sound.js`. The **Sound alerts** button turns off breaking-news sound and status alerts together.
+
+### Status alerts
+
+When a service changes state, the board shows a popup and plays a tone for that kind of change. It also speaks the service name with its old and new states, and lowers the radio during the speech. The first snapshot after opening the board is silent. **Test alert** cycles through sample outage, degraded, maintenance, recovery and unconfirmed alerts without changing live status.
+
+## Radio
+
+The stations are listed in `public/stations.js`:
+
+- 92.5 The River (the default)
+- 105.7 WROR
+- Cape Cod's X
+- Ocean 104.7
+- 94HJY
+
+The station, play state and volume are remembered in this browser. If a stream drops, it reconnects up to three times with backoff, then tries the station's fallback stream. Each new stream fades in. Now-playing text comes from the stream's metadata through `/api/radio` when the station provides it. Audio streams directly from the broadcaster.
+
+Music requests have been removed.
+
+## Architecture
+
+```
+Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──STATUS_API──► Worker (signal-status-dashboard)
+            static UI in public/                                              ├─ StatusHub Durable Object (SQLite)
+                                                                              ├─ Cron every 5 minutes
+                                                                              └─ Cache API, rate limiter
+```
+
+- **Pages** serves `public/`. `public/_routes.json` sends only `/api/*` to the Pages Function, which forwards the original request to the Worker through the `STATUS_API` service binding. The Worker can also serve the UI by itself on `workers.dev`.
+- **The Worker** (`src/worker.js`) validates same-origin API requests, rate-limits them and routes them.
+- **StatusHub** (`src/hub.js`) is one shared collector. It stores the latest snapshot, observation history as SQL intervals (closed intervals are pruned after 30 days) and webhook receipts. It pushes snapshots to browsers over hibernating WebSockets, with a cap of 10 connections per IP and 200 in total. Browsers fall back to polling once a minute.
+- **Cron** runs every 5 minutes. Webhooks can trigger refreshes sooner.
+- **Caching** uses the Cache API in each data center:
+  - Weather models: 30 minutes. Current conditions: 15 minutes. NWS alerts: 5 minutes.
+  - News: 15 minutes. Power outages: 5 minutes. Radar: 5 minutes. RIPE: 15 minutes.
+- **Upstream safety:** `upstream()` in `src/security.js` fetches only allowlisted hosts. It handles redirects manually, limits response size and decodes UTF-16. Provider text is reduced to plain text, and links must be https.
+- **Free-tier conscious:** there is no KV, D1, R2 or paid AI. One collector serves every viewer.
+
+## API
+
+All routes are `GET` unless noted, and all are same-origin.
+
+| Route | Purpose |
+|---|---|
+| `/api/status`, `/api/live` (WebSocket) | Current snapshot; live updates |
+| `/api/history?days=1\|7\|30` | Observation intervals |
+| `/api/ping`, `/api/network`, `/api/location` | Latency and server time; edge/ASN/IP version; visitor location |
+| `/api/weather`, `/api/marine`, `/api/tides`, `/api/places` | Forecasts and alerts; waves; NOAA tides; place search |
+| `/api/power` | Regional utility outage totals |
+| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data and continuations |
+| `/api/news` | Signal Desk front page (lead, breaking, sections, watch list) |
+| `/api/radio` | Now-playing metadata |
+| `POST /api/webhooks/<service>` | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md)) |
+
+## Run locally
+
+Use Node.js 24 or later.
+
+```bash
 npm ci
-npm run build
-npm test
+```
+
+```bash
 npm run dev
 ```
 
-Local development has no real visitor GeoIP, so it explicitly defaults to Providence, RI. In production, the Worker uses the visitor's `request.cf` location. A saved manual city takes precedence; the location dialog lets you reset to IP location, choose a city, or request device location. Coordinates are validated and rounded to two decimal places.
+`npm run dev` runs the Worker with Wrangler. Local development has no GeoIP data, so the location defaults to Providence, RI.
 
-For a clearly labeled synthetic design preview:
+To preview the design with synthetic data and no network calls, run:
 
-```sh
+```bash
 npm run preview
 ```
 
-Open `http://127.0.0.1:4173`. Test fixtures are outside deployed assets.
-
-## Configure the dashboard
-
-Open the gear button for service visibility, exact component/region selection, panel ordering, density and notification preferences. All preferences stay in this browser. Notifications are disabled by default and work only while the app is open; no closed-browser push subscription is created.
-
-Board view is a dedicated, full-screen TV rotation: services and incident context for five minutes, local weather for three minutes, a power outage map for two minutes when an official regional utility total reports outages or affected customers, and the network report for three minutes. The sequence repeats while Board view is open. Use **Next channel** or **Exit board** in the top bar. The normal dashboard layout does not rotate. The power screen uses Rhode Island Energy's affected-customer count for RI and National Grid's active-outage count for MA/NY; other locations, unavailable sources, and a confirmed zero total skip it. Utility totals are regional, not evidence that a particular address has lost power. The map is loaded from the utility only while its channel is on screen, and an official link remains visible if the utility blocks embedding. Outage checks are cached for five minutes; the browser refreshes them every five minutes in Board view.
-
-Board view ("Mission Control") is built for desktops, large-format displays and projectors. It is designed at 1920×1080 and scales the whole layout up uniformly on larger screens (1440p, 4K). Every channel shares a header (channel tabs with progress, a status pill naming the services that need attention, Warren weather, clock) and a footer (radio, tech-news ticker, next-channel countdown). Channels rotate every three minutes: Services, Weather, Power (only while the utility reports outages), Network and Tech News.
-
-The Services channel shows, side by side: what needs attention (a verdict plus an incident card per affected service: incident title, latest provider update, stage, start time, affected components), every service with its 7-day history bar from `/api/history`, and context (failed checks with the reason, scheduled maintenance, services that had problems this week, notices outside the US, and this display's network). Issue cards page when there are more than fit.
-
-Tech News ("The Signal Desk") is a newspaper-style front page built by `/api/news` from public feeds: CISA advisories, BleepingComputer, The Hacker News, The Verge, Ars Technica, Chrome Releases and Apple Developer releases. Stories are sorted into AI, Security, Software updates and Industry; stories naming vendors behind the watched services are flagged in a watch list with the next Patch Tuesday. Feeds are fetched by the Worker, reduced to plain text and https links, and cached for 15 minutes; a failing feed is listed as unavailable without affecting the others. BREAKING items come only from these official and news sources (recent stories about outages, zero-days, actively exploited flaws or emergency updates), never from service status. When a breaking story names a vendor you use, the matching services' own status-page state is shown beneath it.
-
-A new breaking story also plays an original synthesized sting over the radio, which is muted for the whole announcement and restored afterwards. It plays with the spoken headline on weekdays from 7 AM to 6 PM; at other times and on weekends it is silent and the story only shows on screen. Each story plays once, at most once every 15 minutes and three times an hour, and only within two hours of publication. Times are set in `SOUND_SCHEDULE` in `public/board-sound.js`; **Test breaking** in the Board controls plays a sample. The Board's sound toggle turns these off along with status alerts.
-
-The Weather channel has five pages: local conditions (nine readings and the rest of today and tomorrow by day part), hour by hour, the AI temperature outlook with a daily-high agreement table, the week ahead with a "Watch for" panel, and alerts, coast & sky (NWS alerts, NOAA tides for the Providence station via `/api/tides`, Narragansett Bay waves, air quality, UV and sun times).
-
-The Network channel's first page shows diagnostics measured by the display itself: latency to the dashboard every 5 seconds (median, 95th percentile, jitter, loss), DNS answer time over HTTPS for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and problems seen since the Board started. Browsers expose only total time for other sites, and no download speed test is run.
-
-Status is scoped to the United States. Components, incidents and regions that clearly name only places outside the US (for example a Quad9 notice for French users, Cloudflare data centers in India, or the AWS Middle East regions) are shown as notices and do not change a service's status. Individual rerouted CDN data centers are notices as well. Text that names no place always counts. AWS uses the AWS Health current-events feed; Azure, IBM Cloud and Fastly feeds are interpreted for active incidents instead of always being reported as unknown.
-
-A failed check keeps the last confirmed status for up to 15 minutes, labeled as a failed check, before the service becomes Unconfirmed. Failure messages say what happened (timeout, HTTP status, redirect target, size limit, format change).
-
-Integration health distinguishes collection failures from provider incidents. Observation history can be loaded for 24 hours, seven days or 30 days, filtered by provider/state, paginated and exported. History is provider-wide and begins with this version's deployment. Coverage and operational share are shown separately; missing observations never imply uptime.
-
-The hourly weather table includes rain chances, amounts and gusts. Coastal data loads only on request. AI model availability, fetched time, provider-run time and disagreement are visible independently. An unavailable model is not silently replaced. Current conditions and daily outlook use separately labeled best-match forecasts.
-
-## Cloudflare architecture
-
-The existing `statuspage` Pages project serves the UI from `public/`. Its `/api/*` Pages Function forwards requests through the `STATUS_API` service binding to the `signal-status-dashboard` Worker. The Worker handles validated same-origin API requests; one SQLite Durable Object shares status collection, observation history, webhook receipts and pending invalidations. Cron runs every five minutes. Configured webhook sources reconcile hourly, with failures retried on the next scheduled cycle. Hibernating WebSockets distribute snapshots; disconnected visible clients fall back to one shared-snapshot request per minute. Hidden clients pause unless notifications are enabled and permitted.
-
-Weather caches use coordinate-specific keys: models 30 minutes, current/hourly conditions 15 minutes, NWS five minutes, coastal forecasts 30 minutes; provider-run metadata is shared for ten minutes. These are per-data-center Cache API entries, not a globally coherent cache. Audio streams directly from broadcasters. Optional now-playing metadata is bounded and cached.
-
-Free-tier-conscious choices include static-first routing, one shared collector, SQLite-backed Durable Objects, hibernation, Cron, Cache API, a native API rate-limiter binding, sampled logs and redacted query strings. There is no KV, D1, R2, paid AI inference or unnecessary polling per service per viewer. Cloudflare free allowances are finite; exceeding them can interrupt service. Monitor account usage, especially dynamic requests and SQL rows read/written. History stores intervals and extends current observations instead of inserting every unchanged sample. Closed intervals are pruned daily after 30 days.
+Then open `http://127.0.0.1:4173`. The preview is clearly labeled as synthetic. Its fixtures in `test/fixtures.mjs` are never deployed.
 
 ## Deploy
 
-This repository supports the existing Pages URL while running the stateful API in a Worker. Cloudflare Pages cannot create a Durable Object class or run the five-minute Cron itself, so both projects are required.
+Both projects are required, because Pages cannot host a Durable Object or a Cron trigger.
 
-1. In the existing `statuspage` Pages project, set the production build command to `npm run build` and output directory to `public`. The `.node-version` file selects Node.js 24. Leave the Git repository and `main` branch connected.
-2. Deploy the `signal-status-dashboard` Worker from this repository with `npm run deploy`, or connect the same repository as a Worker in Cloudflare Builds. Its `wrangler.jsonc` defines the SQLite Durable Object migration, Cron, rate limiter and static assets. No manual D1 or KV setup is needed.
-3. In `statuspage` > Settings > Bindings, add a **Service binding** named `STATUS_API` pointing to `signal-status-dashboard`. Add it to both production and preview if preview URLs need a working API. Redeploy Pages after adding the binding.
-4. Verify `https://statuspage-273.pages.dev/`, `/api/ping`, `/api/status`, `/api/location`, the WebSocket status feed, weather, and history. Check that the Worker Cron is enabled. Configure provider subscriptions and secrets using [WEBHOOKS.md](docs/WEBHOOKS.md); receiving endpoints alone do not subscribe to providers.
+1. **Worker:** run `npm run deploy`, or connect the repository as a Worker in Cloudflare Builds. `wrangler.jsonc` defines the SQLite Durable Object migration, the Cron trigger, the rate limiter and the static assets.
+2. **Pages:** in the `statuspage` project, set the build command to `npm run build` and the output directory to `public`. `.node-version` selects Node 24.
+3. **Binding:** in Pages, go to Settings > Bindings and add a service binding named `STATUS_API` that points to `signal-status-dashboard`. Add it to preview as well if previews need the API. Then redeploy Pages.
+4. **Verify:** open the site, `/api/ping`, `/api/status`, weather and history, and confirm that the Worker Cron is enabled.
 
-The Pages Function forwards the original request, preserving the Pages origin for same-origin checks and WebSocket upgrades. `public/_routes.json` limits Function invocations to `/api/*`; ordinary assets stay on the static Pages path. The Worker can also serve the UI directly on its own `workers.dev` URL. Existing 2.0 deployments retain the Durable Object name and migration tag. The SQL history table is created on initialization; history begins then.
+Worker preview builds get isolated Durable Object storage and their own rate-limit namespace, and do not run the production Cron.
 
-Worker branch builds using `wrangler preview` use the explicit `previews` configuration. Its status hub receives isolated preview storage, and its rate-limit namespaces differ from production. The existing migration stays top-level; previews do not run the production Cron. No production secrets or webhook subscriptions are added by this configuration. Pages branch previews retain their existing service-binding behavior.
+If you later move to a local server, the UI is static and the API is one Worker. Running both under `wrangler dev` (workerd) is the most direct path.
 
-Open-Meteo's free endpoint is for non-commercial use. For commercial use, obtain an appropriate plan and set `OPEN_METEO_API_KEY` with `npx wrangler secret put OPEN_METEO_API_KEY`. Forecast and marine requests then use customer hosts. This does not enable a paid subscription automatically.
+## Configuration and secrets
 
-## Validate
+| Name | Type | Purpose |
+|---|---|---|
+| `WEATHER_CONTACT` | var | Contact URL sent to NWS in the User-Agent |
+| `WEBHOOK_SERVICES` | var | Comma-separated service ids updated by webhook (a matching secret of 32+ characters is required). They are re-checked hourly instead of every 5 minutes. |
+| `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS` | secret | Webhook HMAC secrets and Statuspage callback tokens ([docs/WEBHOOKS.md](docs/WEBHOOKS.md)) |
+| `RADAR_API_TOKEN` | secret | Cloudflare Radar read token for the Network channel; without it, Radar feeds show as unavailable |
+| `OPEN_METEO_API_KEY` | secret | Only for commercial Open-Meteo use, since the free endpoint is non-commercial |
 
-```sh
+Set secrets with `npx wrangler secret put <NAME>`. Never put them in Pages variables or in client code.
+
+The board's location is fixed to Warren, RI (`WARREN` in `public/board-weather.js`). The watched ASNs are listed in `src/network-watch.js`. News feeds are configured in `src/news.js`.
+
+## Testing
+
+```bash
 npm run build
-npm test
-npm run test:runtime
-npm audit --omit=dev
-npx playwright install --with-deps chromium firefox webkit
-SIGNAL_START_PREVIEW=1 BROWSER=chromium npm run test:ui
-SIGNAL_START_PREVIEW=1 BROWSER=firefox npm run test:ui
-SIGNAL_START_PREVIEW=1 BROWSER=webkit npm run test:ui
-WEATHER_CONTACT=https://your-domain.example/contact npm run test:live
 ```
 
-Browser checks include settings persistence, component preferences, history filtering, coastal data, desktop/mobile flows and automated axe WCAG checks. Runtime checks use real workerd and SQLite with controlled failing upstreams, including authenticated webhook replay across restart. Live checks independently probe provider responses, AI/weather/NWS/coastal APIs and audio response types. The live check intentionally exits nonzero for unavailable sources and writes `artifacts/live-check.json`.
+```bash
+npm test
+```
 
-GitHub workflows under `.github/workflows/` automate these gates after the project contents are placed at a repository root. See [validation](docs/VALIDATION.md) for the results actually observed for this release, and [the original audit](docs/AUDIT.md) for migration rationale.
+```bash
+npm run test:runtime
+```
+
+```bash
+npm audit --omit=dev
+```
+
+```bash
+SIGNAL_START_PREVIEW=1 BROWSER=chromium npm run test:ui
+```
+
+```bash
+SIGNAL_START_PREVIEW=1 npm run test:status-ui
+```
+
+What each command covers:
+
+- **build:** the catalog, static assets and Worker modules.
+- **test:** unit tests for the parsers, US relevance, history, news, weather helpers, sound scheduling, diagnostics and more.
+- **test:runtime:** real workerd and SQLite with failing upstreams, WebSockets and webhook replay across a restart.
+- **test:ui:** Playwright flows for the dashboard and every board channel and page, with axe WCAG checks. Run it with `BROWSER=firefox` or `BROWSER=webkit` to test the other engines after installing them with `npx playwright install --with-deps firefox webkit`.
+- **test:status-ui:** stale and delayed snapshots are rejected.
+- **test:live** (`npm run test:live`): probes the real providers and writes `artifacts/live-check.json`. It exits nonzero when a source is down.
+
+CI (`.github/workflows/quality.yml`) runs the backend checks plus the browser suite on Chromium, Firefox and WebKit.
 
 ## Source map
 
 | Path | Purpose |
 |---|---|
-| `public/app.js`, `enhancements.js` | Main dashboard and settings/diagnostics/history/weather UI |
-| `public/preferences.js`, `policy.js` | Validated preferences, scoping, notifications and coverage policy |
-| `public/radio-player.js`, `radio-control.js`, `stations.js` | Stream recovery, radio volume/alert ducking and the station catalog |
-| `public/sw.js` | Notification click handling; no asset cache or closed-browser push |
-| `functions/api/[[path]].js`, `public/_routes.json` | Pages-to-Worker API forwarding and API-only Function routing |
-| `src/worker.js`, `security.js` | Validated routes, visitor location, rate limiting, signatures and response bounds |
-| `src/hub.js`, `history.js` | Shared collector, alarms, deduplication, WebSockets and SQL intervals |
-| `src/providers.js`, `catalog.js` | Allowlisted provider adapters and endpoints |
-| `src/weather.js`, `power.js`, `radio.js` | Cached forecasts/alerts/coastal data, regional utility outage checks and optional radio metadata |
-| `public/tv.js` | Full-screen Board view channels and rotation |
-| `test/`, `scripts/` | Deterministic tests, synthetic previews and runtime/browser/live gates |
-| `docs/` | Release notes, audit, validation, webhook setup and synthetic screenshots |
-
-Primary references: [Cloudflare Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [limits](https://developers.cloudflare.com/durable-objects/platform/limits/), [Open-Meteo model updates](https://open-meteo.com/en/docs/model-updates), [weather API](https://open-meteo.com/en/docs), [marine API](https://open-meteo.com/en/docs/marine-weather-api).
-
-### Board broadcast pages
-
-Each channel runs for three minutes. Select a channel name to jump directly to it; selecting the current channel preserves its timer. Power appears when there are active local outages.
-
-The three-minute weather channel cycles through local conditions, the next six hours, a 48-hour ECMWF AIFS / NOAA AIGFS temperature comparison, and a five-day outlook (45 seconds each). Buttons select a weather page without restarting the channel timer. Missing sources remain explicitly unavailable. Network reports include edge / ASN / region / HTTP / TLS details and a five-request dashboard response check (median, range, variation, and request failures). This is not a bandwidth or packet-loss test. Scene transitions and weather / chart animations respect reduced-motion preferences. Radio remains visible throughout.
-
-## Board weather, audio, and network watch
-
-Board weather is pinned to Warren, RI. Local Conditions uses current values with same-hour forecast fallbacks; missing values are never replaced with a future hour. Failed refreshes keep the last successful report and show a refresh warning. Weather backgrounds follow the condition code and day/night flag; reduced-motion preferences disable motion. Weather and network page controls fade after four seconds without input, while page rotation continues and the content expands into the freed space.
-
-Board entry enables status tones and browser speech (subject to browser audio/voice support). Speech prefers available English voices labeled Natural, Neural, Premium, or Enhanced, then Google voices, with American English preferred within each tier. It checks available voices for each announcement and falls back to the existing browser voice when needed; actual voice availability depends on the device. The **Sound alerts** button toggles and saves this preference. **Test alert** in the Board controls cycles through labeled sample outage, degradation, maintenance, recovery, and unconfirmed popups, one per click, and plays the matching tone and voice when sound alerts are enabled, without changing live service status. Outages, degradation, maintenance, recovery, and unconfirmed status use different tones. Announcements say the service and old/new statuses; the radio is lowered during speech and restored afterward. Board popups use a wide status-colored top banner, a gently pulsing icon, staggered entrance animation, and an 18-second reading timer with a smooth dismissal. Reduced-motion preferences disable these animations. Initial snapshots are silent. Leaving Board or muting cancels queued speech. This is an in-page feature, not an OS notification permission or a background push service.
-
-The network channel has four 45-second pages: Connection, Your ASNs, Upstream Watch, and North America. `/api/network-watch` tracks AS25710, AS32145, and AS402280. Public RIPE RIS observations show routing visibility and adjacent AS paths. Left-side neighbours are used as upstream candidates; this is an observed routing direction, not proof of a commercial customer relationship or an outage affecting your circuit. Uncertain collector-only peers are excluded. Empty observations leave upstreams unknown, including when no routes are visible; contractual providers cannot be established from RIS. No recursive transit coverage is claimed.
-
-To enable Cloudflare Radar outage, route-leak, and high-confidence potential-hijack feeds:
-
-1. Create a Cloudflare API token with Radar read access as described in [Cloudflare's Radar guide](https://developers.cloudflare.com/radar/get-started/first-request/).
-2. Store it as the **encrypted Worker secret** `RADAR_API_TOKEN` on `signal-status-dashboard` (Settings → Variables and Secrets), or run `npx wrangler secret put RADAR_API_TOKEN`. Do not put it in Pages public variables or client code.
-3. Deploy the updated Worker and Pages assets. Check `/api/network-watch`: `radarConfigured` should be true, and each feed should be available.
-
-Radar data is cached for five minutes; RIPE data for fifteen. Board polls every five minutes. Feeds cover seven days and include ended events. Direct queries cover each watched ASN; upstream and North American reports match the global event feeds. North America includes Canada, the US, Mexico, Central America, and the Caribbean. Radar history starts with up to 100 events per source, then loads continuation batches of up to 200 using a fixed seven-day time window. The initial cold request stays within 48 shared fetch/cache operations; RIPE observations are cached together per ASN. Continuations load while Board is open, keeping each Worker request bounded. Failed continuations retain loaded results and show incomplete coverage; the next refresh retries them. The kiosk prioritizes current monitored-ASN reports, recent upstream actor/victim detections and regional outage context; transit-only associations and historical detections are counted separately. Direct ongoing reports are never capped; indirect context is capped at four upstream/six regional reports. Empty does not guarantee network health. See [relevance policy](docs/network-relevance.md). Report cards rotate every 15 seconds (four per page on a large display, two on shorter displays, phones, and upstream pages to leave room for source and path details), with previous/next controls and page numbers. Each report subpage remembers its position across channel rotations. ASN names come from Radar metadata and cached RIPE registry lookups; unavailable names are explicitly labeled. Source failures and absent credentials are shown as unavailable, never as healthy. Radar has incomplete ISP coverage and routing detections do not prove customer impact. The API token stays server-side; only normalized public event data is returned.
-
-## Radio
-
-The radio bar plays one of the stations in `public/stations.js` (92.5 The River by default) on the dashboard and, docked at the bottom, in Board view. Play/stop, station and volume are remembered in this browser. Streams reconnect up to three times with backoff, and a station's verified fallback stream is tried when the primary fails. A new stream starts silent and fades in.
-
-Board status alerts lower the radio to 25% while a status change is spoken and restore it afterwards; alerts never change the saved volume. Track names come from the station's stream metadata through `/api/radio` when the station provides it.
-
-Song requests (the `/requests.html` portal, shared queue, YouTube player and Board QR code) were removed. Existing request data left in the Durable Object storage is no longer read.
+| `src/worker.js`, `security.js` | Routes, validation, rate limiting, upstream fetching, signatures |
+| `src/hub.js`, `history.js` | StatusHub collector, hold logic, WebSockets, SQL history |
+| `src/catalog.js`, `providers.js`, `relevance.js` | Service list, provider parsers, US relevance rules |
+| `src/news.js` | Tech-news feeds, categories, breaking detection, Patch Tuesday |
+| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js` | Weather, tides and marine data; utility outages; radio metadata; RIPE and Radar |
+| `functions/api/[[path]].js` | Pages-to-Worker forwarding |
+| `public/app.js`, `enhancements.js`, `preferences.js`, `policy.js` | Dashboard UI, settings and notification policy |
+| `public/tv.js`, `mission-control.css`, `tv.css` | Board channels, rotation and theme |
+| `public/board-services.js`, `board-weather.js`, `board-status.js` | Board data shaping |
+| `public/board-alerts.js`, `board-sound.js` | Status and breaking-news sound and speech, radio muting, schedule |
+| `public/diagnostics.js`, `network-*.js`, `power-map.js` | Network diagnostics, network-watch pages, power map |
+| `public/radio-player.js`, `radio-control.js`, `stations.js` | Stream recovery, volume and ducking, stations |
+| `public/_headers` | CSP and security headers |
+| `test/`, `scripts/` | Unit tests, fixtures, preview server, runtime/browser/live checks |
+| `docs/` | Webhooks, relevance policy, audits and validation notes |

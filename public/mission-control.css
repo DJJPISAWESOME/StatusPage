@@ -218,6 +218,9 @@
   .tv-board .tv-header .tv-program>[data-tv-channel]{flex:1 1 30%;min-width:0;padding:4px 8px}
   .tv-board .tv-header button.tv-channel-name{font-size:15px}
   .tv-board #tv-clock{font-size:30px}
+  .tv-board .tv-header .tv-time{grid-column:2}
+  .tv-board .tv-header .tv-top-summary{grid-column:1/-1;flex-wrap:wrap;gap:4px 16px}
+  .tv-top-summary #tv-overview{flex:none;max-width:100%}
 }
 
 /* Weather: readings, rest of today, school day, week rows, model table, coast page. */
