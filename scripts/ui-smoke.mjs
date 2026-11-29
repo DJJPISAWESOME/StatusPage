@@ -1,6 +1,4 @@
 import { verifyNetworkStates } from './network-ui.mjs';
-import {verifyAudio} from './audio-ui.mjs';
-import { verifyRequests } from './request-ui.mjs';
 import { fixtureStatus } from '../test/fixtures.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium, firefox, webkit } from 'playwright';
@@ -110,7 +108,5 @@ try {
  await context.close();
  const isolated=await browserType.launch({timeout:30000,headless:true,executablePath:process.env.CHROME_PATH||undefined,args:browserArgs});
  try{await verifyNetworkStates(isolated);}finally{await isolated.close();}
- await verifyRequests(browser);
- if(browserType===chromium)await verifyAudio(browser);
  assert.deepEqual(errors,[]);console.log('Browser checks passed: desktop/mobile, filters, details, favorites, persistent location, IP reset, theme, board, radio catalog, latency, text-only upstream rendering.');
 } finally {clearTimeout(suiteDeadline);await browser.close();preview?.kill();}

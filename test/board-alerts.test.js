@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAudioFades} from '../public/audio-fades.js';
+import {createRadioControl} from '../public/radio-control.js';
 import { createBoardAlerts, spokenChange, tones, preferredAlertVoice } from '../public/board-alerts.js';
 test('audible announcements name the service and both states; tones reflect the new state',()=>{assert.equal(spokenChange({name:'Aspen',from:'operational',to:'outage'}),'Aspen. Status changed from operational to an outage.');assert.notDeepEqual(tones.operational,tones.outage);assert.notDeepEqual(tones.degraded,tones.maintenance);});
 test('mute and exit cancel pending announcements and restore radio volume',async t=>{
@@ -26,14 +26,13 @@ test('voices loaded after Board entry are selected when the announcement starts'
  assert.equal(spoken.voice,voice);assert.equal(spoken.lang,'en-US');alerts.stop();
 });
 
-test('finishing or cancelling an alert never restores an obsolete master or bypasses a transition',t=>{
- t.mock.timers.enable({apis:['Date','setTimeout']});let utterance;const radio=new EventTarget();radio.volume=.4;const player={setVolume(value){this.volume=value;}},fades=createAudioFades(radio,()=>player);
+test('finishing or cancelling an alert never restores an obsolete volume',t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout']});let utterance;const radio=new EventTarget();radio.volume=.4;const control=createRadioControl(radio);
  const host={localStorage:{getItem:()=>null},speechSynthesis:{speak:value=>{utterance=value;},cancel(){}},SpeechSynthesisUtterance:class{}};
- const alerts=createBoardAlerts({setDuckGain:value=>fades.duckTo(value),button:{setAttribute(){}},host});
- alerts.start();alerts.announce([{name:'Test',from:'operational',to:'outage'}]);assert.equal(fades.volume,.4);assert.equal(radio.volume,.4);t.mock.timers.tick(1000);utterance.onstart();assert.equal(radio.volume,.1);
- fades.set('radio',0);fades.volumeTo(0);utterance.onend();assert.equal(radio.volume,0);assert.equal(player.volume,0);assert.equal(fades.volume,0);
- fades.volumeTo(.2);alerts.announce([{name:'Test',from:'outage',to:'operational'}]);alerts.stop();assert.equal(radio.volume,0);assert.equal(player.volume,20);assert.equal(fades.volume,.2);
- fades.fade('radio',1,1100);t.mock.timers.tick(1200);assert.equal(radio.volume,.2);
+ const alerts=createBoardAlerts({setDuckGain:value=>control.setDuckGain(value),button:{setAttribute(){}},host});
+ alerts.start();alerts.announce([{name:'Test',from:'operational',to:'outage'}]);assert.equal(control.volume,.4);assert.equal(radio.volume,.4);t.mock.timers.tick(1000);utterance.onstart();assert.equal(radio.volume,.1);
+ control.setVolume(0);utterance.onend();assert.equal(radio.volume,0);assert.equal(control.volume,0);
+ control.setVolume(.2);alerts.announce([{name:'Test',from:'outage',to:'operational'}]);alerts.stop();assert.equal(radio.volume,.2);assert.equal(control.volume,.2);
 });
 
 test('queued or blocked speech never ducks playback; late start after timeout cannot duck it',t=>{

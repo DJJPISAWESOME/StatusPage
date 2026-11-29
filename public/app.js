@@ -1,5 +1,4 @@
-import {initAudioLeveler} from './audio-leveler.js';
-import { initRequestRadio } from './request-radio.js';
+import { createRadioControl } from './radio-control.js';
 import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
@@ -165,31 +164,30 @@ const savedTheme=store.get('theme');document.documentElement.dataset.theme=['lig
 $('theme').addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;store.set('theme',theme);});
 // The theme control remains reachable on compact layouts through a keyboard shortcut-free button.
 const mobileTheme=$('theme').cloneNode(true);mobileTheme.id='mobile-theme';mobileTheme.className='outline-button';mobileTheme.textContent='◐';mobileTheme.setAttribute('aria-label','Switch theme');mobileTheme.addEventListener('click',()=>$('theme').click());document.querySelector('.top-actions').prepend(mobileTheme);
-function setBoard(on){document.dispatchEvent(new Event('request-radio-layout'));document.body.classList.toggle('board-mode',on);renderServices();$('board').setAttribute('aria-pressed',String(on));$('board').textContent=on?'↙ Exit board':'↗ Board view';if(on)tv.start();else tv.stop();}
+function setBoard(on){document.body.classList.toggle('board-mode',on);renderServices();$('board').setAttribute('aria-pressed',String(on));$('board').textContent=on?'↙ Exit board':'↗ Board view';if(on)tv.start();else tv.stop();}
 $('board').addEventListener('click',async()=>{const on=!document.body.classList.contains('board-mode');setBoard(on);if(on){try{await document.documentElement.requestFullscreen();}catch{}}else if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}});
 $('tv-exit').addEventListener('click',async()=>{setBoard(false);if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}});
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('board-mode')&&!document.body.dataset.audioCapturePrompt)setBoard(false);});
 for(const a of document.querySelectorAll('.nav-link'))a.addEventListener('click',()=>{document.querySelector('.nav-link.selected')?.classList.remove('selected');a.classList.add('selected');});
 async function loadNetwork(){try{const d=await api('/api/network');tv?.update({network:d});replace('network-details',...[['Cloudflare edge',d.colo],['Network',d.asOrganization],['Protocol',d.protocol],['Encryption',d.tls]].map(([name,value])=>{const row=el('div','network-detail');row.append(el('span','',name),el('strong','',value||'Not available locally'));return row;}));}catch{replace('network-details',el('p','muted','Connection information unavailable.'));}}
 $('test-connection').addEventListener('click',async()=>{const b=$('test-connection');b.disabled=true;$('latency-result').textContent='Checking connection…';try{const samples=[];for(let i=0;i<5;i++){const start=performance.now();await api(`/api/ping?sample=${Date.now()}`);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);$('latency-result').textContent=`${Math.round(samples[2])} ms median · 5 requests · includes server time`;}catch{$('latency-result').textContent='Connection check failed. Try again.';}finally{b.disabled=false;}});
-const audio=$('audio');for(const s of STATIONS){const o=el('option','',s.name);o.value=s.id;$('station').append(o);}const savedStation=store.get('station','river');$('station').value=STATIONS.some(s=>s.id===savedStation)?savedStation:store.get('radioFallback','river');if(!$('station').value)$('station').value='river';
+const audio=$('audio');for(const s of STATIONS){const o=el('option','',s.name);o.value=s.id;$('station').append(o);}const savedStation=store.get('station','river');$('station').value=STATIONS.some(s=>s.id===savedStation)?savedStation:'river';if(!$('station').value)$('station').value='river';
 function selectedStation(){return STATIONS.find(s=>s.id===$('station').value)||STATIONS[0];}
 let radioTrack=null,metadataBusy=false;
-function paintStation(){for(const option of $('station').options)option.textContent=option.value===selectedStation().id&&requestRadio.requestPlaying?'Song Request':STATIONS.find(s=>s.id===option.value).name;}
-function setStation(){const s=selectedStation();radioTrack=null;store.set('radioFallback',s.id);store.set('station',s.id);$('station-site').href=s.site;$('station-site').textContent='Station ↗';document.querySelector('.radio-art').replaceChildren(document.createTextNode(s.id==='river'?'r':'♫'),el('span','',s.frequency));requestRadio.changeStation();paintStation();if(!requestRadio.active)$('radio-state').textContent='Ready when you are';}
-const recovery=new RadioRecovery(audio,message=>{$('radio-state').textContent=message;document.querySelector('.radio-bar').dataset.playing=String(recovery.active);},{onConnecting:()=>requestRadio.radioConnecting(),onPlaying:()=>requestRadio.radioPlaying()});
-const requestRadio=initRequestRadio({onStation:id=>{$('station').value=id;setStation();},onVolume:value=>{store.set('volume',value);$('volume').value=value;},container:document.querySelector('.radio-bar'),audio,getRadio:()=>({station:selectedStation().id,title:radioTrack?.title||null,artist:radioTrack?.artist||null,song:radioTrack?.song||null,playing:!audio.paused}),startFallback:()=>{const s=selectedStation();paintStation();recovery.start(s);},stopFallback:()=>recovery.stop(),onState:(message,playing)=>{$('tv-queue-here').disabled=playing;$('radio-state').textContent=message;$('radio-play').textContent=playing?'Ⅱ':'▶';$('radio-play').setAttribute('aria-label',playing?'Stop playback':'Play radio and song requests');paintStation();}});
-initAudioLeveler({button:$('tv-level-audio'),requestRadio});
-$('tv-queue-here').addEventListener('click',()=>requestRadio.takeover());
-$('radio-play').addEventListener('click',()=>requestRadio.toggle());
+function setStation(){const s=selectedStation();radioTrack=null;store.set('station',s.id);$('station-site').href=s.site;$('station-site').textContent='Station ↗';document.querySelector('.radio-art').replaceChildren(document.createTextNode(s.id==='river'?'r':'♫'),el('span','',s.frequency));if(recovery.active)recovery.start(s);else $('radio-state').textContent='Ready when you are';}
+const radioOut=createRadioControl(audio);
+function paintPlay(){const on=recovery.active;$('radio-play').textContent=on?'Ⅱ':'▶';$('radio-play').setAttribute('aria-label',on?'Stop radio':'Play radio');}
+const recovery=new RadioRecovery(audio,message=>{$('radio-state').textContent=message;document.querySelector('.radio-bar').dataset.playing=String(recovery.active);paintPlay();},{onConnecting:()=>radioOut.connecting(),onPlaying:()=>radioOut.playing()});
+$('radio-play').addEventListener('click',()=>{if(recovery.active){recovery.stop();radioOut.reset();document.querySelector('.radio-bar').dataset.playing='false';$('radio-state').textContent='Stopped';}else recovery.start(selectedStation());paintPlay();});
 $('station').addEventListener('change',setStation);
-const volume=store.get('volume',.4);requestRadio.setVolume(Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):.4);
-$('volume').addEventListener('input',e=>{const value=Number(e.target.value);requestRadio.setVolume(value);});
-function playingStation(){return requestRadio.fallbackActive?selectedStation():null;}
+function setVolume(value){radioOut.setVolume(value);store.set('volume',radioOut.volume);$('volume').value=radioOut.volume;}
+const volume=store.get('volume',.4);setVolume(Number.isFinite(volume)?volume:.4);
+$('volume').addEventListener('input',e=>setVolume(Number(e.target.value)));
+function playingStation(){return recovery.active?selectedStation():null;}
 async function nowPlaying(){const station=playingStation();if(!station||audio.paused||document.hidden||metadataBusy)return;const id=station.id;metadataBusy=true;try{const d=await api(`/api/radio?station=${encodeURIComponent(id)}`);if(playingStation()?.id===id&&!audio.paused){radioTrack=d.available?d:null;$('radio-state').textContent=d.available?d.title:`${station.name} · Live radio · track info unavailable`;}}catch{if(playingStation()?.id===id&&!audio.paused){radioTrack=null;$('radio-state').textContent=`${station.name} · Live radio · track info unavailable`;}}finally{metadataBusy=false;}}
 setInterval(nowPlaying,30000);
 audio.addEventListener('playing',()=>{void nowPlaying();});
-requestRadio.select(true);setStation();
+setStation();
 
 function tick(){$('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});$('date').textContent=new Date().toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});}
 setInterval(tick,30000);tick();
@@ -199,5 +197,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!enhanceme
 window.addEventListener('offline',()=>notify('You are offline. Displayed data may be out of date.'));
 window.addEventListener('online',()=>{notify('');loadStatus();connect();loadWeather();});
 const enhancements=initEnhancements({api,onChange:()=>{if(state.rawSnapshot)receive(state.rawSnapshot);connect();}});
-const tv=initTV({api,setAudioDuck:value=>requestRadio.setDuckGain(value)});
+const tv=initTV({api,setAudioDuck:value=>radioOut.setDuckGain(value)});
 loadStatus();connect();loadNetwork();const savedPlace=store.get('place');if(validPlace(savedPlace)&&savedPlace.source==='manual')choosePlace(savedPlace);else useIP();
