@@ -4,6 +4,7 @@ import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
 import { initTV } from './tv.js';
 import { initDashboardExtras } from './dashboard-extras.js';
+import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 const $ = id => document.getElementById(id);
 const store = { get(key, fallback = null) { try { const value = localStorage.getItem(`signal:${key}`); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }, set(key, value) { try { localStorage.setItem(`signal:${key}`, JSON.stringify(value)); } catch {} }, delete(key) { try { localStorage.removeItem(`signal:${key}`); } catch {} } };
@@ -202,4 +203,5 @@ window.addEventListener('online',()=>{notify('');loadStatus();connect();loadWeat
 const enhancements=initEnhancements({api,onChange:()=>{if(state.rawSnapshot)receive(state.rawSnapshot);connect();}});
 const tv=initTV({api,setAudioDuck:value=>radioOut.setDuckGain(value)});
 const extras=initDashboardExtras({api,services:()=>state.services,stateOf:effective,labels,notify});
+installTrain({cars:()=>state.services.filter(s=>['outage','degraded'].includes(effective(s))).sort((a,b)=>rank[effective(a)]-rank[effective(b)]).map(s=>s.name),logo:[document.querySelector('.brand'),document.querySelector('.tv-brand')],sound:()=>!document.body.classList.contains('board-mode')||$('tv-audio').getAttribute('aria-pressed')==='true',announce:text=>{$('announcer').textContent=text;}});
 loadStatus();connect();loadNetwork();const savedPlace=store.get('place');if(validPlace(savedPlace)&&savedPlace.source==='manual')choosePlace(savedPlace);else useIP();

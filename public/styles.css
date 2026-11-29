@@ -37,3 +37,22 @@
 @media(max-width:1300px){.news-sections{grid-template-columns:repeat(2,minmax(0,1fr))}.sky-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.news-top,.news-sections,.diag-checks{grid-template-columns:1fr}.tide-row{grid-template-columns:repeat(2,minmax(0,1fr))}.diag-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .x-text{font-size:13.5px;line-height:1.45}.x-note{font-size:12.5px;line-height:1.45;color:var(--muted)}
+/* Easter egg: the Signal train. */
+.train-egg{position:fixed;left:0;right:0;bottom:92px;height:140px;pointer-events:none;z-index:60;overflow:hidden}
+.board-mode .train-egg{bottom:118px;height:170px}
+.train{position:absolute;left:0;bottom:6px;display:flex;align-items:flex-end;gap:6px;will-change:transform}
+.train-loco{position:relative;width:190px;flex:none;filter:drop-shadow(0 2px 6px #0008)}.board-mode .train-loco{width:240px}
+.train-engine{display:block;width:100%;height:auto}
+.train-frame,.train-roof{fill:#334155}.train-boiler{fill:#0891b2}.train-cab{fill:#0e7490}.train-window{fill:#fde68a}.train-stack{fill:#111827}.train-lamp{fill:#fde047}.train-cowcatcher{fill:#9f1239}
+.train-wheel circle{fill:#1e293b;stroke:#cbd5e1;stroke-width:2}.train-wheel .train-hub{fill:#fbbf24;stroke:none}.train-rod{stroke:#e2e8f0;stroke-width:3;stroke-linecap:round}
+.train-car{position:relative;flex:none;display:grid;place-items:center;min-width:96px;max-width:190px;height:40px;margin-bottom:8px;padding:0 14px;border-radius:6px;background:var(--accent,#3de0ff);color:#06202a;font:700 13px/1 Inter,system-ui,sans-serif;box-shadow:inset 0 -5px 0 #0003}
+.board-mode .train-car{height:50px;font-size:17px;min-width:120px}
+.train-car span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.train-car-wheels{position:absolute;left:8px;right:8px;bottom:-11px;width:calc(100% - 16px);height:18px;fill:#111827;stroke:#94a3b8;stroke-width:2}
+.train-car:nth-child(3n){background:#a78bfa}.train-car:nth-child(3n+1){background:#fbbf24}
+.train-steam{position:absolute;left:24%;top:4px}.train-steam i{position:absolute;width:18px;height:18px;border-radius:50%;background:#f1f5f9d9;animation:train-puff 1.4s ease-out infinite;animation-delay:calc(var(--i)*.35s)}
+@keyframes train-puff{from{transform:translate(0,0) scale(.4);opacity:.9}to{transform:translate(-26px,-46px) scale(2.2);opacity:0}}
+.train-egg .train-wheel{transform-box:fill-box;transform-origin:center;animation:train-spin .5s linear infinite}
+@keyframes train-spin{to{transform:rotate(-360deg)}}
+.train-still .train{left:50%;transform:translateX(-50%)}.train-still .train-steam i,.train-still .train-wheel{animation:none}
+@media(prefers-reduced-motion:reduce){.train-egg *{animation:none!important}}

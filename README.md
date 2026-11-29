@@ -41,9 +41,13 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status
 - **Services.** Every service with its state, incidents (title, latest update, stage, affected components), scheduled maintenance and notices outside the US. You can search, filter and mark favorites.
 - **Settings (gear).** Show or hide services, pick exact components or regions, reorder panels, set the density and choose notifications. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.
 - **History.** Observation history for 24 hours, 7 days or 30 days. You can filter it by provider or state, page through it and export it. Coverage is shown separately from uptime; missing observations never count as uptime.
-- **Weather.** Current conditions, an hourly table with rain and gusts, and NWS alerts. An AI model comparison sets ECMWF AIFS against NOAA AIGFS, and coastal data loads on request. Location comes from the visitor's IP, a saved city or the device location. Coordinates are rounded to two decimals.
+- **Breaking news.** A banner at the top of the overview shows the current breaking story, linked to its source, with the status-page state of the vendor it names. The **Tech news** link in the sidebar is flagged while a story is breaking. The dashboard never plays sound for news.
+- **Tech news.** The Signal Desk as a page section: lead story, watch list with the next Patch Tuesday, and AI, Security, Software updates and Industry columns. Every headline links to its source.
+- **Weather.** Current conditions plus gusts, dew point, pressure, visibility, UV and air quality. Also an hourly table with rain and gusts, a 7-day outlook, NWS alerts, and a **Sky, air & coast** panel with sunrise, sunset, daylight, UV and rain. NOAA tides appear for locations within 60 km of Providence. An AI model comparison sets ECMWF AIFS against NOAA AIGFS, and coastal data loads on request. Location comes from the visitor's IP, a saved city or the device location. Coordinates are rounded to two decimals.
 - **Connection.** Edge location, ASN, HTTP/TLS details and a latency test against the dashboard.
-- **Theme.** Light and dark.
+- **Live diagnostics.** While the panel is on screen: latency every 10 seconds (median, p95, jitter, loss, a sparkline), clock drift, DNS over HTTPS for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, and an event log. It pauses when scrolled away or hidden, to stay within the per-IP rate limit.
+- **Network watch.** This browser's route and upstream in BGP, then each monitored network: its launch state, its upstreams (from BGP for AS402280 after launch), any planned upstream missing from BGP, and its 7-day incident count. Board view has the full reports.
+- **Theme.** Mission Control colors (graphite and cyan) in dark, with a matching light theme.
 
 ## Board view
 
@@ -74,14 +78,22 @@ A new breaking story plays an original synthesized sting and reads the headline 
 
 ### Network launch
 
-AS402280 is configured as a network that is being launched, with its upstreams still to be determined (`NETWORKS` in `src/network-watch.js`).
+AS402280 is configured as a network that is being launched (`NETWORKS` in `src/network-watch.js`).
 
-- **Before launch:** while RIPE RIS observers see no routes from it, the Network channel shows it as **Launch pending · Upstreams to be determined**. It is not reported as a monitoring gap, so the Upstream watch page keeps full coverage for the other networks.
-- **At launch:** the first refresh in which RIPE sees its routes switches it to live. The board then shows a **Network launch** popup, plays the recovery tone and speaks the news. This happens once per display, even across reloads.
-- **Planned upstreams:** once the providers are known, list their ASNs in `upstreams`, for example `{ asn: 402280, launch: { upstreams: [7018, 174] } }`, then redeploy the Worker.
-  - Before launch, outage, leak and hijack reports naming a planned upstream appear on Upstream watch as planned-upstream context.
-  - After launch, a planned upstream that RIPE does not observe is flagged on its card.
-- **After the launch settles:** you can remove the `launch` entry to treat AS402280 like the other networks. Keeping it keeps the planned-vs-observed check.
+- **Before launch:** while RIPE RIS route collectors see no routes from it, the Network channel and the dashboard show it as **Launch pending**. It is not reported as a monitoring gap, so Upstream watch keeps full coverage for AS25710 and AS32145.
+- **At launch:** the first refresh in which RIPE sees its routes switches it to live.
+  - AS25710 and AS32145 (its `replaces` list) leave the watch, and their incident feeds are no longer fetched.
+  - The board shows a **Network launch** popup, plays the recovery tone and speaks the news. The dashboard shows a notice. Each happens once per display, even across reloads.
+- **Upstreams come from BGP.** After launch, the Worker reads the prefixes AS402280 announces (RIPE `announced-prefixes`) and the live AS paths to them from RIS route collectors (RIPE `looking-glass`).
+  - The AS just before AS402280 in each path is an upstream, counted by the number of collector paths that use it.
+  - Prepends are collapsed. AS-sets and single-path outliers are ignored.
+  - If BGP data is unavailable, RIPE's neighbour summary is used instead.
+  - Nothing needs to be configured. Optionally, list expected providers in `upstreams`, for example `upstreams: [7018, 174]`. Before launch, incident reports naming them are shown; after launch, any that BGP does not show are flagged.
+- **This display's upstream:** `/api/network-route` looks up the route to the browser's own address block in BGP and returns its origin AS, its prefix and the upstreams in front of it. Only the /24 (IPv4) or /48 (IPv6) block is sent to RIPE, never the full address. The board's Upstream watch page and the dashboard's Network watch panel show it as **This display**.
+
+### Train
+
+Type `train` (or `choo`) anywhere outside a text field, on the dashboard or the board, or click the Signal logo five times. A small steam train crosses the bottom of the screen with a quiet synthesized whistle. Its freight cars carry the services in an outage or degraded state, or read "All systems on time" when everything is fine. On the board the whistle follows the **Sound alerts** button. With reduced motion the train pulls in and parks briefly instead of crossing. The code is in `public/easter-train.js`.
 
 ### Status alerts
 
@@ -131,7 +143,8 @@ All routes are `GET` unless noted, and all are same-origin.
 | `/api/ping`, `/api/network`, `/api/location` | Latency and server time; edge/ASN/IP version; visitor location |
 | `/api/weather`, `/api/marine`, `/api/tides`, `/api/places` | Forecasts and alerts; waves; NOAA tides; place search |
 | `/api/power` | Regional utility outage totals |
-| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data and continuations |
+| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations |
+| `/api/network-route` | This browser's address block in BGP: origin AS, prefix and upstreams |
 | `/api/news` | Signal Desk front page (lead, breaking, sections, watch list) |
 | `/api/radio` | Now-playing metadata |
 | `POST /api/webhooks/<service>` | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md)) |
@@ -183,7 +196,7 @@ If you later move to a local server, the UI is static and the API is one Worker.
 
 Set secrets with `npx wrangler secret put <NAME>`. Never put them in Pages variables or in client code.
 
-The board's location is fixed to Warren, RI (`WARREN` in `public/board-weather.js`). The watched ASNs, and the launch state and planned upstreams of AS402280, are set in `NETWORKS` in `src/network-watch.js`. News feeds are configured in `src/news.js`.
+The board's location is fixed to Warren, RI (`WARREN` in `public/board-weather.js`). The watched ASNs, AS402280's launch entry, the networks it replaces and any expected upstreams are set in `NETWORKS` in `src/network-watch.js`. News feeds are configured in `src/news.js`.
 
 ## Testing
 
@@ -230,9 +243,12 @@ CI (`.github/workflows/quality.yml`) runs the backend checks plus the browser su
 | `src/hub.js`, `history.js` | StatusHub collector, hold logic, WebSockets, SQL history |
 | `src/catalog.js`, `providers.js`, `relevance.js` | Service list, provider parsers, US relevance rules |
 | `src/news.js` | Tech-news feeds, categories, breaking detection, Patch Tuesday |
+| `src/bgp.js` | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation |
 | `src/weather.js`, `power.js`, `radio.js`, `network-watch.js` | Weather, tides and marine data; utility outages; radio metadata; RIPE and Radar |
 | `functions/api/[[path]].js` | Pages-to-Worker forwarding |
 | `public/app.js`, `enhancements.js`, `preferences.js`, `policy.js` | Dashboard UI, settings and notification policy |
+| `public/dashboard-extras.js`, `news-desk.js` | Dashboard breaking news, Tech news, weather extras, diagnostics and network watch; shared vendor mapping |
+| `public/easter-train.js` | The train Easter egg |
 | `public/tv.js`, `mission-control.css`, `tv.css` | Board channels, rotation and theme |
 | `public/board-services.js`, `board-weather.js`, `board-status.js` | Board data shaping |
 | `public/board-alerts.js`, `board-sound.js` | Status and breaking-news sound and speech, radio muting, schedule |
