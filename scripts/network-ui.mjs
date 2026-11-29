@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { fixtureNetworkWatch } from '../test/fixtures.mjs';
+import { stubExternalProbes } from './stub-network.mjs';
 export async function verifyNetworkStates(browser){
- const context=await browser.newContext({viewport:{width:1920,height:1080},colorScheme:'dark'});
+ const context=await browser.newContext({viewport:{width:1920,height:1080},colorScheme:'dark'});await stubExternalProbes(context);
  const empty=fixtureNetworkWatch();
  empty.names={25710:'I3-BROADBAND-RI - i3 Broadband',32145:'OPENCAPE - OpenCape Corporation',402280:'BWRSD - Bristol Warren Regional School District',10271:'MEGANET-TCIX - Meganet Communications',11499:'WHOI-WOODSHOLE - Woods Hole Oceanographic Institution',32278:'Getwireless.net',393690:'AS-MARITIME - Massachusetts Maritime Academy',400357:'SOUTHCOAST-HEALTH-01 - Southcoast Health System, Inc.',40194:'MBL',40207:'Cape Cod Healthcare Inc.'};
  for(const n of empty.networks){n.name=empty.names[n.asn];n.events=[];n.upstream=n.asn===32145?[10271,11499,32278,393690,400357,40194,40207]:[];n.announced=n.asn!==402280;if(n.asn===402280)n.launch={phase:'pending',planned:[]};}

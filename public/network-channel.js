@@ -86,7 +86,7 @@ export function renderNetworkWatch(content,report,page,{index=0,size=6,onTurn=()
         if(missing.length)card.append(node('p','tv-watch-warning',`Planned upstream not observed: ${missing.map(asn=>asnLabel(report,asn)).join(', ')}`));
         paths.append(card);
       }
-      content.append(paths,node('p','tv-muted','Observer-side AS-path neighbours: possible transit or peers, not confirmed ISP contracts. Matching reports do not prove local impact.'));
+      content.append(paths,node('p','tv-muted tv-watch-note','Observer-side AS-path neighbours: possible transit or peers, not confirmed ISP contracts. Matching reports do not prove local impact.'));
     }
     const events=section.events||[];
     if(section.selection){const s=section.selection;content.append(node('p','tv-muted',`${s.shown} relevant reports shown · ${s.collected} reviewed · ${s.historical+s.unrelated+s.transitOnly+s.olderOrUnknown} history or unrelated reports excluded${s.omittedByLimit?` · ${s.omittedByLimit} additional context reports omitted`:''}${s.roleUnknown?` · ${s.roleUnknown} records lack incident-role metadata; relevance coverage unknown`:''}. Direct ongoing reports are always retained; provider/context observations must be within 24 hours.`));}
@@ -102,7 +102,7 @@ export function renderNetworkWatch(content,report,page,{index=0,size=6,onTurn=()
     if(!events.length)list.append(emptyReport(report,section,page));
     content.append(list);
     if(!events.length||report.feeds?.some(f=>f.asn===0&&(!f.available||f.nextPage))){const feeds=coverage(report);if(feeds)content.append(feeds);}
-    content.append(node('p','tv-muted',page===3?'Includes events involving a North American network, even when other participants are overseas. Detections do not establish a local ISP outage.':'Reports include ended events. Routing detections do not establish an ISP outage.'));
+    content.append(node('p','tv-muted tv-watch-note-end',page===3?'Includes events involving a North American network, even when other participants are overseas. Detections do not establish a local ISP outage.':'Reports include ended events. Routing detections do not establish an ISP outage.'));
   }
   const sources=node('div','tv-watch-sources');sources.append(link('Outage Center ↗','https://radar.cloudflare.com/outage-center'),link('Routing anomalies ↗','https://radar.cloudflare.com/routing/anomalies'),node('span','tv-muted',`Last report ${date(report.checkedAt)} · refreshes every 5 minutes`));content.append(sources);
 }

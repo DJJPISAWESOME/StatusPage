@@ -14,8 +14,8 @@ test('component scope excludes unrelated mapped incidents, preserves unmapped ri
  assert.equal(scopeService({...service,incidents:[{title:'Global issue'}]},['us']).status,'outage');assert.equal(scopeService(service,['missing']).status,'unknown');
 });
 test('preferences normalize invalid values, duplicate panels and missing selections',()=>{
- const p=normalizePreferences({density:'bad',panelOrder:['forecast','forecast','bad'],hiddenPanels:['overview','services','forecast','connection-panels','integration-health','incident-history'],alerts:{start:'99:99'}});
- assert.equal(p.panelOrder.length,6);assert.equal(p.panelOrder[0],'forecast');assert.equal(p.hiddenPanels.length,5);assert.equal(p.alerts.start,'22:00');assert.equal(p.alerts.enabled,false);
+ const p=normalizePreferences({density:'bad',panelOrder:['forecast','forecast','bad'],hiddenPanels:['overview','services','forecast','news','connection-panels','network-watch','integration-health','incident-history'],alerts:{start:'99:99'}});
+ assert.equal(p.panelOrder.length,8);assert.equal(p.panelOrder[0],'forecast');assert.equal(p.hiddenPanels.length,7);assert.equal(p.alerts.start,'22:00');assert.equal(p.alerts.enabled,false);
 });
 test('notification policy suppresses initial, unknown and quiet-hour transitions',()=>{
  const a={...settings,enabled:true,quiet:true};assert.equal(quietHours(a,new Date(2026,8,1,23)),true);assert.equal(quietHours(a,new Date(2026,8,1,6)),true);
@@ -79,4 +79,10 @@ test('radio connection hooks precede play and repeat on retry, not on late inact
  audio.dispatchEvent(new Event('playing'));assert.deepEqual(calls,['connecting','play','playing']);
  player.retry();t.mock.timers.tick(2000);assert.deepEqual(calls,['connecting','play','playing','connecting','play']);
  player.stop();audio.dispatchEvent(new Event('playing'));assert.equal(calls.at(-1),'play');await Promise.resolve();
+});
+
+test('panels added later keep their default place in a saved order', async () => {
+ const { normalizePreferences } = await import('../public/preferences.js');
+ const saved = ['services','overview','forecast','connection-panels','integration-health','incident-history'];
+ assert.deepEqual(normalizePreferences({ panelOrder: saved }).panelOrder, ['services','overview','forecast','news','connection-panels','network-watch','integration-health','incident-history']);
 });
