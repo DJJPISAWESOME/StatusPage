@@ -1,7 +1,12 @@
 import { curateNetworkEvents } from './network-relevance.js';
 export { inNorthAmerica } from './network-relevance.js';
+/** A configured network that RIPE observers do not see announcing yet. */
+export const launchPending=network=>network?.launch?.phase==='pending';
+/** Planned upstreams a launched network is not observed using. */
+export const missingPlanned=network=>network?.launch?.phase==='live'&&network.neighboursAvailable&&!network.neighboursStale?(network.launch.planned||[]).filter(asn=>!(network.upstream||[]).includes(asn)):[];
 export function upstreamMatches(events,networks){
-  const links=networks.filter(n=>!n.neighboursStale).flatMap(n=>(n.upstream||[]).map(asn=>({parent:n.asn,asn})));
+  const links=[...networks.filter(n=>!n.neighboursStale).flatMap(n=>(n.upstream||[]).map(asn=>({parent:n.asn,asn}))),
+    ...networks.flatMap(n=>(n.launch?.planned||[]).filter(asn=>!(n.upstream||[]).includes(asn)).map(asn=>({parent:n.asn,asn,planned:true})))];
   return events.map(event=>({...event,via:links.filter(link=>event.asns.includes(link.asn))})).filter(event=>event.via.length);
 }
 
@@ -19,7 +24,7 @@ export function buildNetworkReport(networks,feeds,meta){
   const candidates=upstreamMatches(collected,networks);
   const local=curateNetworkEvents(collected,networks,{at,scope:'upstream',directIds,limit:4});
   local.events=local.events.map(event=>({...event,via:candidates.find(e=>e.id===event.id)?.via||[]}));
-  const topologyIncomplete=networks.some(n=>!n.neighboursAvailable||n.neighboursStale||!n.upstream?.length);
+  const topologyIncomplete=networks.some(n=>!launchPending(n)&&(!n.neighboursAvailable||n.neighboursStale||!n.upstream?.length));
   return {...meta,names,networks:watched,feeds,loadingMore,loadFailed:feeds.some(f=>f.loadFailed),northAmerica:{available:available&&!regional.selection.roleUnknown,limited,...regional},upstream:{available:available&&!topologyIncomplete&&!local.selection.roleUnknown,topologyIncomplete,limited,...local}};
 }
 export function appendNetworkFeed(report,patch){
@@ -39,6 +44,7 @@ export function asnLabel(report,asn){
 export function visibleNetworkASNs(report,page,index=0,size=6){
   if(!report?.networks)return [];
   const ids=report.networks.map(n=>n.asn);
+  if(page===1||page===2)for(const n of report.networks)ids.push(...(n.launch?.planned||[]).slice(0,8));
   if(page===2)for(const n of report.networks)ids.push(...(n.upstream||[]).slice(0,8));
   const section=page===2?report.upstream:report.northAmerica;
   if(page>=2)for(const event of reportPage(section?.events||[],index,size).events)ids.push(...event.asns);
@@ -54,4 +60,16 @@ export function networkReportState(report,section){
   if(!section?.available)return 'incomplete';
   if(section.limited)return 'partial';
   return section.events?.length?'ready':'empty';
+}
+
+/**
+ * Networks that went from launch pending to announced since this display last looked.
+ * Phases are remembered in storage, so a launch is announced once even across reloads.
+ */
+export function launchTransitions(networks=[],storage=globalThis.localStorage){
+  let seen={};try{seen=JSON.parse(storage?.getItem('signal:launch-phase')||'{}')||{};}catch{}
+  const launched=networks.filter(n=>n.launch?.phase==='live'&&seen[n.asn]==='pending');
+  const next={...seen};for(const n of networks)if(n.launch&&n.launch.phase!=='unknown')next[n.asn]=n.launch.phase;
+  try{storage?.setItem('signal:launch-phase',JSON.stringify(next));}catch{}
+  return launched;
 }

@@ -1,6 +1,6 @@
 import { servicePageDuration, serviceSlot, boardSummary, issuePages, ago, until } from './board-services.js';
 import { renderPowerMap } from './power-map.js';
-import { appendNetworkFeed, visibleNetworkASNs } from './network-report.js';
+import { appendNetworkFeed, visibleNetworkASNs, asnLabel, launchTransitions } from './network-report.js';
 import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, restOfDay, modelDailyHighs, weekWatch, localParts } from './board-weather.js';
 import { renderNetworkWatch } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
@@ -47,6 +47,18 @@ export function initTV({ api, setAudioDuck }) {
     }
     if(changes.length>3)panel.append(node('p','',`+ ${changes.length-3} other services changed. See the Services channel.`));
     const close=node('button','tv-notice-close','×');close.type='button';close.setAttribute('aria-label','Dismiss service update');close.onclick=()=>dismissNotice(panel);panel.append(close);
+    const progress=node('div','tv-notice-lifetime');progress.setAttribute('aria-hidden','true');panel.append(progress);
+    $('tv-notifications').replaceChildren(panel);clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>dismissNotice(panel),18000);
+  }
+  function launchNotice(network){
+    if(!active)return;
+    const label=asnLabel(watchReport,network.asn),planned=network.launch?.planned||[];
+    sound.announce([{name:`AS${network.asn}`,from:'unknown',to:'operational',spoken:`Network launch. A S ${network.asn} is now announced and visible to route observers.`}]);
+    const panel=node('article','tv-notice tv-notice-operational');panel.dataset.status='operational';
+    const heading=node('div','tv-notice-heading'),icon=node('span','tv-notice-icon','✓');icon.setAttribute('aria-hidden','true');
+    const text=node('div','');text.append(node('span','tv-notice-kicker','NETWORK LAUNCH'),node('strong','tv-notice-title',`AS${network.asn} is live`));heading.append(icon,text);panel.append(heading);
+    const row=node('div','tv-notice-row tv-operational');row.append(node('strong','',label),node('span','',planned.length?`Routes now visible · checking planned upstreams ${planned.map(a=>`AS${a}`).join(', ')}`:'Routes now visible to RIPE observers · upstreams will appear as observers report them'));panel.append(row);
+    const close=node('button','tv-notice-close','×');close.type='button';close.setAttribute('aria-label','Dismiss network launch');close.onclick=()=>dismissNotice(panel);panel.append(close);
     const progress=node('div','tv-notice-lifetime');progress.setAttribute('aria-hidden','true');panel.append(progress);
     $('tv-notifications').replaceChildren(panel);clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>dismissNotice(panel),18000);
   }
@@ -588,7 +600,7 @@ export function initTV({ api, setAudioDuck }) {
   }
   async function refreshWatch(){
     if(!active)return;clearTimeout(watchMoreTimer);const version=++watchVersion;
-    try{const data=await api('/api/network-watch');if(!active||version!==watchVersion)return;watchReport={...data,names:{...watchReport?.names,...data.names}};attemptedNames.clear();}
+    try{const data=await api('/api/network-watch');if(!active||version!==watchVersion)return;watchReport={...data,names:{...watchReport?.names,...data.names}};attemptedNames.clear();for(const network of launchTransitions(data.networks))launchNotice(network);}
     catch{if(!active||version!==watchVersion)return;watchReport=watchReport&&!watchReport.error?{...watchReport,refreshFailed:true}:{error:true};}
     if(sceneId==='network'&&networkPage!==0)connection();
     if(watchReport.loadingMore)watchMoreTimer=setTimeout(()=>void loadMoreWatch(version),1800);

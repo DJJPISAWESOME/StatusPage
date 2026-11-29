@@ -298,3 +298,6 @@
 .mc-weather-side>.mc-weather-box:only-child{flex:1;justify-content:space-between}
 .mc-weather-side>.mc-weather-box:only-child .mc-part{flex:1;align-items:center}
 .mc-weather-side>.mc-weather-box:only-child .mc-part strong{font-size:26px}
+
+/* A network being launched: calm blue rather than a warning. */
+.tv-board .tv-asn-launch{border-color:color-mix(in srgb,var(--maint) 55%,transparent)}.tv-board .tv-asn-launch>strong{color:var(--maint)}

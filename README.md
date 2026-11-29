@@ -59,7 +59,7 @@ Channels rotate every three minutes. Select a channel name to jump to it. **Next
 | **Services** | A verdict ("1 outage and 2 degraded services"), then a card for each affected service: the incident, the latest provider update, the stage, the start time and the affected components. Next to the cards: every service with a 7-day history bar, and a side column listing failed checks, maintenance, problems this week, notices outside the US, and this display's network. Issue cards page when there are more than fit. |
 | **Weather** | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI temperature outlook:** ECMWF AIFS vs NOAA AIGFS with a table of daily highs. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts, coast & sky:** NWS alerts, NOAA tides (Providence), Narragansett Bay waves, UV and sun times. |
 | **Power** | Appears only while the regional utility reports outages: Rhode Island Energy for RI, National Grid for MA and NY. It shows the official affected-customer count and the utility's outage map. A regional total is not proof that a particular address has lost power. |
-| **Network** | **Diagnostics** measured by the display itself: latency every 5 seconds (median, p95, jitter, loss), DNS over HTTPS timing for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and an event log. Then **Your ASNs**, **Upstream watch** and **North America**: RIPE RIS routing observations and Cloudflare Radar outage, route-leak and hijack reports for AS25710, AS32145 and AS402280. There is no speed test. Routing detections do not prove customer impact. |
+| **Network** | **Diagnostics** measured by the display itself: latency every 5 seconds (median, p95, jitter, loss), DNS over HTTPS timing for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and an event log. Then **Your ASNs**, **Upstream watch** and **North America**: RIPE RIS routing observations and Cloudflare Radar outage, route-leak and hijack reports for AS25710, AS32145 and AS402280. AS402280 is being launched; see [Network launch](#network-launch). There is no speed test. Routing detections do not prove customer impact. |
 | **Tech News** | *The Signal Desk*, a newspaper-style front page. It has a lead story, breaking news, sections for AI, Security, Software updates and Industry, and a watch list that flags vendors you depend on along with the next Patch Tuesday. |
 
 ### Breaking news
@@ -71,6 +71,17 @@ A new breaking story plays an original synthesized sting and reads the headline 
 - **When:** weekdays from 7 AM to 6 PM Eastern. At other times and on weekends the story only appears on screen.
 - **Limits:** each story plays once, at most once every 15 minutes and three times an hour, and only within two hours of publication.
 - **Settings:** the schedule is `SOUND_SCHEDULE` in `public/board-sound.js`. The **Sound alerts** button turns off breaking-news sound and status alerts together.
+
+### Network launch
+
+AS402280 is configured as a network that is being launched, with its upstreams still to be determined (`NETWORKS` in `src/network-watch.js`).
+
+- **Before launch:** while RIPE RIS observers see no routes from it, the Network channel shows it as **Launch pending · Upstreams to be determined**. It is not reported as a monitoring gap, so the Upstream watch page keeps full coverage for the other networks.
+- **At launch:** the first refresh in which RIPE sees its routes switches it to live. The board then shows a **Network launch** popup, plays the recovery tone and speaks the news. This happens once per display, even across reloads.
+- **Planned upstreams:** once the providers are known, list their ASNs in `upstreams`, for example `{ asn: 402280, launch: { upstreams: [7018, 174] } }`, then redeploy the Worker.
+  - Before launch, outage, leak and hijack reports naming a planned upstream appear on Upstream watch as planned-upstream context.
+  - After launch, a planned upstream that RIPE does not observe is flagged on its card.
+- **After the launch settles:** you can remove the `launch` entry to treat AS402280 like the other networks. Keeping it keeps the planned-vs-observed check.
 
 ### Status alerts
 
@@ -172,7 +183,7 @@ If you later move to a local server, the UI is static and the API is one Worker.
 
 Set secrets with `npx wrangler secret put <NAME>`. Never put them in Pages variables or in client code.
 
-The board's location is fixed to Warren, RI (`WARREN` in `public/board-weather.js`). The watched ASNs are listed in `src/network-watch.js`. News feeds are configured in `src/news.js`.
+The board's location is fixed to Warren, RI (`WARREN` in `public/board-weather.js`). The watched ASNs, and the launch state and planned upstreams of AS402280, are set in `NETWORKS` in `src/network-watch.js`. News feeds are configured in `src/news.js`.
 
 ## Testing
 

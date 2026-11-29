@@ -1,6 +1,22 @@
 import { upstream, HttpError } from './security.js';
 import { cachedJSON } from './weather.js';
-export const WATCHED_ASNS=[25710,32145,402280];
+// Networks on the Board's Network channel. A network with `launch` is being brought up:
+// until RIPE RIS observers see it announce routes it is shown as "launch pending" instead
+// of as a monitoring gap. List its contracted upstream ASNs in `upstreams` once they are
+// known (for example `upstreams: [7018, 174]`). Before launch, incident reports naming a
+// planned upstream are shown; after launch, planned upstreams RIPE does not observe are flagged.
+export const NETWORKS=Object.freeze([
+  { asn: 25710 },
+  { asn: 32145 },
+  { asn: 402280, launch: { upstreams: [] } } // Upstreams to be determined.
+]);
+export const WATCHED_ASNS=NETWORKS.map(n=>n.asn);
+/** Adds launch state from configuration (not cached, so edits apply on the next refresh). */
+export function withLaunch(network,config=NETWORKS.find(n=>n.asn===network.asn)){
+  if(!config?.launch)return network;
+  const phase=network.announced===true?'live':network.announced===false?'pending':'unknown';
+  return {...network,launch:{phase,planned:asns(config.launch.upstreams)}};
+}
 import { buildNetworkReport } from '../public/network-report.js';
 export { inNorthAmerica, upstreamMatches } from '../public/network-report.js';
 const asns=list=>[...new Set((list||[]).map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))];
@@ -66,7 +82,7 @@ async function radarFeed(kind,asn,token,fetcher,cache,startPage=1,at=Math.floor(
 export async function networkWatch(env={},fetcher=fetch,cache=globalThis.caches?.default){
   const token=env.RADAR_API_TOKEN, kinds=['outages','leaks','hijacks'],at=Math.floor(Date.now()/300000)*300000;
   const [networks,globalFeeds,direct]=await Promise.all([
-    Promise.all(WATCHED_ASNS.map(asn=>ripe(asn,fetcher,cache))),
+    Promise.all(WATCHED_ASNS.map(async asn=>withLaunch(await ripe(asn,fetcher,cache)))),
     Promise.all(kinds.map(kind=>radarFeed(kind,0,token,fetcher,cache,1,at))),
     Promise.all(WATCHED_ASNS.map(asn=>Promise.all(kinds.map(kind=>radarFeed(kind,asn,token,fetcher,cache,1,at)))))
   ]);
