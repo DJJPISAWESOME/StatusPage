@@ -1,4 +1,4 @@
-import { servicePages, servicePageDuration, serviceSlot } from './board-services.js';
+import { servicePageDuration, serviceSlot, boardSummary, issuePages, ago, until } from './board-services.js';
 import { renderPowerMap } from './power-map.js';
 import { appendNetworkFeed, visibleNetworkASNs } from './network-report.js';
 import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect } from './board-weather.js';
@@ -59,39 +59,123 @@ export function initTV({ api, setAudioDuck }) {
   $('tv-test-alert').title='Click again to test outage, degradation, maintenance, recovery, and unconfirmed alerts';
   $('tv-test-alert').addEventListener('click',()=>{const to=testStates[testIndex++%testStates.length];announce([{name:'Test service',from:to==='operational'?'outage':'operational',to}],true);});
   let servicePage = 0, serviceTimelineSlot = 0;
-  const pageSize = () => window.innerWidth < 700 ? 4 : window.innerHeight < 850 ? 6 : 8;
-  const pagedServices = () => servicePages(snapshot?.services || [], pageSize());
+  // Each issue card needs room for its title, latest update and facts.
+  const layoutHeight = () => window.innerHeight / (Number(screen.style.zoom) || 1);
+  const pageSize = () => window.innerWidth < 700 ? 3 : layoutHeight() < 1300 ? 2 : 3;
+  const summary = () => boardSummary(snapshot?.services || []);
+  const pagedServices = () => issuePages(summary().issues, pageSize());
   const pageCount = () => pagedServices().length;
   function turnPage(direction = 1) { servicePage = (servicePage + direction + pageCount()) % pageCount(); changePage(services); }
   function ribbon() {
-    const list = snapshot?.services || [];
-    $('tv-overview').textContent = list.length ? `${list.filter(s => status(s) === 'operational').length} / ${list.length} services operational` : 'Services · connecting';
+    const list = snapshot?.services || [], view = summary(), pill = $('tv-overview');
+    const names = view.issues.map(x => x.service.name);
+    pill.dataset.tone = !list.length ? 'unknown' : view.verdict.tone;
+    pill.textContent = !list.length ? 'Services · connecting'
+      : names.length ? `${names.length} need${names.length === 1 ? 's' : ''} attention · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
+      : view.counts.unknown ? `No known issues · ${view.counts.unknown} unconfirmed` : `All ${list.length} services operational`;
     $('tv-local-weather').textContent = forecast?.conditions?.current ? `${number(forecast.conditions.current.temperature_2m)}°F · ${condition(forecast.conditions.current.weather_code)}` : 'Weather · unavailable';
   }
   function available() { return SCENES.filter(scene => scene.id !== 'power' || powerTest || power?.available && power.active); }
   function current() { return available().find(scene => scene.id === sceneId) || available()[0]; }
   const status = boardStatus;
   function title(text, subtext) { delete screen.dataset.conditions; const heading=node('div','tv-heading');heading.append(node('h1','tv-title',text),node('p','tv-subtitle',subtext));content.replaceChildren(heading); }
+  const STATUS_ICON = { outage: '!', degraded: '!', maintenance: '↻', unknown: '?', operational: '✓' };
+  const sentence = value => value ? value[0].toUpperCase() + value.slice(1) : '';
+  function issueCard({ service, state }) {
+    const card = node('article', `tv-issue tv-${state}`);
+    const incidents = service.incidents || [];
+    const lead = incidents.find(i => i.impact === state) || incidents.find(i => i.impact !== 'operational') || incidents[0];
+    const top = node('header', 'tv-issue-top');
+    top.append(node('strong', 'tv-issue-service', service.name), node('span', 'tv-pill', names[state]));
+    const fresh = lead?.updatedAt ? `updated ${ago(lead.updatedAt)}` : service.lastSuccessAt ? `checked ${ago(service.lastSuccessAt)}` : null;
+    if (fresh) top.append(node('span', 'tv-issue-age', fresh));
+    card.append(top);
+    const affected = (service.affected || []).map(c => c.name);
+    card.append(node('h3', 'tv-issue-title', lead?.title || (affected.length ? `${affected.slice(0, 3).join(', ')} ${state === 'maintenance' ? 'in maintenance' : 'affected'}` : `${names[state]} reported by the provider`)));
+    const body = lead?.body || (lead ? '' : affected.length ? `The provider marks ${affected.join(', ')} as ${names[state].toLowerCase()} but has not posted an incident.` : 'The provider has not posted details yet.');
+    if (body) card.append(node('p', 'tv-issue-body', body));
+    const facts = node('footer', 'tv-issue-facts');
+    const fact = (label, value) => { if (!value) return; const item = node('span', ''); item.append(node('b', '', label), document.createTextNode(` ${value}`)); facts.append(item); };
+    fact('Stage', sentence(lead?.status));
+    fact(lead?.kind === 'maintenance' ? 'Window' : 'Started', lead?.startedAt ? ago(lead.startedAt) : null);
+    const parts = lead?.components?.length ? lead.components : affected;
+    const total = lead?.componentCount || service.affectedCount || parts.length;
+    fact('Affects', parts.length ? `${parts.slice(0, 4).join(', ')}${total > Math.min(4, parts.length) ? ` +${total - Math.min(4, parts.length)}` : ''}` : null);
+    if (incidents.length > 1) fact('Also', `${incidents.length - 1} more incident${incidents.length > 2 ? 's' : ''}`);
+    if (service.held) fact('Check', `last check failed · showing status from ${ago(service.lastSuccessAt)}`);
+    if (facts.childElementCount) card.append(facts);
+    return card;
+  }
+  const noteRows = () => window.innerWidth < 700 ? 3 : layoutHeight() < 1300 ? 2 : 3;
+  function noteBox(title, tone, rows, more) {
+    const box = node('section', `tv-note tv-note-${tone}`);
+    box.append(node('h3', '', title));
+    const list = node('ul', '');
+    for (const [name, textValue] of rows) { const row = node('li', ''); row.append(node('strong', '', name), node('span', '', textValue)); list.append(row); }
+    box.append(list);
+    if (more) box.append(node('p', 'tv-note-more', more));
+    return box;
+  }
   function services() {
-    const list = snapshot?.services || [];
-    const issues = list.filter(s => !['operational', 'unknown'].includes(status(s)));
+    delete screen.dataset.conditions;
+    const view = summary(), list = snapshot?.services || [];
     servicePage %= pageCount();
     if(active&&sceneId==='services'&&document.querySelector('[data-tv-channel=services] .tv-channel-progress')?.childElementCount!==pageCount()*4){serviceTimelineSlot=serviceSlot(current().ms-(deadline-Date.now()),current().ms,pageCount());servicePage=serviceTimelineSlot%pageCount();buildChannelProgress();}
-    title('Service report', `${list.length} services · ${issues.length} issues / maintenance · ${list.filter(s => status(s) === 'unknown').length} unconfirmed · PAGE ${servicePage + 1} OF ${pageCount()}`);
-    const paging = node('div', 'tv-paging');
-    const previous = node('button', '', '←'); previous.type = 'button'; previous.setAttribute('aria-label', 'Previous service page'); previous.onclick = () => turnPage(-1);
-    const nextPage = node('button', '', '→'); nextPage.type = 'button'; nextPage.setAttribute('aria-label', 'Next service page'); nextPage.onclick = () => turnPage();
-    paging.append(previous, nextPage);content.querySelector('.tv-heading').append(paging);
-    const grid = node('div', 'tv-services');
-    for (const s of pagedServices()[servicePage]) {
-      const card = node('article', `tv-service tv-${status(s)}`);
-      card.append(node('strong', '', s.name), node('span', '', s.error ? 'Source unavailable' : names[status(s)] || 'Unconfirmed'));
-      const detail = s.incidents?.[0]?.title || s.scope || s.note;
-      if (detail) card.append(node('small', '', detail));
-      grid.append(card);
+    const wall = node('div', 'tv-wall');
+    // The verdict doubles as the channel heading so page transitions animate it.
+    const verdict = node('header', `tv-heading tv-verdict tv-tone-${view.verdict.tone}`);
+    const icon = node('span', 'tv-verdict-icon', STATUS_ICON[view.verdict.tone]); icon.setAttribute('aria-hidden', 'true');
+    const words = node('div', 'tv-verdict-words');
+    words.append(node('h1', 'tv-title', view.verdict.title));
+    const checked = list.map(s => Date.parse(s.lastSuccessAt)).filter(Number.isFinite);
+    const freshest = checked.length ? new Date(Math.max(...checked)).toISOString() : null;
+    words.append(node('p', 'tv-subtitle', [view.verdict.detail, freshest ? `checked ${ago(freshest)}` : null, pageCount() > 1 ? `ISSUES PAGE ${servicePage + 1} OF ${pageCount()}` : null].filter(Boolean).join(' · ')));
+    const tally = node('ul', 'tv-tally'); tally.setAttribute('aria-label', 'Service counts');
+    for (const state of ['outage', 'degraded', 'maintenance', 'unknown', 'operational']) {
+      if (!view.counts[state] && !['operational', 'outage', 'degraded'].includes(state)) continue;
+      const item = node('li', `tv-${state}`); item.append(node('strong', '', String(view.counts[state])), node('span', '', names[state])); tally.append(item);
     }
-    content.append(grid);
-    if (!list.length) content.append(node('p', 'tv-empty', 'Connecting to the shared status feed…'));
+    verdict.append(icon, words, tally);
+    if (pageCount() > 1) {
+      const paging = node('div', 'tv-paging');
+      const previous = node('button', '', '←'); previous.type = 'button'; previous.setAttribute('aria-label', 'Previous issues page'); previous.onclick = () => turnPage(-1);
+      const nextPage = node('button', '', '→'); nextPage.type = 'button'; nextPage.setAttribute('aria-label', 'Next issues page'); nextPage.onclick = () => turnPage();
+      paging.append(previous, nextPage); verdict.append(paging);
+    }
+    const body = node('div', 'tv-wall-body');
+    const left = node('section', 'tv-issues'); left.setAttribute('aria-label', 'Active issues');
+    const pageIssues = pagedServices()[servicePage];
+    if (pageIssues.length) for (const issue of pageIssues) left.append(issueCard(issue));
+    else {
+      const calm = node('div', 'tv-calm');
+      const blind = list.length && view.counts.unknown === list.length;
+      calm.classList.toggle('tv-calm-unknown', !!blind || !list.length);
+      calm.append(node('strong', '', !list.length ? 'Waiting for the first status check' : blind ? 'No current status to show' : view.counts.unknown ? 'No active incidents among confirmed services' : 'No active incidents affecting US users'), node('span', '', !list.length ? 'Status appears here within a minute.' : blind ? 'Every check is too old or failing. Reasons are listed below; the board updates as soon as checks succeed.' : view.counts.unknown ? 'Services that can’t be confirmed are listed below with the reason.' : 'Providers are reporting normal service. Scheduled work and issues elsewhere are listed below.'));
+      left.append(calm);
+    }
+    const notes = node('div', 'tv-notes');
+    if (view.unconfirmed.length) notes.append(noteBox(`Can't confirm (${view.unconfirmed.length})`, 'unknown', view.unconfirmed.slice(0, noteRows()).map(({ service }) => [service.name, `${service.error || 'Last check is too old to trust.'}${service.lastSuccessAt ? ` Last confirmed ${ago(service.lastSuccessAt)}.` : ''}`]), view.unconfirmed.length > noteRows() ? `+${view.unconfirmed.length - noteRows()} more` : ''));
+    if (view.upcoming.length) notes.append(noteBox(`Scheduled (${view.upcoming.length})`, 'maintenance', view.upcoming.slice(0, noteRows()).map(({ service, item }) => [service.name, `${item.title} · ${until(item.scheduledFor || item.startedAt) || 'time not given'}`]), view.upcoming.length > noteRows() ? `+${view.upcoming.length - noteRows()} more` : ''));
+    if (view.notices.length) notes.append(noteBox(`Notices · not affecting US (${view.notices.length})`, 'abroad', view.notices.slice(0, noteRows()).map(({ service, item }) => [service.name, item.title]), `${view.notices.length > noteRows() ? `+${view.notices.length - noteRows()} more · ` : ''}Outside the US or rerouted data centers; not counted as issues`));
+    if (notes.childElementCount) left.append(notes);
+    const right = node('section', 'tv-all'); right.setAttribute('aria-label', 'All services');
+    right.append(node('h2', 'tv-section-label', `All services · ${list.length}`));
+    const order = ['outage', 'degraded', 'maintenance', 'unknown', 'operational'];
+    const tiles = node('ul', 'tv-tiles');
+    for (const service of [...list].sort((a, b) => order.indexOf(status(a)) - order.indexOf(status(b)) || a.name.localeCompare(b.name))) {
+      const state = status(service), tile = node('li', `tv-tile tv-${state}`);
+      const dot = node('i', '', STATUS_ICON[state]); dot.setAttribute('aria-hidden', 'true');
+      tile.append(dot, node('span', 'tv-tile-name', service.name));
+      if (state !== 'operational' || service.held) tile.append(node('small', '', service.held && state !== 'unknown' ? `${names[state]} · retrying` : names[state]));
+      tile.title = service.error || service.incidents?.[0]?.title || names[state];
+      tiles.append(tile);
+    }
+    right.append(tiles);
+    body.append(left, right);
+    wall.append(verdict, body);
+    content.replaceChildren(wall);
+    // Displays differ in size and scaling: shorten incident text until the column fits.
+    for (const step of ['tv-tight', 'tv-tighter']) { if (!active || left.scrollHeight <= left.clientHeight + 1) break; left.classList.add(step); }
   }
 
   const weatherPages = ['Local conditions', 'Hour by hour', 'AI temperature outlook', 'The next few days'];
@@ -100,7 +184,7 @@ export function initTV({ api, setAudioDuck }) {
   const reportSize=()=>window.innerWidth<700||networkPage===2?2:window.innerHeight<850?2:4;
   const networkPages=['Your connection','Your ASNs','Upstream watch','North America'];
   const channelStep = id => ({services:servicePageDuration(SCENES.find(scene=>scene.id==='services').ms,pageCount()),weather:SCENES.find(scene=>scene.id==='weather').ms/weatherPages.length,network:45000,power:SCENES.find(scene=>scene.id==='power').ms})[id];
-  function channelPages(id){return id==='weather'?weatherPages:id==='network'?networkPages:id==='services'?Array.from({length:pageCount()},(_,i)=>`Service page ${i+1}`):['Local outages'];}
+  function channelPages(id){return id==='weather'?weatherPages:id==='network'?networkPages:id==='services'?Array.from({length:pageCount()},(_,i)=>`Issues page ${i+1}`):['Local outages'];}
   function buildChannelProgress(){
     document.querySelectorAll('[data-tv-channel]').forEach(channel=>{
       const id=channel.dataset.tvChannel,scene=SCENES.find(s=>s.id===id),pages=channelPages(id);
@@ -162,7 +246,7 @@ export function initTV({ api, setAudioDuck }) {
     if(outgoing){const old=outgoing;const exit=old.animate([{transform:'translateX(0)'},{transform:'translateX(-105%)'}],{duration:600,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'});sceneAnimations.push(exit);exit.finished.then(()=>old.remove()).catch(()=>{});}
     const heading=content.querySelector('.tv-heading');
     if(heading)sceneAnimations.push(heading.animate([{transform:'translateX(90px)',opacity:0},{transform:'translateX(0)',opacity:1}],{duration:650,delay:130,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}));
-    const cards=content.querySelectorAll('.tv-hour,.tv-extended-day,.tv-service,.tv-current-metrics>.tv-network-card,.tv-watch-event,.tv-asn-card');
+    const cards=content.querySelectorAll('.tv-hour,.tv-extended-day,.tv-issue,.tv-note,.tv-current-metrics>.tv-network-card,.tv-watch-event,.tv-asn-card');
     if(cards.length)cards.forEach((card,i)=>sceneAnimations.push(card.animate([{transform:'perspective(1000px) translateX(110px) rotateY(-18deg)',opacity:0},{transform:'perspective(1000px) translateX(0) rotateY(0)',opacity:1}],{duration:720,delay:180+i*80,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'})));
     else for(const panel of content.querySelectorAll('.tv-model-chart,.tv-route,.tv-network,.tv-probe,.tv-map'))sceneAnimations.push(panel.animate([{transform:'translateX(100%)'},{transform:'translateX(0)'}],{duration:750,delay:120,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}));
   }
@@ -351,7 +435,11 @@ export function initTV({ api, setAudioDuck }) {
     } catch { if(!active||version!==weatherVersion)return;if(forecast)forecast.refreshFailed=true; }
     ribbon();if(sceneId==='weather')weather();
   }
-  function start() { if (active) return; active = true; sound.start(); sceneId = 'services'; screen.hidden = false; $('tv-radio-dock').append(radio); radioState();wake(); draw(); ticker = setInterval(tick, 1000); void refreshPower(); void refreshWeather();void refreshWatch();watchRefresh=setInterval(refreshWatch,5*60_000); weatherRefresh=setInterval(refreshWeather,15*60_000); powerRefresh = setInterval(refreshPower, 5 * 60_000); }
+  // The board is designed at 1920×1080. Larger TVs and projectors scale the whole
+  // layout up uniformly instead of showing 1080p-sized text in a narrow column.
+  function fitDisplay() { const scale = Math.min(innerWidth / 1920, innerHeight / 1080); screen.style.zoom = scale > 1.05 ? String(Math.round(scale * 100) / 100) : ''; }
+  addEventListener('resize', () => { fitDisplay(); if (active && sceneId === 'services') services(); }, { passive: true });
+  function start() { if (active) return; fitDisplay(); active = true; sound.start(); sceneId = 'services'; screen.hidden = false; $('tv-radio-dock').append(radio); radioState();wake(); draw(); ticker = setInterval(tick, 1000); void refreshPower(); void refreshWeather();void refreshWatch();watchRefresh=setInterval(refreshWatch,5*60_000); weatherRefresh=setInterval(refreshWeather,15*60_000); powerRefresh = setInterval(refreshPower, 5 * 60_000); }
   function stop() { powerTest=false;sound.stop();clearTimeout(nameTimer);clearTimeout(watchMoreTimer);++watchVersion;clearInterval(watchRefresh); ++weatherVersion;clearInterval(weatherRefresh);clearTimeout(idleTimer);clearTimeout(noticeTimer);screen.classList.remove('tv-idle');$('tv-notifications').replaceChildren();clearTransition(); radioHome.insertBefore(radio, radioAnchor.nextSibling); active = false; ++probeVersion; ++powerVersion; screen.hidden = true; clearTimeout(timer); clearInterval(ticker); clearInterval(powerRefresh); content.replaceChildren(); }
   function update(data) { if ('snapshot' in data) { snapshot=data.snapshot;const result=boardChanges(previousStates,snapshot?.services||[]);previousStates=result.next;announce(result.changes); } if ('forecast' in data && place?.latitude===WARREN.latitude && place?.longitude===WARREN.longitude && Number.isFinite(localConditions(data.forecast?.conditions).current.temperature_2m)) forecast = data.forecast; if ('place' in data) { place = data.place; power = null; if (active) { if (sceneId === 'power') { sceneId = 'network'; draw(); } void refreshPower(); } } if ('network' in data) network = data.network; if (active && sceneId !== 'power') ({ services, weather, network: connection })[sceneId](); }
   $('tv-test-power').addEventListener('click',()=>{powerTest=true;sceneId='power';wake();draw();void refreshPower();});

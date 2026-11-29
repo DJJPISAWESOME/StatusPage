@@ -62,7 +62,8 @@ export const SERVICES = [
     "category": "applications",
     "url": "https://status.duo.com/api/v2/summary.json",
     "homepage": "https://status.duo.com",
-    "parser": "statuspage"
+    "parser": "statuspage",
+    "limit": 4194304
   },
   {
     "id": "imagine-learning",
@@ -102,7 +103,8 @@ export const SERVICES = [
     "category": "applications",
     "url": "https://www.google.com/appsstatus/dashboard/incidents.json",
     "homepage": "https://workspace.google.com/dashboard/",
-    "parser": "google"
+    "parser": "google",
+    "linkBase": "https://www.google.com/appsstatus/dashboard/"
   },
   {
     "id": "apple-services",
@@ -134,7 +136,9 @@ export const SERVICES = [
     "category": "infrastructure",
     "url": "https://www.cloudflarestatus.com/api/v2/summary.json",
     "homepage": "https://www.cloudflarestatus.com",
-    "parser": "statuspage"
+    "parser": "statuspage",
+    "pointsOfPresence": true,
+    "limit": 4194304
   },
   {
     "id": "tailscale",
@@ -158,7 +162,8 @@ export const SERVICES = [
     "category": "infrastructure",
     "url": "https://status.dnsfilter.com/api/v2/summary.json",
     "homepage": "https://status.dnsfilter.com",
-    "parser": "statuspage"
+    "parser": "statuspage",
+    "timeout": 20000
   },
   {
     "id": "meraki",
@@ -172,9 +177,10 @@ export const SERVICES = [
     "id": "aws",
     "name": "AWS",
     "category": "infrastructure",
-    "url": "https://status.aws.amazon.com/rss/all.rss",
+    "url": "https://health.aws.amazon.com/public/currentevents",
     "homepage": "https://health.aws.amazon.com/health/status",
-    "parser": "rss"
+    "parser": "aws-health",
+    "limit": 4194304
   },
   {
     "id": "azure",
@@ -182,7 +188,7 @@ export const SERVICES = [
     "category": "infrastructure",
     "url": "https://azure.status.microsoft/en-us/status/feed/",
     "homepage": "https://azure.status.microsoft/en-us/status",
-    "parser": "rss"
+    "parser": "azure-rss"
   },
   {
     "id": "google-cloud",
@@ -190,7 +196,8 @@ export const SERVICES = [
     "category": "infrastructure",
     "url": "https://status.cloud.google.com/incidents.json",
     "homepage": "https://status.cloud.google.com",
-    "parser": "google"
+    "parser": "google",
+    "linkBase": "https://status.cloud.google.com/"
   },
   {
     "id": "oracle-cloud",
@@ -206,7 +213,8 @@ export const SERVICES = [
     "category": "infrastructure",
     "url": "https://cloud.ibm.com/status/api/notifications/feed.rss",
     "homepage": "https://cloud.ibm.com/status",
-    "parser": "rss"
+    "parser": "ibm-rss",
+    "limit": 8388608
   },
   {
     "id": "akamai",
@@ -222,7 +230,7 @@ export const SERVICES = [
     "category": "infrastructure",
     "url": "https://www.fastlystatus.com/rss/",
     "homepage": "https://www.fastlystatus.com",
-    "parser": "rss"
+    "parser": "fastly-rss"
   },
   {
     "id": "bunny-net",

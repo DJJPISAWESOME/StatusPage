@@ -3,8 +3,16 @@ import { History } from './history.js';
 import { SERVICES } from './catalog.js';
 import { collectServices } from './collection.js';
 import { json, secretMap } from './security.js';
-export function mergeResult(previous, next, mode) {
-  return { ...next, mode, consecutiveFailures: next.error ? (previous?.consecutiveFailures || 0) + 1 : 0, lastSuccessAt: next.lastSuccessAt || previous?.lastSuccessAt || null, previousStatus: next.error ? previous?.status === 'unknown' ? previous?.previousStatus : previous?.status : null };
+// A single failed check keeps the last confirmed status for a short time, clearly
+// marked as held, instead of flipping the service to unknown. Providers' status
+// pages fail briefly far more often than their services do.
+export const HOLD_MS = 15 * 60000;
+export function mergeResult(previous, next, mode, now = Date.now()) {
+  const merged = { ...next, mode, consecutiveFailures: next.error ? (previous?.consecutiveFailures || 0) + 1 : 0, lastSuccessAt: next.lastSuccessAt || previous?.lastSuccessAt || null, previousStatus: next.error ? previous?.status === 'unknown' ? previous?.previousStatus : previous?.status : null, failingSince: next.error ? previous?.failingSince || next.checkedAt : null };
+  const confirmed = previous && previous.status !== 'unknown' && previous.lastSuccessAt && now - Date.parse(previous.lastSuccessAt) < HOLD_MS;
+  if (!next.error || !confirmed) return merged;
+  const { incidents = [], notices = [], upcoming = [], affected = [], affectedCount = 0, components, scope } = previous;
+  return { ...merged, status: previous.status, incidents, notices, upcoming, affected, affectedCount, ...(components ? { components } : {}), ...(scope ? { scope } : {}), held: true, holdUntil: new Date(Date.parse(previous.lastSuccessAt) + HOLD_MS).toISOString() };
 }
 export class StatusHub {
   constructor(ctx, env) {
@@ -18,7 +26,7 @@ export class StatusHub {
   }
   snapshot() {
     const hooks = this.webhookServices();
-    return { type: 'snapshot', updatedAt: this.state.updatedAt, history: this.state.history, retentionDays:30, webhookActivity:this.state.webhookActivity || {}, services: SERVICES.map(({ url, parser, ...s }) => ({ ...s, status: 'unknown', incidents: [], ...this.state.services[s.id], sourceType:parser, componentSupport:parser === 'statuspage', nextCheckAt:this.state.services[s.id]?.checkedAt ? new Date(Date.parse(this.state.services[s.id].checkedAt) + (hooks.has(s.id) ? 3600000 : 300000)).toISOString() : null, mode: hooks.has(s.id) ? 'webhook' : 'scheduled', staleAfterMs: hooks.has(s.id) ? 75 * 60000 : 12 * 60000 })) };
+    return { type: 'snapshot', updatedAt: this.state.updatedAt, history: this.state.history, retentionDays:30, webhookActivity:this.state.webhookActivity || {}, services: SERVICES.map(({ url, parser, limit, timeout, linkBase, pointsOfPresence, ...s }) => ({ ...s, status: 'unknown', incidents: [], ...this.state.services[s.id], sourceType:parser, componentSupport:parser === 'statuspage', nextCheckAt:this.state.services[s.id]?.checkedAt ? new Date(Date.parse(this.state.services[s.id].checkedAt) + (hooks.has(s.id) ? 3600000 : 300000)).toISOString() : null, mode: hooks.has(s.id) ? 'webhook' : 'scheduled', staleAfterMs: hooks.has(s.id) ? 75 * 60000 : 12 * 60000 })) };
   }
   enqueue(ids, force = false) {
     const run = this.queue.then(() => this.refresh(ids, force));
@@ -32,9 +40,11 @@ export class StatusHub {
     const results = await collectServices(selected);
     for (const result of results) {
       const before = this.state.services[result.id];
-      this.history?.record(result, hooks.has(result.id) ? 75*60000 : 12*60000);
-      this.state.services[result.id] = mergeResult(before, result, hooks.has(result.id) ? 'webhook' : 'scheduled');
-      if (before && before.status !== result.status) this.state.history.unshift({ id: crypto.randomUUID(), serviceId: result.id, from: before.status, to: result.status, at: result.checkedAt });
+      const merged = mergeResult(before, result, hooks.has(result.id) ? 'webhook' : 'scheduled');
+      // A held status continues the confirmed interval; it is not a new observation of trouble.
+      this.history?.record(merged.held ? { ...merged, error: undefined } : result, hooks.has(result.id) ? 75*60000 : 12*60000);
+      this.state.services[result.id] = merged;
+      if (before && before.status !== merged.status) this.state.history.unshift({ id: crypto.randomUUID(), serviceId: result.id, from: before.status, to: merged.status, at: result.checkedAt });
     }
     if (!this.state.prunedAt || now - this.state.prunedAt > 86400000) { this.history?.prune(now); this.state.prunedAt = now; }
     this.state.history = this.state.history.slice(0, 60);

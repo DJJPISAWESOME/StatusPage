@@ -18,7 +18,7 @@ function age(value) { const min = Math.floor((Date.now() - Date.parse(value)) / 
 function notify(text) { $('notice').textContent = text; $('notice').hidden = !text; }
 async function api(path, { signal } = {}) { const r = await fetch(path, { signal: signal || AbortSignal.timeout(25000), cache: 'no-store' }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Request failed'); return d; }
 function effective(s) { return s.checkedAt && Date.now() - Date.parse(s.checkedAt) > s.staleAfterMs ? 'unknown' : s.status; }
-function statusLabel(s) { return effective(s) !== s.status ? 'Stale · unconfirmed' : s.error ? 'Source unavailable' : s.note ? 'Update feed' : labels[s.status] || 'Unconfirmed'; }
+function statusLabel(s) { return effective(s) !== s.status ? 'Stale · unconfirmed' : s.held ? `${labels[s.status] || 'Unconfirmed'} · check failed` : s.error ? 'Source unavailable' : s.note ? 'Update feed' : labels[s.status] || 'Unconfirmed'; }
 function renderSummary() {
   const count = key => state.services.filter(s => effective(s) === key).length;
   const issues = count('outage') + count('degraded') + count('maintenance'); const unknown = count('unknown'); const healthy = count('operational');
@@ -56,9 +56,21 @@ function showService(id) {
   const body = $('service-dialog-body'); body.replaceChildren(el('p', `status-${effective(s)}`, statusLabel(s)), el('p', 'fine-print', `Last check: ${s.checkedAt ? new Date(s.checkedAt).toLocaleString() : 'Awaiting first check'}. ${s.mode === 'webhook' ? 'Webhook notifications with hourly reconciliation.' : 'Shared scheduled collection every five minutes.'}`));
   if (s.lastSuccessAt) body.append(el('p', 'fine-print', `Last successful fetch: ${new Date(s.lastSuccessAt).toLocaleString()}`));
   if (s.scope) body.append(el('p','fine-print',`Coverage: ${s.scope}`));
+  if (s.held) body.append(el('p', 'fine-print', `The latest check failed, so this is the last confirmed status (${age(s.lastSuccessAt)}). It becomes Unconfirmed if checks keep failing.`));
   if (s.error || s.note) body.append(el('p', 'fine-print', s.error || s.note));
-  for (const item of s.incidents || []) { const row = el('section', 'incident-detail'); row.append(el('h3', '', item.title), el('p', '', item.body)); if (item.updatedAt) row.append(el('p', 'fine-print', `Provider update: ${new Date(item.updatedAt).toLocaleString()}`)); body.append(row); }
-  if (!s.incidents?.length) body.append(el('p', 'fine-print', s.status === 'operational' ? 'The provider reports operational status.' : 'No incident details are currently available.'));
+  if (s.affected?.length) body.append(el('p', 'fine-print', `Affected components: ${s.affected.map(c => `${c.name} (${labels[c.status] || c.status})`).join(', ')}${s.affectedCount > s.affected.length ? `, +${s.affectedCount - s.affected.length} more` : ''}`));
+  for (const item of s.incidents || []) {
+    const row = el('section', 'incident-detail'); row.append(el('h3', '', item.title));
+    const facts = [item.kind === 'maintenance' ? 'Maintenance' : null, item.status ? item.status[0].toUpperCase() + item.status.slice(1) : null, item.startedAt ? `started ${new Date(item.startedAt).toLocaleString()}` : null, item.updatedAt ? `updated ${age(item.updatedAt)}` : null].filter(Boolean);
+    if (facts.length) row.append(el('p', 'fine-print', facts.join(' · ')));
+    if (item.body) row.append(el('p', '', item.body));
+    if (item.components?.length) row.append(el('p', 'fine-print', `Affects: ${item.components.join(', ')}${item.componentCount > item.components.length ? ` +${item.componentCount - item.components.length} more` : ''}`));
+    if (item.url) { const link = el('a', 'detail-link', 'Incident page ↗'); link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; row.append(link); }
+    body.append(row);
+  }
+  if (!s.incidents?.length) body.append(el('p', 'fine-print', s.status === 'operational' ? 'The provider reports no active incidents affecting the US.' : 'No incident details are currently available.'));
+  for (const item of s.upcoming || []) body.append(el('p', 'fine-print', `Scheduled: ${item.title}${item.scheduledFor || item.startedAt ? ` · ${new Date(item.scheduledFor || item.startedAt).toLocaleString()}` : ''}`));
+  for (const item of s.notices || []) body.append(el('p', 'fine-print', `Not affecting the US — ${item.title}${item.body ? `: ${item.body}` : ''}`));
   const a = el('a', 'detail-link', 'Open provider status page ↗'); a.href = s.homepage; a.target = '_blank'; a.rel = 'noopener noreferrer'; body.append(a);
   $('service-dialog').showModal();
 }

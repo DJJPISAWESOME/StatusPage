@@ -4,7 +4,7 @@ export class HttpError extends Error {
 export const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }
 });
-export async function readLimited(response, limit = 1024 * 1024) {
+export async function readLimited(response, limit = 1024 * 1024, encoding = 'utf-8') {
   const declared = Number(response.headers.get('Content-Length'));
   if (declared > limit) { await response.body?.cancel(); throw new HttpError(413, 'Body too large'); }
   if (!response.body) return '';
@@ -19,7 +19,9 @@ export async function readLimited(response, limit = 1024 * 1024) {
   } finally { reader.releaseLock(); }
   const bytes = new Uint8Array(length); let offset = 0;
   for (const part of parts) { bytes.set(part, offset); offset += part.length; }
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  // UTF-16 responses (AWS Health) declare no byte order; the BOM decides it.
+  if (/^utf-16/i.test(encoding) && bytes.length >= 2) encoding = bytes[0] === 0xFE && bytes[1] === 0xFF ? 'utf-16be' : bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le' : encoding;
+  return new TextDecoder(encoding, { fatal: true }).decode(bytes);
 }
 function retryAfterAt(value) {
   const delay = value?.trim() || '';
@@ -36,9 +38,12 @@ export async function upstream(url, { fetcher = fetch, accept = 'application/jso
     if (!response.ok) {
       const error = new Error(`Upstream HTTP ${response.status}`);
       error.retryAfterAt = retryAfterAt(response.headers.get('Retry-After'));
+      // A redirect usually means the provider moved its status page; say where.
+      try { const moved = response.headers.get('Location'); if (moved) error.location = new URL(moved, url).host; } catch {}
       await response.body?.cancel(); throw error;
     }
-    return await readLimited(response, limit);
+    const charset = /charset=["']?(utf-16(?:le|be)?)/i.exec(response.headers.get('Content-Type') || '')?.[1]?.toLowerCase();
+    return await readLimited(response, limit, charset || 'utf-8');
   } finally { clearTimeout(timer); }
 }
 export function coordinates(lat, lon) {

@@ -122,11 +122,14 @@ test('overlapping scheduled refreshes coalesce, publish only the final observati
   const lastSuccessAt = hub.state.services[id].lastSuccessAt;
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
   await hub.enqueue([id], true);
-  assert.equal(hub.state.services[id].status, 'unknown');
+  // A failure right after a confirmed check holds the confirmed status, marked as held.
+  assert.equal(hub.state.services[id].status, 'operational');
+  assert.equal(hub.state.services[id].held, true);
+  assert.ok(hub.state.services[id].error);
   assert.equal(hub.state.services[id].lastSuccessAt, lastSuccessAt);
   assert.equal(hub.state.services[id].previousStatus, 'operational');
   assert.equal(hub.state.services[id].consecutiveFailures, 1);
-  assert.equal(db.get('snapshot').services[id].status, 'unknown');
+  assert.equal(db.get('snapshot').services[id].held, true);
   // Simultaneous full scheduled checks share the serialized freshness gate.
   let fullCalls = 0;
   t.mock.method(globalThis, 'fetch', async () => { fullCalls++; return new Response(null, { status: 401 }); });
