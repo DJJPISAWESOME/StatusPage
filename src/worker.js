@@ -43,7 +43,7 @@ export default {
       if (path === '/api/asn-names') return json(await networkNames(url.searchParams.get('asns')));
       if (path === '/api/network-watch-page') return json(await networkWatchPage(url.searchParams,env));
       if (path === '/api/network-watch') return json(await networkWatch(env));
-      if (path === '/api/network') return json({ colo: request.cf?.colo || null, country: request.cf?.country || null, region: request.cf?.region || null, protocol: request.cf?.httpProtocol || null, tls: request.cf?.tlsVersion || null, asOrganization: request.cf?.asOrganization || null, asn: request.cf?.asn || null });
+      if (path === '/api/network') return json({ ipVersion: request.headers.get('CF-Connecting-IP') ? request.headers.get('CF-Connecting-IP').includes(':') ? 'IPv6' : 'IPv4' : null, colo: request.cf?.colo || null, country: request.cf?.country || null, region: request.cf?.region || null, protocol: request.cf?.httpProtocol || null, tls: request.cf?.tlsVersion || null, asOrganization: request.cf?.asOrganization || null, asn: request.cf?.asn || null });
       if (isHook) {
         if (request.method !== 'POST') throw new HttpError(405, 'POST required');
         const match = path.match(/^\/api\/webhooks\/(signed|statuspage)\/([a-z0-9-]+)$/);
