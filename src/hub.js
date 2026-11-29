@@ -22,8 +22,6 @@ export class StatusHub {
     this.ctx = ctx; this.env = env; this.state = { services: {}, updatedAt: null, history: [], lastPollAt: 0, receipts: {} }; this.queue = Promise.resolve(); this.history = ctx.storage.sql ? new History(ctx.storage.sql) : null;
     ctx.blockConcurrencyWhile(async () => {
       this.state = await ctx.storage.get('snapshot') || this.state;
-      // Song requests were removed; drop their stored queue once.
-      if (!this.state.requestsRemoved) { await ctx.storage.delete?.('music'); this.state.requestsRemoved = true; }
     });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }

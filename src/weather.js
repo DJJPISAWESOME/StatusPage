@@ -39,7 +39,7 @@ export async function weather(point, env = {}, fetcher = fetch, cache = globalTh
     return { current: data.current, hourly: data.hourly, daily: data.daily, timezone: data.timezone, source: 'Open-Meteo best match · model estimate' };
   }, cache).catch(() => ({ error: 'Current weather unavailable' }));
   const alertsTask = cachedJSON(`alerts-v1/${latitude}/${longitude}`, 300, async () => {
-    const data = JSON.parse(await upstream(`https://api.weather.gov/alerts/active?point=${latitude},${longitude}`, { fetcher, headers: { 'User-Agent': `SignalStatus/2.0 (${env.WEATHER_CONTACT || 'https://example.com/contact'})` } }));
+    const data = JSON.parse(await upstream(`https://api.weather.gov/alerts/active?point=${latitude},${longitude}`, { fetcher, headers: { 'User-Agent': `SignalStatus/3.0 (${env.WEATHER_CONTACT || 'https://example.com/contact'})` } }));
     if (!Array.isArray(data.features)) throw new Error('Alerts unavailable');
     return { available: true, items: data.features.filter(x => x.properties?.status === 'Actual').slice(0, 10).map(x => ({ id: x.id, event: x.properties.event, severity: x.properties.severity, headline: x.properties.headline, description: String(x.properties.description || '').slice(0, 3000), expires: x.properties.expires, instruction: String(x.properties.instruction || '').slice(0, 2000) })) };
   }, cache).catch(() => ({ available: false, items: [], error: 'NWS alert coverage unavailable for this location' }));

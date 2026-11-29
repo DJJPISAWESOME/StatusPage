@@ -8,8 +8,6 @@ import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 const $ = id => document.getElementById(id);
 const store = { get(key, fallback = null) { try { const value = localStorage.getItem(`signal:${key}`); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }, set(key, value) { try { localStorage.setItem(`signal:${key}`, JSON.stringify(value)); } catch {} }, delete(key) { try { localStorage.removeItem(`signal:${key}`); } catch {} } };
-// Settings left over from the removed song-request player.
-try { for (const key of ['radioFallback', 'youtubeTrim', 'requestVolume']) localStorage.removeItem(`signal:${key}`); } catch {}
 const state = { services: [], history: [], filter: 'all', expanded: false, search: '', favorites: new Set(Array.isArray(store.get('favorites', [])) ? store.get('favorites', []) : []), place: null, forecast: null, socket: null, reconnect: null, fallback: null, attempts: 0, weatherVersion: 0 };
 const labels = { operational: 'Operational', degraded: 'Degraded', outage: 'Outage', maintenance: 'Maintenance', unknown: 'Unconfirmed' };
 const rank = { outage: 0, degraded: 1, maintenance: 2, unknown: 3, operational: 4 };

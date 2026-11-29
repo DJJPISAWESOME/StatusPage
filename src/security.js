@@ -36,7 +36,7 @@ export async function upstream(url, { fetcher = fetch, accept = 'application/jso
   try {
     // Cloudflare Workers support manual redirects, but not redirect: 'error'.
     // A 3xx response is rejected by the non-OK check below without following it.
-    const response = await fetcher(url, { headers: { Accept: accept, 'User-Agent': 'SignalStatus/2.0', ...headers }, signal: controller.signal, redirect: 'manual' });
+    const response = await fetcher(url, { headers: { Accept: accept, 'User-Agent': 'SignalStatus/3.0', ...headers }, signal: controller.signal, redirect: 'manual' });
     if (!response.ok) {
       const error = new Error(`Upstream HTTP ${response.status}`);
       error.retryAfterAt = retryAfterAt(response.headers.get('Retry-After'));

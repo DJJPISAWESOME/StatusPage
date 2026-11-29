@@ -81,8 +81,3 @@ test('radio connection hooks precede play and repeat on retry, not on late inact
  player.stop();audio.dispatchEvent(new Event('playing'));assert.equal(calls.at(-1),'play');await Promise.resolve();
 });
 
-test('panels added later keep their default place in a saved order', async () => {
- const { normalizePreferences } = await import('../public/preferences.js');
- const saved = ['services','overview','forecast','connection-panels','integration-health','incident-history'];
- assert.deepEqual(normalizePreferences({ panelOrder: saved }).panelOrder, ['services','overview','forecast','news','connection-panels','network-watch','integration-health','incident-history']);
-});

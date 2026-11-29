@@ -111,8 +111,6 @@ The stations are listed in `public/stations.js`:
 
 The station, play state and volume are remembered in this browser. If a stream drops, it reconnects up to three times with backoff, then tries the station's fallback stream. Each new stream fades in. Now-playing text comes from the stream's metadata through `/api/radio` when the station provides it. Audio streams directly from the broadcaster.
 
-Music requests have been removed.
-
 ## Architecture
 
 ```
@@ -256,4 +254,4 @@ CI (`.github/workflows/quality.yml`) runs the backend checks plus the browser su
 | `public/radio-player.js`, `radio-control.js`, `stations.js` | Stream recovery, volume and ducking, stations |
 | `public/_headers` | CSP and security headers |
 | `test/`, `scripts/` | Unit tests, fixtures, preview server, runtime/browser/live checks |
-| `docs/` | Webhooks, relevance policy, audits and validation notes |
+| `docs/WEBHOOKS.md`, `docs/network-relevance.md` | Webhook setup; which network reports the Board shows and why |
