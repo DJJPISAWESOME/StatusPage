@@ -39,9 +39,9 @@ export async function verifyNetworkStates(browser){
  await refresh(empty);await page.locator('.tv-watch-empty[data-state=empty]').waitFor();assert.equal(await page.locator('#tv-content').getByText(/Refresh interrupted/).count(),0);
  // One complete unattended twelve-minute rotation, including Power and all network pages.
  await activate(page,page.getByRole('button',{name:'Show services channel',exact:true}));await page.clock.runFor(100);
- const weatherPositions=new Set(),networkPositions=new Set(),cycle=['services','weather','power','network'];
+ const weatherPositions=new Set(),networkPositions=new Set(),cycle=['services','weather','power','network','news'];
  for(let step=1;step<=16;step++){
-  await page.clock.fastForward(45000);const scene=cycle[Math.floor(step/4)%4];assert.equal(await page.locator('#tv-board').getAttribute('data-scene'),scene);
+  await page.clock.fastForward(45000);const scene=cycle[Math.floor(step/4)%5];assert.equal(await page.locator('#tv-board').getAttribute('data-scene'),scene);
   if(scene==='weather')weatherPositions.add(await page.locator('#tv-board').getAttribute('data-weather-page'));
   if(scene==='network')networkPositions.add(await page.locator('#tv-board').getAttribute('data-network-page'));
  }

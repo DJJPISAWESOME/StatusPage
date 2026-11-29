@@ -6,6 +6,8 @@ import { initTV } from './tv.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 const $ = id => document.getElementById(id);
 const store = { get(key, fallback = null) { try { const value = localStorage.getItem(`signal:${key}`); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }, set(key, value) { try { localStorage.setItem(`signal:${key}`, JSON.stringify(value)); } catch {} }, delete(key) { try { localStorage.removeItem(`signal:${key}`); } catch {} } };
+// Settings left over from the removed song-request player.
+try { for (const key of ['radioFallback', 'youtubeTrim', 'requestVolume']) localStorage.removeItem(`signal:${key}`); } catch {}
 const state = { services: [], history: [], filter: 'all', expanded: false, search: '', favorites: new Set(Array.isArray(store.get('favorites', [])) ? store.get('favorites', []) : []), place: null, forecast: null, socket: null, reconnect: null, fallback: null, attempts: 0, weatherVersion: 0 };
 const labels = { operational: 'Operational', degraded: 'Degraded', outage: 'Outage', maintenance: 'Maintenance', unknown: 'Unconfirmed' };
 const rank = { outage: 0, degraded: 1, maintenance: 2, unknown: 3, operational: 4 };
@@ -167,13 +169,13 @@ const mobileTheme=$('theme').cloneNode(true);mobileTheme.id='mobile-theme';mobil
 function setBoard(on){document.body.classList.toggle('board-mode',on);renderServices();$('board').setAttribute('aria-pressed',String(on));$('board').textContent=on?'↙ Exit board':'↗ Board view';if(on)tv.start();else tv.stop();}
 $('board').addEventListener('click',async()=>{const on=!document.body.classList.contains('board-mode');setBoard(on);if(on){try{await document.documentElement.requestFullscreen();}catch{}}else if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}});
 $('tv-exit').addEventListener('click',async()=>{setBoard(false);if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('board-mode')&&!document.body.dataset.audioCapturePrompt)setBoard(false);});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('board-mode'))setBoard(false);});
 for(const a of document.querySelectorAll('.nav-link'))a.addEventListener('click',()=>{document.querySelector('.nav-link.selected')?.classList.remove('selected');a.classList.add('selected');});
 async function loadNetwork(){try{const d=await api('/api/network');tv?.update({network:d});replace('network-details',...[['Cloudflare edge',d.colo],['Network',d.asOrganization],['Protocol',d.protocol],['Encryption',d.tls]].map(([name,value])=>{const row=el('div','network-detail');row.append(el('span','',name),el('strong','',value||'Not available locally'));return row;}));}catch{replace('network-details',el('p','muted','Connection information unavailable.'));}}
 $('test-connection').addEventListener('click',async()=>{const b=$('test-connection');b.disabled=true;$('latency-result').textContent='Checking connection…';try{const samples=[];for(let i=0;i<5;i++){const start=performance.now();await api(`/api/ping?sample=${Date.now()}`);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);$('latency-result').textContent=`${Math.round(samples[2])} ms median · 5 requests · includes server time`;}catch{$('latency-result').textContent='Connection check failed. Try again.';}finally{b.disabled=false;}});
 const audio=$('audio');for(const s of STATIONS){const o=el('option','',s.name);o.value=s.id;$('station').append(o);}const savedStation=store.get('station','river');$('station').value=STATIONS.some(s=>s.id===savedStation)?savedStation:'river';if(!$('station').value)$('station').value='river';
 function selectedStation(){return STATIONS.find(s=>s.id===$('station').value)||STATIONS[0];}
-let radioTrack=null,metadataBusy=false;
+let radioTrack=null,metadataFor=null;
 function setStation(){const s=selectedStation();radioTrack=null;store.set('station',s.id);$('station-site').href=s.site;$('station-site').textContent='Station ↗';document.querySelector('.radio-art').replaceChildren(document.createTextNode(s.id==='river'?'r':'♫'),el('span','',s.frequency));if(recovery.active)recovery.start(s);else $('radio-state').textContent='Ready when you are';}
 const radioOut=createRadioControl(audio);
 function paintPlay(){const on=recovery.active;$('radio-play').textContent=on?'Ⅱ':'▶';$('radio-play').setAttribute('aria-label',on?'Stop radio':'Play radio');}
@@ -184,7 +186,7 @@ function setVolume(value){radioOut.setVolume(value);store.set('volume',radioOut.
 const volume=store.get('volume',.4);setVolume(Number.isFinite(volume)?volume:.4);
 $('volume').addEventListener('input',e=>setVolume(Number(e.target.value)));
 function playingStation(){return recovery.active?selectedStation():null;}
-async function nowPlaying(){const station=playingStation();if(!station||audio.paused||document.hidden||metadataBusy)return;const id=station.id;metadataBusy=true;try{const d=await api(`/api/radio?station=${encodeURIComponent(id)}`);if(playingStation()?.id===id&&!audio.paused){radioTrack=d.available?d:null;$('radio-state').textContent=d.available?d.title:`${station.name} · Live radio · track info unavailable`;}}catch{if(playingStation()?.id===id&&!audio.paused){radioTrack=null;$('radio-state').textContent=`${station.name} · Live radio · track info unavailable`;}}finally{metadataBusy=false;}}
+async function nowPlaying(){const station=playingStation();if(!station||audio.paused||document.hidden||metadataFor===station.id)return;const id=station.id;metadataFor=id;try{const d=await api(`/api/radio?station=${encodeURIComponent(id)}`);if(playingStation()?.id===id&&!audio.paused){radioTrack=d.available?d:null;$('radio-state').textContent=d.available?d.title:`${station.name} · Live radio · track info unavailable`;}}catch{if(playingStation()?.id===id&&!audio.paused){radioTrack=null;$('radio-state').textContent=`${station.name} · Live radio · track info unavailable`;}}finally{if(metadataFor===id)metadataFor=null;}}
 setInterval(nowPlaying,30000);
 audio.addEventListener('playing',()=>{void nowPlaying();});
 setStation();

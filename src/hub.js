@@ -2,21 +2,29 @@ import { History } from './history.js';
 import { SERVICES } from './catalog.js';
 import { collectServices } from './collection.js';
 import { json, secretMap } from './security.js';
-// A single failed check keeps the last confirmed status for a short time, clearly
-// marked as held, instead of flipping the service to unknown. Providers' status
-// pages fail briefly far more often than their services do.
+// A failed check keeps the last confirmed status for up to 15 minutes from the first
+// failure, clearly marked as held, instead of flipping the service to unknown.
+// Providers' status pages fail briefly far more often than their services do.
 export const HOLD_MS = 15 * 60000;
+const STALE_MS = { webhook: 75 * 60000, scheduled: 12 * 60000 };
 export function mergeResult(previous, next, mode, now = Date.now()) {
   const merged = { ...next, mode, consecutiveFailures: next.error ? (previous?.consecutiveFailures || 0) + 1 : 0, lastSuccessAt: next.lastSuccessAt || previous?.lastSuccessAt || null, previousStatus: next.error ? previous?.status === 'unknown' ? previous?.previousStatus : previous?.status : null, failingSince: next.error ? previous?.failingSince || next.checkedAt : null };
-  const confirmed = previous && previous.status !== 'unknown' && previous.lastSuccessAt && now - Date.parse(previous.lastSuccessAt) < HOLD_MS;
+  // The hold starts at the first failure, so hourly webhook-mode services get it too,
+  // but only when the confirmed status was itself fresh when checks began failing.
+  const holdStart = Date.parse(merged.failingSince);
+  const confirmed = previous && previous.status !== 'unknown' && previous.lastSuccessAt && now - holdStart < HOLD_MS && holdStart - Date.parse(previous.lastSuccessAt) <= (STALE_MS[mode] || STALE_MS.scheduled);
   if (!next.error || !confirmed) return merged;
   const { incidents = [], notices = [], upcoming = [], affected = [], affectedCount = 0, components, scope } = previous;
-  return { ...merged, status: previous.status, incidents, notices, upcoming, affected, affectedCount, ...(components ? { components } : {}), ...(scope ? { scope } : {}), held: true, holdUntil: new Date(Date.parse(previous.lastSuccessAt) + HOLD_MS).toISOString() };
+  return { ...merged, status: previous.status, incidents, notices, upcoming, affected, affectedCount, ...(components ? { components } : {}), ...(scope ? { scope } : {}), held: true, holdUntil: new Date(holdStart + HOLD_MS).toISOString() };
 }
 export class StatusHub {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.state = { services: {}, updatedAt: null, history: [], lastPollAt: 0, receipts: {} }; this.queue = Promise.resolve(); this.history = ctx.storage.sql ? new History(ctx.storage.sql) : null;
-    ctx.blockConcurrencyWhile(async () => { this.state = await ctx.storage.get('snapshot') || this.state; });
+    ctx.blockConcurrencyWhile(async () => {
+      this.state = await ctx.storage.get('snapshot') || this.state;
+      // Song requests were removed; drop their stored queue once.
+      if (!this.state.requestsRemoved) { await ctx.storage.delete?.('music'); this.state.requestsRemoved = true; }
+    });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   webhookServices() {
@@ -38,12 +46,17 @@ export class StatusHub {
     const selected = SERVICES.filter(s => ids ? ids.includes(s.id) : !hooks.has(s.id) || !this.state.services[s.id]?.lastSuccessAt || now - Date.parse(this.state.services[s.id].lastSuccessAt) >= 3600000 || this.state.services[s.id]?.error);
     const results = await collectServices(selected);
     for (const result of results) {
-      const before = this.state.services[result.id];
-      const merged = mergeResult(before, result, hooks.has(result.id) ? 'webhook' : 'scheduled');
-      // A held status continues the confirmed interval; it is not a new observation of trouble.
-      this.history?.record(merged.held ? { ...merged, error: undefined } : result, hooks.has(result.id) ? 75*60000 : 12*60000);
-      this.state.services[result.id] = merged;
-      if (before && before.status !== merged.status) this.state.history.unshift({ id: crypto.randomUUID(), serviceId: result.id, from: before.status, to: merged.status, at: result.checkedAt });
+      // One provider's bad data must never stop the others from being saved and broadcast.
+      try {
+        const before = this.state.services[result.id];
+        const merged = mergeResult(before, result, hooks.has(result.id) ? 'webhook' : 'scheduled');
+        // A held status continues the confirmed interval; it is not a new observation of trouble.
+        this.history?.record(merged.held ? { ...merged, error: undefined } : result, hooks.has(result.id) ? 75*60000 : 12*60000);
+        this.state.services[result.id] = merged;
+        if (before && before.status !== merged.status) this.state.history.unshift({ id: crypto.randomUUID(), serviceId: result.id, from: before.status, to: merged.status, at: result.checkedAt });
+      } catch (error) {
+        console.error('Could not record a service result', result?.id, error?.message);
+      }
     }
     if (!this.state.prunedAt || now - this.state.prunedAt > 86400000) { this.history?.prune(now); this.state.prunedAt = now; }
     this.state.history = this.state.history.slice(0, 60);
@@ -62,7 +75,10 @@ export class StatusHub {
     if (url.pathname === '/ws') {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'WebSocket required' }, 426);
       if (this.ctx.getWebSockets().length >= 200) return json({ error: 'Connection capacity reached' }, 503);
-      const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1]); pair[1].send(JSON.stringify(this.snapshot()));
+      // A few boards per address is plenty; this stops one client taking every slot.
+      const client = `ip:${request.headers.get('CF-Connecting-IP') || 'local'}`;
+      if (this.ctx.getWebSockets(client).length >= 10) return json({ error: 'Too many live connections from this address' }, 429);
+      const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1], [client]); pair[1].send(JSON.stringify(this.snapshot()));
       if (!this.state.updatedAt) this.ctx.waitUntil(this.enqueue());
       return new Response(null, { status: 101, webSocket: pair[0] });
     }

@@ -26,3 +26,16 @@ export function fixtureNetworkWatch(){
  const events=Array.from({length:13},(_,i)=>({...event,id:`demo-${i}`,description:`Synthetic ISP disruption ${i+1} — preview only`}));
  return {names:{25710:'Example network AS25710',32145:'Example network AS32145',402280:'Example network AS402280',65002:'Example upstream'},checkedAt:new Date().toISOString(),radarConfigured:true,networks:[25710,32145,402280].map(asn=>({asn,name:`Example network AS${asn}`,routingAvailable:true,announced:true,routingAt:new Date().toISOString(),neighboursAvailable:true,upstream:[65002],events:[event],eventsAvailable:true,limited:false})),upstream:{available:true,limited:false,events:events.map(event=>({...event,via:[{parent:25710,asn:65002}]}))},northAmerica:{available:true,limited:false,events},feeds:[],window:'7 days'};
 }
+
+// SYNTHETIC preview headlines for the Signal Desk. Not real news.
+export function fixtureNews(){
+ const at=hours=>new Date(Date.now()-hours*3600000).toISOString();
+ const story=(title,category,source,hours,vendors=[],summary='')=>({title,url:'https://example.com/preview',source,category,publishedAt:at(hours),summary,vendors,breaking:false});
+ return {lead:{...story('Example: browser emergency update fixes an exploited flaw (preview)','security','Preview Wire',3,['Google'],'Synthetic preview story so the Signal Desk layout can be checked without live feeds.'),breaking:true},
+  breaking:[{...story('Example: browser emergency update fixes an exploited flaw (preview)','security','Preview Wire',3,['Google']),breaking:true}],
+  sections:{ai:[story('Example AI model release headline (preview)','ai','Preview Wire',5,['OpenAI']),story('Example AI policy story (preview)','ai','Preview Daily',9)],
+   security:[story('Example: agency adds exploited vulnerabilities to catalog (preview)','security','Preview Wire',20),story('Example ransomware story (preview)','security','Preview Daily',30)],
+   updates:[story('Example operating system update rolls out (preview)','updates','Preview Releases',12,['Apple']),story('Example stable channel update (preview)','updates','Preview Releases',26,['Google'])],
+   industry:[story('Example chip export story (preview)','industry','Preview Daily',8),story('Example app store lawsuit (preview)','industry','Preview Wire',14,['Apple'])]},
+  patchTuesday:'2026-12-08',total:9,sources:[{name:'Preview Wire',id:'a',ok:true,count:5},{name:'Preview Daily',id:'b',ok:true,count:4},{name:'Preview Releases',id:'c',ok:false,count:0,error:'timeout'}],fetchedAt:new Date().toISOString()};
+}

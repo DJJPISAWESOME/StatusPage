@@ -1,3 +1,4 @@
+import { techNews } from './news.js';
 import { SERVICES } from './catalog.js';
 import { json, HttpError, readLimited, verifyHmac, secretMap, equalSecret, coordinates } from './security.js';
 import { visitorLocation, weather, geocode, marine } from './weather.js';
@@ -37,6 +38,7 @@ export default {
       if (path === '/api/places') return json({ results: await geocode(url.searchParams.get('q')) });
       if (path === '/api/radio') return json(await radioMetadata(url.searchParams.get('station')));
       if (path === '/api/ping') return json({ time: Date.now() });
+      if (path === '/api/news') return json(await techNews(env));
       if (path === '/api/asn-names') return json(await networkNames(url.searchParams.get('asns')));
       if (path === '/api/network-watch-page') return json(await networkWatchPage(url.searchParams,env));
       if (path === '/api/network-watch') return json(await networkWatch(env));

@@ -2,21 +2,29 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { upstream } from './security.js';
 import { foreignOnly, componentRelevant, awsRegionRelevant, googleLocationRelevant } from './relevance.js';
 export const RANK = { outage: 0, degraded: 1, maintenance: 2, unknown: 3, operational: 4 };
+// Lookup tables have no prototype, so keys such as "constructor" can't match.
+const table = entries => Object.freeze(Object.assign(Object.create(null), entries));
+const STATUS = table({ none: 'operational', operational: 'operational', ok: 'operational', resolved: 'operational', minor: 'degraded', degraded: 'degraded', degraded_performance: 'degraded', partial_outage: 'degraded', major: 'outage', critical: 'outage', major_outage: 'outage', downtime: 'outage', maintenance: 'maintenance', under_maintenance: 'maintenance' });
 export function status(value) {
-  return ({ none: 'operational', operational: 'operational', ok: 'operational', resolved: 'operational', minor: 'degraded', degraded: 'degraded', degraded_performance: 'degraded', partial_outage: 'degraded', major: 'outage', critical: 'outage', major_outage: 'outage', downtime: 'outage', maintenance: 'maintenance', under_maintenance: 'maintenance' })[String(value).toLowerCase()] || 'unknown';
+  return STATUS[String(value).toLowerCase()] || 'unknown';
 }
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITIES = table({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' });
 const decode = value => value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code) => {
   if (code[0] === '#') { const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1)); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ''; }
   return ENTITIES[code.toLowerCase()] ?? match;
 });
-const strip = value => value.replace(/\*\*(.+?)\*\*/g, '$1').replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '');
-// Feeds are sometimes escaped twice (Fastly), so decode, strip, then repeat.
-export const text = (value, max = 1500) => strip(decode(strip(decode(String(value ?? ''))))).replace(/[ \t\r\f\v]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim().slice(0, max);
+const strip = value => value.replace(/\*\*(.+?)\*\*/g, '$1').replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, '\n').replace(/<\/?[a-z!][^<>]*>/gi, '');
+// Feeds are sometimes escaped twice (Fastly), so decode, strip, then repeat. Input is
+// capped first so a hostile multi-megabyte field can't make the regexes slow.
+// Only tag-shaped text is removed, so "latency < 200 ms" survives.
+export const text = (value, max = 1500) => strip(decode(strip(decode(String(value ?? '').slice(0, Math.max(max * 8, 4000)))))).replace(/[ \t\r\f\v]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim().slice(0, max);
 const array = x => Array.isArray(x) ? x : x ? [x] : [];
 const worst = states => [...states].sort((a, b) => RANK[a] - RANK[b])[0] || 'unknown';
 const iso = value => { if (value === null || value === undefined || value === '') return null; const n = typeof value === 'number' || /^\d+$/.test(value) ? Number(value) * (Number(value) < 1e12 ? 1000 : 1) : Date.parse(value); return Number.isFinite(n) ? new Date(n).toISOString() : null; };
 const link = (value, base) => { try { const url = new URL(value, base); return url.protocol === 'https:' ? url.href : null; } catch { return null; } };
+// Provider ids and raw status words are stored and broadcast, so bound their type and size.
+const ident = value => typeof value === 'string' || typeof value === 'number' ? String(value).slice(0, 64) : '';
+const word = value => text(value, 40) || null;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const DAY = 86400000;
 
@@ -24,13 +32,13 @@ function statuspageIncident(x, kind = 'incident') {
   const updates = array(x.incident_updates);
   const names = [...new Set(array(x.components).map(c => text(c.name, 120)).filter(Boolean))];
   return {
-    id: String(x.id || ''), kind, title: text(x.name || 'Service incident', 300),
-    body: text(updates[0]?.body || ''), status: x.status || null,
+    id: ident(x.id), kind, title: text(x.name || 'Service incident', 300),
+    body: text(updates[0]?.body || ''), status: word(x.status),
     impact: kind === 'maintenance' ? 'maintenance' : status(x.impact) === 'unknown' ? 'degraded' : status(x.impact),
     startedAt: iso(x.started_at || x.scheduled_for || x.created_at), updatedAt: iso(x.updated_at),
     scheduledFor: iso(x.scheduled_for), scheduledUntil: iso(x.scheduled_until),
-    url: link(x.shortlink), components: names.slice(0, 8), componentCount: names.length, componentIds: array(x.components).map(c => String(c.id)).slice(0, 300),
-    updates: updates.slice(0, 4).map(u => ({ status: u.status || null, body: text(u.body, 700), at: iso(u.display_at || u.created_at) }))
+    url: link(x.shortlink), components: names.slice(0, 8), componentCount: names.length, componentIds: array(x.components).slice(0, 300).map(c => ident(c?.id)).filter(Boolean),
+    updates: updates.slice(0, 4).map(u => ({ status: word(u.status), body: text(u.body, 700), at: iso(u.display_at || u.created_at) }))
   };
 }
 
@@ -78,7 +86,7 @@ function parseStatuspage(service, d, now) {
   return {
     status: result, incidents: incidents.slice(0, 8), notices: notices.slice(0, 6), upcoming,
     affected: impacting.slice(0, 12).map(c => ({ name: text(c.name, 120), status: status(c.status) })), affectedCount: impacting.length,
-    components: all.slice(0, 1000).map(c => ({ id: String(c.id), name: text(c.name, 200), status: status(c.status), group: !!c.group, groupId: c.group_id || null })),
+    components: all.slice(0, 1000).map(c => ({ id: ident(c.id), name: text(c.name, 200), status: status(c.status), group: !!c.group, groupId: ident(c.group_id) || null })),
     ...(d.status.indicator !== 'none' && result === 'operational' && leaves.length ? { scope: 'United States' } : {})
   };
 }
@@ -89,13 +97,14 @@ function parseGoogle(service, d) {
   for (const x of active) {
     const updates = array(x.updates);
     const item = {
-      id: String(x.id || ''), kind: 'incident', title: text(x.external_desc || x.service_name || 'Service incident', 300),
-      body: text(x.most_recent_update?.text || updates[0]?.text || '', 1200), status: (x.most_recent_update?.status || '').toLowerCase() || null,
-      impact: /high|critical|outage/i.test(`${x.severity} ${x.status_impact}`) ? 'outage' : 'degraded',
+      id: ident(x.id), kind: 'incident', title: text(x.external_desc || x.service_name || 'Service incident', 300),
+      body: text(x.most_recent_update?.text || updates[0]?.text || '', 1200), status: word(String(x.most_recent_update?.status || '').toLowerCase()),
+      // SERVICE_INFORMATION is an advisory; it is listed but doesn't make the service degraded.
+      impact: /SERVICE_OUTAGE/i.test(x.status_impact) || /^(high|critical)$/i.test(x.severity) ? 'outage' : /SERVICE_INFORMATION/i.test(x.status_impact) ? 'operational' : 'degraded',
       startedAt: iso(x.begin || x.created), updatedAt: iso(x.modified), url: link(x.uri, service.linkBase || service.homepage + '/'),
       components: array(x.affected_products).map(p => text(p.title, 120)).slice(0, 8), componentCount: array(x.affected_products).length,
       locations: array(x.currently_affected_locations).map(l => text(l.title, 80)).slice(0, 8),
-      updates: updates.slice(0, 4).map(u => ({ status: (u.status || '').toLowerCase() || null, body: text(u.text, 700), at: iso(u.when || u.created) }))
+      updates: updates.slice(0, 4).map(u => ({ status: word(String(u.status || '').toLowerCase()), body: text(u.text, 700), at: iso(u.when || u.created) }))
     };
     if (googleLocationRelevant(array(x.currently_affected_locations))) incidents.push(item);
     else notices.push({ kind: 'region', title: item.title, body: `Affected locations: ${item.locations.join(', ')}`, url: item.url });
@@ -103,15 +112,25 @@ function parseGoogle(service, d) {
   return { status: incidents.length ? worst(incidents.map(x => x.impact)) : 'operational', incidents: incidents.slice(0, 8), notices: notices.slice(0, 6) };
 }
 
-function parseApple(service, d) {
+function parseApple(service, d, now) {
   if (!Array.isArray(d.services)) throw new Error('Apple schema changed');
-  const open = e => e.eventStatus && !['resolved', 'completed'].includes(e.eventStatus.toLowerCase());
-  const active = d.services.filter(x => x.statusType || array(x.events).some(open));
-  const incidents = active.slice(0, 8).map(x => {
-    const event = array(x.events).find(open) || x.events?.[0] || {};
-    return { kind: /maintenance/i.test(event.statusType || x.statusType || '') ? 'maintenance' : 'incident', title: text(x.serviceName), body: text(event.message || x.statusType), status: event.eventStatus || null, impact: /maintenance/i.test(event.statusType || '') ? 'maintenance' : /outage/i.test(event.statusType || x.statusType || '') ? 'outage' : 'degraded', startedAt: iso(event.epochStartDate), updatedAt: null, url: link(service.homepage), components: [], componentCount: 0, usersAffected: text(event.usersAffected, 200) || null };
-  });
-  return { status: incidents.length ? worst(incidents.map(x => x.impact)) : 'operational', incidents };
+  const state = e => String(e.eventStatus || '').toLowerCase();
+  // Scheduled events are announced ahead of time; they are not active yet.
+  const open = e => state(e) && !['resolved', 'completed', 'upcoming', 'scheduled'].includes(state(e));
+  const incidents = [], notices = [], upcoming = [];
+  for (const x of d.services) {
+    for (const event of array(x.events)) {
+      const start = Number(event.epochStartDate);
+      if (['upcoming', 'scheduled'].includes(state(event)) && start > now && start - now < 7 * DAY) upcoming.push({ kind: 'maintenance', title: text(x.serviceName, 200), body: text(event.message, 600), impact: 'maintenance', scheduledFor: iso(start), components: [], componentCount: 0, url: link(service.homepage) });
+    }
+    const event = array(x.events).find(open) || (x.statusType ? x.events?.[0] || {} : null);
+    if (!event) continue;
+    const type = event.statusType || x.statusType || '';
+    const item = { kind: /maintenance/i.test(type) ? 'maintenance' : 'incident', title: text(x.serviceName), body: text(event.message || x.statusType), status: word(event.eventStatus), impact: /maintenance/i.test(type) ? 'maintenance' : /outage/i.test(type) ? 'outage' : 'degraded', startedAt: iso(event.epochStartDate), updatedAt: null, url: link(service.homepage), components: [], componentCount: 0, usersAffected: text(event.usersAffected, 200) || null };
+    if (foreignOnly(item.body, item.usersAffected)) notices.push({ kind: 'region', title: item.title, body: item.body.slice(0, 400), url: item.url });
+    else incidents.push(item);
+  }
+  return { status: incidents.length ? worst(incidents.map(x => x.impact)) : 'operational', incidents: incidents.slice(0, 8), notices: notices.slice(0, 6), upcoming: upcoming.slice(0, 5) };
 }
 
 function parseBetterstack(service, d, now) {
@@ -121,17 +140,21 @@ function parseBetterstack(service, d, now) {
   const updatesFor = id => included.filter(x => x.type === 'status_update' && String(x.attributes?.status_report_id ?? x.relationships?.status_report?.data?.id) === String(id))
     .sort((a, b) => Date.parse(b.attributes?.published_at) - Date.parse(a.attributes?.published_at));
   const reports = included.filter(x => x.type === 'status_report' && x.attributes?.aggregate_state && x.attributes.aggregate_state !== 'resolved');
-  const incidents = [], notices = [], upcoming = [];
+  const incidents = [], notices = [], upcoming = [], explained = new Set();
   for (const r of reports) {
     const a = r.attributes, updates = updatesFor(r.id);
-    const item = { id: String(r.id), kind: a.report_type === 'maintenance' ? 'maintenance' : 'incident', title: text(a.title, 300), body: text(updates[0]?.attributes?.message || '', 1200), status: a.aggregate_state, impact: status(a.aggregate_state) === 'unknown' ? 'degraded' : status(a.aggregate_state), startedAt: iso(a.starts_at), updatedAt: iso(updates[0]?.attributes?.published_at), scheduledUntil: iso(a.ends_at), url: link(service.homepage), components: [], componentCount: 0, updates: updates.slice(0, 4).map(u => ({ status: null, body: text(u.attributes?.message, 700), at: iso(u.attributes?.published_at) })) };
-    if (Date.parse(a.starts_at) > now) { if (!foreignOnly(item.title, item.body)) upcoming.push(item); continue; }
-    if (foreignOnly(item.title, item.body)) notices.push({ kind: 'region', title: item.title, body: item.body || 'Outside the United States — no impact expected for US users.', url: item.url });
+    const item = { id: ident(r.id), kind: a.report_type === 'maintenance' ? 'maintenance' : 'incident', title: text(a.title, 300), body: text(updates[0]?.attributes?.message || '', 1200), status: word(a.aggregate_state), impact: status(a.aggregate_state) === 'unknown' ? 'degraded' : status(a.aggregate_state), startedAt: iso(a.starts_at), updatedAt: iso(updates[0]?.attributes?.published_at), scheduledUntil: iso(a.ends_at), url: link(service.homepage), components: [], componentCount: 0, updates: updates.slice(0, 4).map(u => ({ status: null, body: text(u.attributes?.message, 700), at: iso(u.attributes?.published_at) })) };
+    if (Date.parse(a.starts_at) > now) { if (Date.parse(a.starts_at) - now < 7 * DAY && !foreignOnly(item.title, item.body)) upcoming.push(item); continue; }
+    if (foreignOnly(item.title, item.body)) { for (const affected of array(a.affected_resources)) explained.add(ident(affected?.status_page_resource_id)); notices.push({ kind: 'region', title: item.title, body: item.body || 'Outside the United States — no impact expected for US users.', url: item.url }); }
     else incidents.push(item);
   }
-  // The page-wide state already includes reports filtered out above, so it is used
-  // only when no report explains it.
-  const result = incidents.length ? worst(incidents.map(x => x.impact)) : notices.length ? 'operational' : status(state);
+  // A monitored resource that is down and not covered by a foreign-only report still
+  // counts, even when the provider posted no report about it.
+  const resources = included.filter(x => x.type === 'status_page_resource');
+  const unexplained = resources.filter(x => !['operational', 'not_monitored', undefined].includes(x.attributes?.status) && !explained.has(ident(x.id)));
+  const resourceState = unexplained.length ? worst(unexplained.map(x => status(x.attributes.status) === 'unknown' ? 'degraded' : status(x.attributes.status))) : null;
+  const result = incidents.length ? worst([...incidents.map(x => x.impact), ...(resourceState ? [resourceState] : [])])
+    : resourceState || (resources.length || (notices.length && status(state) !== 'outage') ? 'operational' : status(state));
   return { status: result, incidents: incidents.slice(0, 8), notices: notices.slice(0, 6), upcoming: upcoming.slice(0, 5) };
 }
 
@@ -140,20 +163,26 @@ function parseStatusio(service, d) {
   if (!code) throw new Error('Status.io schema changed');
   const incidents = array(d.result?.incidents).filter(x => !['resolved', 'postmortem'].includes(String(x.status || '').toLowerCase())).slice(0, 8).map(x => {
     const messages = array(x.messages);
-    return { id: String(x._id || x.id || ''), kind: 'incident', title: text(x.name || x.title || 'Service incident', 300), body: text(messages.at(-1)?.details || x.description || ''), status: x.status || null, impact: 'degraded', startedAt: iso(x.datetime_open), updatedAt: iso(messages.at(-1)?.datetime), url: link(service.homepage), components: array(x.components_affected).map(c => text(c.name, 120)).slice(0, 8), componentCount: array(x.components_affected).length };
+    return { id: ident(x._id || x.id), kind: 'incident', title: text(x.name || x.title || 'Service incident', 300), body: text(messages.at(-1)?.details || x.description || ''), status: word(x.status), impact: 'degraded', startedAt: iso(x.datetime_open), updatedAt: iso(messages.at(-1)?.datetime), url: link(service.homepage), components: array(x.components_affected).map(c => text(c.name, 120)).slice(0, 8), componentCount: array(x.components_affected).length };
   });
   const maintenance = array(d.result?.maintenance?.active).slice(0, 4).map(x => ({ id: String(x._id || ''), kind: 'maintenance', title: text(x.name, 300), body: text(array(x.messages).at(-1)?.details || ''), status: 'in progress', impact: 'maintenance', startedAt: iso(x.datetime_start), scheduledUntil: iso(x.datetime_end), url: link(service.homepage), components: [], componentCount: 0 }));
   return { status: ({ 100: 'operational', 200: 'maintenance', 300: 'degraded', 400: 'outage', 500: 'outage', 600: 'outage' })[code] || 'unknown', incidents: [...incidents, ...maintenance].slice(0, 8) };
 }
 
-function parseFeed(raw) {
+// Atom entries may list several links; the article is the "alternate" one.
+const feedLink = value => {
+  const links = array(value);
+  const pick = links.find(l => typeof l === 'object' && (!l['@_rel'] || l['@_rel'] === 'alternate')) ?? links[0];
+  return link(typeof pick === 'object' ? pick?.['@_href'] : pick);
+};
+export function parseFeed(raw) {
   if (/<!DOCTYPE|<!ENTITY/i.test(raw) || XMLValidator.validate(raw) !== true) throw new Error('Invalid feed');
   const feed = new XMLParser({ ignoreAttributes: false, processEntities: false }).parse(raw);
   if (feed.rss?.channel === undefined && feed.feed === undefined) throw new Error('Feed schema changed');
   const value = x => typeof x === 'object' && x ? x['#text'] ?? x.__cdata ?? '' : x;
   return array(feed.rss?.channel?.item || feed.feed?.entry).map(x => ({
     title: text(value(x.title), 300), body: text(value(x.description) || value(x.summary) || value(x.content), 1200),
-    at: iso(x.pubDate || x.updated || x.published), link: link(typeof x.link === 'object' ? x.link?.['@_href'] : x.link),
+    at: iso(x.pubDate || x.published || x.updated || x['dc:date']), link: feedLink(x.link),
     categories: array(x.category).map(c => String(value(c)).toLowerCase())
   }));
 }
@@ -214,15 +243,17 @@ function parseAws(service, d) {
 export function parseProvider(service, raw, now = Date.now()) {
   let d;
   if (!['rss', 'statusio-html', 'azure-rss', 'ibm-rss', 'fastly-rss'].includes(service.parser)) {
-    const content = service.parser === 'apple' ? raw.replace(/^\s*\w+\s*\(/, '').replace(/\)\s*;?\s*$/, '') : raw;
+    // Apple wraps its JSON in a callback; slice between the first ( and last ) without a regex.
+    const open = raw.indexOf('('), close = raw.lastIndexOf(')');
+    const content = service.parser === 'apple' && open >= 0 && close > open ? raw.slice(open + 1, close) : raw;
     d = JSON.parse(content.replace(/^\uFEFF/, ''));
   }
   if (service.parser === 'statuspage') return parseStatuspage(service, d, now);
   if (service.parser === 'google') return parseGoogle(service, d);
-  if (service.parser === 'apple') return parseApple(service, d);
+  if (service.parser === 'apple') return parseApple(service, d, now);
   if (service.parser === 'follett') {
     if (!d.generalStatus) throw new Error('Follett schema changed');
-    return { status: ({ ok: 'operational', issues: 'degraded', maintenance: 'maintenance' })[d.generalStatus] || 'unknown', incidents: d.systemMessage ? [{ kind: 'incident', title: 'Provider announcement', body: text(d.systemMessage), impact: 'degraded', url: link(service.homepage), components: [], componentCount: 0 }] : [] };
+    return { status: table({ ok: 'operational', issues: 'degraded', maintenance: 'maintenance' })[d.generalStatus] || 'unknown', incidents: d.systemMessage ? [{ kind: 'incident', title: 'Provider announcement', body: text(d.systemMessage), impact: 'degraded', url: link(service.homepage), components: [], componentCount: 0 }] : [] };
   }
   if (service.parser === 'betterstack') return parseBetterstack(service, d, now);
   if (service.parser === 'statusio') return parseStatusio(service, d);

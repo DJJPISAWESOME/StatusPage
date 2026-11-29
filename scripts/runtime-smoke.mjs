@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 import {createHmac} from 'node:crypto';
 await mkdir('artifacts',{recursive:true});const persistence=await mkdtemp(resolve('artifacts/runtime-'));
 const secret='runtime-test-secret-not-for-production-123456';
-const options=convertV4MiniflareOptions({host:'127.0.0.1',port:0,workers:[{name:'signal',modules:true,scriptPath:'artifacts/worker/worker.js',compatibilityDate:'2026-09-01',durableObjects:{STATUS_HUB:{className:'StatusHub',useSQLite:true}},bindings:{WEBHOOK_SERVICES:'',WEBHOOK_SECRETS:JSON.stringify({cloudflare:secret})},outboundService:request=>new URL(request.url).hostname==='www.youtube.com'?Response.json({title:'Runtime request',author_name:'Fixture artist'}):new Response('Test upstream unavailable',{status:503})}]});options.resourcePersistencePath=persistence;
+const options=convertV4MiniflareOptions({host:'127.0.0.1',port:0,workers:[{name:'signal',modules:true,scriptPath:'artifacts/worker/worker.js',compatibilityDate:'2026-09-01',durableObjects:{STATUS_HUB:{className:'StatusHub',useSQLite:true}},bindings:{WEBHOOK_SERVICES:'',WEBHOOK_SECRETS:JSON.stringify({cloudflare:secret})},outboundService:()=>new Response('Test upstream unavailable',{status:503})}]});options.resourcePersistencePath=persistence;
 let mf=new Miniflare(options),watchdog;
 try{
  const geo=await mf.dispatchFetch('https://signal.test/api/location',{cf:{latitude:'41.82',longitude:'-71.41',city:'Providence',regionCode:'RI'}});assert.equal((await geo.json()).source,'cloudflare');

@@ -74,7 +74,7 @@ export async function networkWatch(env={},fetcher=fetch,cache=globalThis.caches?
 }
 export async function networkWatchPage(params,env={},fetcher=fetch,cache=globalThis.caches?.default){
   const kind=params.get('kind'),asn=Number(params.get('asn')),page=Number(params.get('page')),at=Number(params.get('at'));
-  if(!['outages','leaks','hijacks'].includes(kind)||!params.has('asn')||![0,...WATCHED_ASNS].includes(asn)||!Number.isSafeInteger(page)||page<2||page>100000||!Number.isSafeInteger(at)||at< Date.now()-86400000||at>Date.now()+300000)throw new HttpError(400,'Invalid network report page');
+  if(!['outages','leaks','hijacks'].includes(kind)||!params.has('asn')||![0,...WATCHED_ASNS].includes(asn)||!Number.isSafeInteger(page)||page<2||page>25||!Number.isSafeInteger(at)||at%300000!==0||at< Date.now()-86400000||at>Date.now()+300000)throw new HttpError(400,'Invalid network report page');
   return radarFeed(kind,asn,env.RADAR_API_TOKEN,fetcher,cache,page,at);
 }
 

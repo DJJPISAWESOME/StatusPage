@@ -19,8 +19,10 @@ export async function readLimited(response, limit = 1024 * 1024, encoding = 'utf
   } finally { reader.releaseLock(); }
   const bytes = new Uint8Array(length); let offset = 0;
   for (const part of parts) { bytes.set(part, offset); offset += part.length; }
-  // UTF-16 responses (AWS Health) declare no byte order; the BOM decides it.
-  if (/^utf-16/i.test(encoding) && bytes.length >= 2) encoding = bytes[0] === 0xFE && bytes[1] === 0xFF ? 'utf-16be' : bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le' : encoding;
+  // A byte-order mark decides the encoding even when the header names none (AWS Health
+  // sends "charset=utf-16" without saying which byte order).
+  if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) encoding = 'utf-16be';
+  else if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) encoding = 'utf-16le';
   return new TextDecoder(encoding, { fatal: true }).decode(bytes);
 }
 function retryAfterAt(value) {

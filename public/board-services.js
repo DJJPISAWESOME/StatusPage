@@ -74,5 +74,6 @@ export function until(value, now = Date.now(), timeZone) {
   if (ms <= 0) return 'now';
   if (ms < 3600000) return `in ${Math.max(1, Math.round(ms / 60000))} min`;
   if (ms < 12 * 3600000) return `in ${Math.round(ms / 3600000)} h`;
-  return new Date(time).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
+  // A bare weekday is ambiguous a week or more out, so add the date.
+  return new Date(time).toLocaleString([], { weekday: 'short', ...(ms > 6 * 86400000 ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
 }

@@ -53,12 +53,53 @@ test('Statuspage incidents carry detail, and foreign or data-center issues becom
 test('Better Stack notices outside the US do not change status', () => {
   const page = { data: { attributes: { aggregate_state: 'maintenance' } }, included: [
     { type: 'status_page_resource', id: '1', attributes: { status: 'maintenance' } },
-    { type: 'status_report', id: '9', attributes: { title: 'Quad9 No Longer Serving French Users', report_type: 'maintenance', starts_at: '2026-11-24T08:00:00Z', aggregate_state: 'maintenance' } }] };
+    { type: 'status_report', id: '9', attributes: { title: 'Quad9 No Longer Serving French Users', report_type: 'maintenance', starts_at: '2026-11-24T08:00:00Z', aggregate_state: 'maintenance', affected_resources: [{ status_page_resource_id: '1', status: 'maintenance' }] } }] };
   const result = parseProvider(svc('quad9'), JSON.stringify(page), now);
   assert.equal(result.status, 'operational');
   assert.equal(result.notices[0].title, 'Quad9 No Longer Serving French Users');
   page.included[1].attributes.title = 'Resolver latency for all users';
   assert.equal(parseProvider(svc('quad9'), JSON.stringify(page), now).status, 'maintenance');
+  // A foreign notice must not hide downtime on a resource it doesn't cover.
+  page.included[1].attributes.title = 'Resolver issues in Frankfurt';
+  page.included.push({ type: 'status_page_resource', id: '2', attributes: { status: 'downtime' } });
+  page.data.attributes.aggregate_state = 'downtime';
+  assert.equal(parseProvider(svc('quad9'), JSON.stringify(page), now).status, 'outage');
+});
+
+test('relevance handles sentence-ending "US." and US places that share foreign names', () => {
+  assert.equal(foreignOnly('Degraded performance for customers in Europe and the US.'), false);
+  assert.equal(foreignOnly('Outage affecting New Mexico and New England customers'), false);
+  assert.equal(foreignOnly('Mexico City data center rerouted'), true);
+  assert.equal(awsRegionRelevant('', 'Europe (Frankfurt)'), false);
+});
+
+test('provider text keeps plain < and > comparisons and ignores prototype-named values', () => {
+  assert.equal(text('Latency < 200 ms for most users; errors > 5% in us-east-1'), 'Latency < 200 ms for most users; errors > 5% in us-east-1');
+  assert.equal(text('<p>Fixed</p>'), 'Fixed');
+  assert.equal(text('&constructor; ok'), '&constructor; ok');
+  const page = { status: { indicator: 'none' }, components: [{ id: 'a', name: 'API', status: 'constructor' }], incidents: [], scheduled_maintenances: [] };
+  const result = parseProvider(svc('openai'), JSON.stringify(page), now);
+  assert.equal(typeof result.status, 'string');
+  assert.equal(result.components[0].status, 'unknown');
+  assert.doesNotThrow(() => structuredClone(result));
+});
+
+test('a hostile field cannot make text cleanup slow', () => {
+  const start = Date.now();
+  text('<'.repeat(200000)); text('< '.repeat(100000)); text('&a'.repeat(100000));
+  assert.ok(Date.now() - start < 500, `took ${Date.now() - start} ms`);
+});
+
+test('Apple: scheduled events are upcoming, not active, and foreign-only events are notices', () => {
+  const day = 86400000;
+  const feed = { services: [
+    { serviceName: 'iCloud Mail', events: [{ eventStatus: 'upcoming', statusType: 'Maintenance', epochStartDate: now + day, message: 'Scheduled maintenance' }] },
+    { serviceName: 'App Store', events: [{ eventStatus: 'ongoing', statusType: 'Issue', epochStartDate: now - 3600000, message: 'Some users may be affected', usersAffected: 'Users in China mainland' }] }
+  ] };
+  const result = parseProvider(svc('apple-services'), `jsonCallback(${JSON.stringify(feed)});`, now);
+  assert.equal(result.status, 'operational');
+  assert.equal(result.upcoming[0].title, 'iCloud Mail');
+  assert.equal(result.notices[0].title, 'App Store');
 });
 
 test('AWS Health events decide status by region, including UTF-16 responses', async () => {
@@ -119,9 +160,16 @@ test('a brief failure holds the confirmed status; a long one becomes unknown', (
   assert.equal(held.incidents[0].title, 'Slow logins');
   assert.equal(held.error, failure.error);
   assert.equal(held.failingSince, failure.checkedAt);
-  const expired = mergeResult(held, { ...failure, checkedAt: new Date(t0 + HOLD_MS + 1).toISOString() }, 'scheduled', t0 + HOLD_MS + 1);
+  const later = t0 + 300000 + HOLD_MS + 1;
+  const expired = mergeResult(held, { ...failure, checkedAt: new Date(later).toISOString() }, 'scheduled', later);
   assert.equal(expired.status, 'unknown');
   assert.equal(expired.held, undefined);
   assert.equal(expired.failingSince, failure.checkedAt);
   assert.equal(expired.consecutiveFailures, 2);
+  // Webhook-mode services are re-checked hourly; their first failure is still held.
+  const hourly = mergeResult({ ...previous, lastSuccessAt: new Date(t0 - 61 * 60000).toISOString() }, failure, 'webhook', t0 + 300000);
+  assert.equal(hourly.held, true);
+  // A confirmed status that was already stale when checks began failing is not held.
+  const stale = mergeResult({ ...previous, lastSuccessAt: new Date(t0 - 3 * 3600000).toISOString() }, failure, 'scheduled', t0 + 300000);
+  assert.equal(stale.status, 'unknown');
 });
