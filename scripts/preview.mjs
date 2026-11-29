@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
-import { fixtureStatus,fixtureWeather,fixtureNetworkWatch,fixtureNews } from '../test/fixtures.mjs';
+import { fixtureStatus,fixtureWeather,fixtureNetworkWatch,fixtureNews,fixtureTides } from '../test/fixtures.mjs';
 const root=resolve('public');
 const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml'};
 createServer(async(req,res)=>{
@@ -16,6 +16,7 @@ createServer(async(req,res)=>{
  else if(url.pathname==='/api/power')data={available:true,active:true,count:42,countKind:'customers',region:'RI',provider:'Rhode Island Energy',scope:'Warren & Bristol, RI',towns:[{name:'Warren',count:12},{name:'Bristol',count:30}],locationsAvailable:true,locations:[{latitude:41.73,longitude:-71.28,count:12,town:'WARREN'},{latitude:41.68,longitude:-71.27,count:30,town:'BRISTOL'}],mapUrl:'https://outagemap.rienergy.com/OMAP',checkedAt:new Date().toISOString()};
  else if(url.pathname==='/api/ping')data={time:Date.now()};
  else if(url.pathname==='/api/news')data=fixtureNews();
+ else if(url.pathname==='/api/tides')data=fixtureTides();
  else if(url.pathname==='/api/places')data={results:[{latitude:41.49,longitude:-71.31,label:'Newport, Rhode Island, US',source:'manual',timezone:'America/New_York'}]};
  if(data){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));return;}
  if(url.pathname.startsWith('/api/')){res.writeHead(503,{'Content-Type':'application/json'});res.end('{"error":"Static design preview — live updates require Wrangler"}');return;}

@@ -1,7 +1,7 @@
 import { servicePageDuration, serviceSlot, boardSummary, issuePages, ago, until } from './board-services.js';
 import { renderPowerMap } from './power-map.js';
 import { appendNetworkFeed, visibleNetworkASNs } from './network-report.js';
-import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect } from './board-weather.js';
+import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, restOfDay, schoolDayOutlook, modelDailyHighs, weekWatch, localParts } from './board-weather.js';
 import { renderNetworkWatch } from './network-channel.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
@@ -14,7 +14,7 @@ const number = (value, suffix = '') => Number.isFinite(value) ? `${Math.round(va
 const condition = code => weatherInfo(code).label;
 
 export function initTV({ api, setAudioDuck }) {
-  let active = false, sceneId = 'services', deadline = 0, timer, ticker, powerRefresh, powerVersion = 0, snapshot, forecast, place, network, power, powerTest=false;
+  let coast = null, active = false, sceneId = 'services', deadline = 0, timer, ticker, powerRefresh, powerVersion = 0, snapshot, forecast, place, network, power, powerTest=false;
   const screen = $('tv-board'), content = $('tv-content');
   const radio = document.querySelector('.radio-bar'), radioHome = radio.parentNode;
   const radioAnchor = document.createComment('radio home'); radio.before(radioAnchor);
@@ -299,7 +299,7 @@ export function initTV({ api, setAudioDuck }) {
     paper.append(node('p', 'mc-paper-foot', `${news.refreshFailed ? 'Refresh failed · showing earlier headlines · ' : ''}${ok} of ${news.sources?.length || 0} sources${failed.length ? ` (unavailable: ${[...new Set(failed)].join(', ')})` : ''} · updated ${news.fetchedAt ? new Date(news.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone }) : 'recently'} · refreshes every 15 minutes`));
   }
 
-  const weatherPages = ['Local conditions', 'Hour by hour', 'AI temperature outlook', 'The next few days'];
+  const weatherPages = ['Local conditions', 'Hour by hour', 'AI temperature outlook', 'The week ahead', 'Alerts, coast & sky'];
   let weatherPage = 0, weatherDeadline = 0, networkResult = null, probeVersion = 0, networkPage=0, networkDeadline=0, reportDeadline=0;
   const reportPages={2:0,3:0};
   const reportSize=()=>window.innerWidth<700||networkPage===2?2:window.innerHeight<850?2:4;
@@ -377,9 +377,9 @@ export function initTV({ api, setAudioDuck }) {
     renderedWeatherHour = Math.floor(Date.now()/3600000);
     title(weatherPages[weatherPage], WARREN.label);
     screen.dataset.weatherPage = String(weatherPage);
-    [weatherCurrent, weatherHourly, weatherModels, weatherDays][weatherPage]();
+    [weatherCurrent, weatherHourly, weatherModels, weatherDays, weatherCoast][weatherPage]();
     const alerts = forecast?.alerts?.items || [];
-    if (alerts.length) content.append(node('p', 'tv-weather-alert', `WEATHER ALERT · ${alerts.slice(0,2).map(a => a.event).join(' · ')}`));
+    if (alerts.length && weatherPage !== 4) content.append(node('p', 'tv-weather-alert', `WEATHER ALERT · ${alerts.slice(0,2).map(a => a.event).join(' · ')}`));
     else if (forecast?.alerts?.available === false) content.append(node('p', 'tv-muted', 'Weather alerts could not be checked.'));
     const stamp = forecast?.conditions?.fetchedAt;
     content.append(node('p', 'tv-muted', `${forecast?.refreshFailed?'Refresh unavailable · showing last received report · ':''}Forecast estimates · °F / mph · ${stamp ? 'updated ' + new Date(stamp).toLocaleTimeString([], {hour:'numeric',minute:'2-digit', timeZone: WARREN.timezone}) : 'update time unavailable'} · pages change every ${channelStep('weather')/1000} seconds`));
@@ -397,9 +397,19 @@ export function initTV({ api, setAudioDuck }) {
     const range=node('div','tv-today-range');range.append(metric('Today’s high',number(daily?.temperature_2m_max?.[day],'°')),metric('Today’s low',number(daily?.temperature_2m_min?.[day],'°')));hero.append(range);
     const metrics=node('div','tv-current-metrics');
     const wind=Number.isFinite(data.wind_direction_10m)?['N','NE','E','SE','S','SW','W','NW'][Math.round(data.wind_direction_10m/45)%8]:'';
-    metrics.append(metric('Wind',`${wind} ${number(data.wind_speed_10m,' mph')}`.trim()),metric('Wind gusts',number(data.wind_gusts_10m,' mph')),metric('Humidity',number(data.relative_humidity_2m,'%')),metric('Dew point',number(data.dew_point_2m,'°F')),metric('Today’s rain chance',number(daily?.precipitation_probability_max?.[day],'%')),metric('Cloud cover',number(data.cloud_cover,'%')));
-    main.append(hero,metrics);content.append(main);
-    const daylight=node('div','tv-daylight');daylight.append(metric('Sunrise',detailedTime(daily?.sunrise?.[day])),metric('Sunset',detailedTime(daily?.sunset?.[day])),metric('Today’s outlook',condition(daily?.weather_code?.[day])));content.append(daylight);
+    const pressure=Number.isFinite(data.pressure_msl)?`${(data.pressure_msl*0.02953).toFixed(2)} in`:'—';
+    const visibility=Number.isFinite(data.visibility)?`${Math.min(10,Math.round(data.visibility/1609.34))} mi`:'—';
+    const uv=Number.isFinite(data.uv_index)?`${Math.round(data.uv_index)} · ${data.uv_index<3?'low':data.uv_index<6?'moderate':data.uv_index<8?'high':'very high'}`:'—';
+    metrics.append(metric('Wind',`${wind} ${number(data.wind_speed_10m,' mph')}`.trim()),metric('Wind gusts',number(data.wind_gusts_10m,' mph')),metric('Humidity',number(data.relative_humidity_2m,'%')),metric('Dew point',number(data.dew_point_2m,'°F')),metric('Pressure',pressure),metric('Visibility',visibility),metric('UV index',uv),metric('Cloud cover',number(data.cloud_cover,'%')),metric('Today’s rain chance',number(daily?.precipitation_probability_max?.[day],'%')));
+    const side=node('aside','mc-weather-side');
+    const parts=restOfDay(forecast.conditions.hourly);
+    if(parts.length){const box=node('section','mc-weather-box');box.append(node('h3','','Rest of today'));for(const part of parts){const row=node('div','mc-part');row.append(node('span','',part.name),node('b','',condition(part.code)),node('strong','',number(part.temperature,'°')),node('small','',`${number(part.rain,'%')} rain`));box.append(row);}side.append(box);}
+    const school=schoolDayOutlook(forecast.conditions.hourly);
+    if(school){const box=node('section','mc-weather-box mc-school');box.append(node('h3','',`School day · ${school.label}`));for(const moment of school.moments){const row=node('div','mc-part');row.append(node('span','',`${moment.label} ${moment.hour%12||12}:${String(moment.minute).padStart(2,'0')}`),node('b','',condition(moment.code)),node('strong','',number(moment.temperature,'°')),node('small','',`${number(moment.rain,'%')} rain`));box.append(row);}side.append(box);}
+    main.append(hero,metrics);if(side.childElementCount)main.append(side);content.append(main);
+    const length=Number.isFinite(daily?.daylight_duration?.[day])?`${Math.floor(daily.daylight_duration[day]/3600)} h ${Math.round(daily.daylight_duration[day]%3600/60)} m`:'—';
+    const air=forecast.air?.available?`${Math.round(forecast.air.aqi)} · ${forecast.air.aqi<=50?'good':forecast.air.aqi<=100?'moderate':forecast.air.aqi<=150?'unhealthy for sensitive groups':'unhealthy'}`:'Unavailable';
+    const daylight=node('div','tv-daylight');daylight.append(metric('Sunrise',detailedTime(daily?.sunrise?.[day])),metric('Sunset',detailedTime(daily?.sunset?.[day])),metric('Daylight',length),metric('Air quality (US AQI)',air));content.append(daylight);
   }
   function weatherHourly() {
     const hourly = forecast?.conditions?.hourly;
@@ -412,9 +422,22 @@ export function initTV({ api, setAudioDuck }) {
   function weatherDays() {
     const daily=forecast?.conditions?.daily;
     if (!daily?.time?.length) { content.append(node('p','tv-empty','Daily forecast is unavailable.'));return; }
-    const grid=node('div','tv-extended');
-    const first=Math.max(0,localDayIndex(daily.time,WARREN.timezone));
-    daily.time.slice(first,first+5).forEach((stamp,offset)=>{const i=first+offset;const day=node('article','tv-extended-day');day.append(node('h2','',offset?new Date(stamp*1000).toLocaleDateString([],{weekday:'short',timeZone:forecast.conditions.timezone}):'Today'),weatherIcon(daily.weather_code?.[i]),node('p','',condition(daily.weather_code?.[i])),node('strong','tv-day-high',number(daily.temperature_2m_max?.[i],'°')),node('span','tv-day-low',`${number(daily.temperature_2m_min?.[i],'°')} low`),node('small','',`${number(daily.precipitation_probability_max?.[i],'%')} precip.`));grid.append(day);});content.append(grid);
+    const first=Math.max(0,localDayIndex(daily.time,WARREN.timezone)), days=daily.time.slice(first,first+7).map((stamp,offset)=>({stamp,i:first+offset,offset}));
+    const lows=days.map(d=>daily.temperature_2m_min?.[d.i]).filter(Number.isFinite),highs=days.map(d=>daily.temperature_2m_max?.[d.i]).filter(Number.isFinite);
+    const floor=Math.floor((Math.min(...lows,50)-3)/5)*5,ceiling=Math.ceil((Math.max(...highs,50)+3)/5)*5,scale=v=>(v-floor)/(ceiling-floor)*100;
+    const layout=node('div','mc-week-layout'),list=node('div','mc-days');
+    for(const {stamp,i,offset} of days){
+      const row=node('article',offset?'tv-extended-day mc-day':'tv-extended-day mc-day mc-today');
+      const lo=daily.temperature_2m_min?.[i],hi=daily.temperature_2m_max?.[i];
+      const range=node('span','mc-range');const fill=node('i','');if(Number.isFinite(lo)&&Number.isFinite(hi)){fill.style.left=`${scale(lo)}%`;fill.style.width=`${Math.max(2,scale(hi)-scale(lo))}%`;}range.append(fill);
+      row.append(node('h2','',offset?new Date(stamp*1000).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',timeZone:WARREN.timezone}):'Today'),weatherIcon(daily.weather_code?.[i]),node('p','',condition(daily.weather_code?.[i])),node('span','tv-day-low',number(lo,'°')),range,node('strong','tv-day-high',number(hi,'°')),node('small','',`${number(daily.precipitation_probability_max?.[i],'%')} rain${daily.precipitation_sum?.[i]>=0.05?` · ${daily.precipitation_sum[i].toFixed(2)} in`:''}`),node('small','mc-gust',`gusts ${number(daily.wind_gusts_10m_max?.[i],' mph')}`));
+      list.append(row);
+    }
+    const side=node('aside','mc-weather-side'),box=node('section','mc-weather-box');box.append(node('h3','','Watch for'));
+    const notes=weekWatch({...daily,time:days.map(d=>d.stamp),wind_gusts_10m_max:days.map(d=>daily.wind_gusts_10m_max?.[d.i]),temperature_2m_min:days.map(d=>daily.temperature_2m_min?.[d.i]),precipitation_probability_max:days.map(d=>daily.precipitation_probability_max?.[d.i]),precipitation_sum:days.map(d=>daily.precipitation_sum?.[d.i]),uv_index_max:days.map(d=>daily.uv_index_max?.[d.i])});
+    if(notes.length)for(const note of notes){const row=node('div','mc-note');row.append(node('b','',note.title),node('span','',note.detail));box.append(row);}
+    else box.append(node('p','mc-quiet','Nothing unusual in the week ahead.'));
+    side.append(box);layout.append(list,side);content.append(layout);
   }
   function weatherModels() {
     const start=Math.floor(Date.now()/3600000)*3600,end=start+48*3600;
@@ -431,8 +454,32 @@ export function initTV({ api, setAudioDuck }) {
     models.forEach((m,i)=>{let path='',pen=false,last=0;for(const [t,v] of m.points){if(!Number.isFinite(v)){pen=false;continue;}path+=`${pen&&t-last<=3600?'L':'M'}${x(t).toFixed(1)},${y(v).toFixed(1)} `;pen=true;last=t;}chart.append(svg('path',{d:path,class:`tv-model-line tv-model-${i}`,pathLength:1}));});
     chart.dataset.start=String(start);chart.dataset.end=String(end);
     const marker=svg('g',{class:'tv-now-marker'});marker.append(svg('line',{x1:0,x2:0,y1:35,y2:325}),svg('circle',{cx:0,cy:325,r:6}),svg('rect',{x:0,y:7,width:170,height:26,rx:5}),svg('text',{x:10,y:27}));chart.append(marker);
-    content.append(chart,node('p','tv-muted','Independent AI models · lines show predicted temperatures, not a confidence range. Gaps mean missing data. Hourly values may be interpolated.'));
+    content.append(chart);
+    const rows=modelDailyHighs(forecast?.models||[]);
+    if(rows.length){const table=node('div','mc-model-table');const head=node('div','mc-model-row mc-model-head');head.append(node('span','','Daily high'),...models.map((m,i)=>node('span',`tv-model-${i}`,m.name)),node('span','','Agreement'));table.append(head);for(const row of rows){const line=node('div','mc-model-row');line.append(node('b','',row.weekday),...row.highs.map(v=>node('span','',number(v,'°'))),node('span',`mc-agree mc-agree-${row.agreement.toLowerCase().replace(/\s+/g,'-')}`,row.gap===null?row.agreement:`${row.agreement} · ${Math.round(row.gap)}°`));table.append(line);}content.append(table);}
+    content.append(node('p','tv-muted','Independent AI models · lines show predicted temperatures, not a confidence range. Gaps mean missing data. Hourly values may be interpolated.'));
     updateWeatherTime();
+  }
+  function weatherCoast() {
+    const layout=node('div','mc-coast');
+    const alertsBox=node('section','mc-weather-box mc-alerts');alertsBox.append(node('h3','','National Weather Service'));
+    const alerts=forecast?.alerts?.items||[];
+    if(alerts.length)for(const alert of alerts.slice(0,3)){const item=node('article','mc-alert');item.append(node('b','',alert.event),node('span','',alert.headline||''),node('small','',[alert.severity,alert.expires?`until ${new Date(alert.expires).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:WARREN.timezone})}`:null].filter(Boolean).join(' · ')));alertsBox.append(item);}
+    else alertsBox.append(node('p','mc-quiet',forecast?.alerts?.available===false?'Weather alerts could not be checked.':'No active alerts for Warren, RI.'));
+    const tideBox=node('section','mc-weather-box');tideBox.append(node('h3','',`Tides · ${coast?.tides?.station?.name||'Providence'} station`));
+    const upcoming=(coast?.tides?.predictions||[]).filter(p=>Date.parse(p.at)>Date.now()).slice(0,4);
+    if(upcoming.length){const grid=node('div','mc-tides');for(const p of upcoming){const cell=node('div',`mc-tide mc-tide-${p.type}`);cell.append(node('small','',p.type==='high'?'High tide':'Low tide'),node('b','',new Date(p.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',timeZone:WARREN.timezone})),node('span','',`${p.height.toFixed(1)} ft · ${new Date(p.at).toLocaleDateString([],{weekday:'short',timeZone:WARREN.timezone})}`));grid.append(cell);}tideBox.append(grid);}
+    else tideBox.append(node('p','mc-quiet','Tide predictions are unavailable right now.'));
+    const waveBox=node('section','mc-weather-box');waveBox.append(node('h3','','Narragansett Bay · waves'));
+    const marine=coast?.marine?.hourly,now=Math.floor(Date.now()/1000);
+    const waveIndex=(marine?.time||[]).findIndex(t=>t+3600>now),next24=(marine?.time||[]).map((t,i)=>({t,i})).filter(({t})=>t>=now&&t<now+86400);
+    if(waveIndex>=0){const max=Math.max(...next24.map(({i})=>marine.wave_height?.[i]).filter(Number.isFinite));const grid=node('div','mc-tides');for(const [label,value] of [['Now',`${number(marine.wave_height?.[waveIndex],' ft')}`],['Period',number(marine.wave_period?.[waveIndex],' s')],['Next 24 h max',Number.isFinite(max)?`${max.toFixed(1)} ft`:'—']]){const cell=node('div','mc-tide');cell.append(node('small','',label),node('b','',value));grid.append(cell);}waveBox.append(grid);}
+    else waveBox.append(node('p','mc-quiet','Coastal forecast is unavailable right now.'));
+    const daily=forecast?.conditions?.daily,day=localDayIndex(daily?.time,WARREN.timezone);
+    const skyBox=node('section','mc-weather-box');skyBox.append(node('h3','','Sky & air'));const sky=node('div','mc-tides');
+    for(const [label,value] of [['Air quality',forecast?.air?.available?`${Math.round(forecast.air.aqi)} AQI`:'—'],['UV max today',number(daily?.uv_index_max?.[day])],['Sunrise',detailedTime(daily?.sunrise?.[day])],['Sunset',detailedTime(daily?.sunset?.[day])]]){const cell=node('div','mc-tide');cell.append(node('small','',label),node('b','',value));sky.append(cell);}
+    skyBox.append(sky);
+    layout.append(alertsBox,tideBox,waveBox,skyBox);content.append(layout);
   }
   function updateWeatherTime() {
     const chart=content.querySelector('.tv-model-chart'),marker=chart?.querySelector('.tv-now-marker');
@@ -555,6 +602,10 @@ export function initTV({ api, setAudioDuck }) {
       if(!Number.isFinite(localConditions(data.conditions).current.temperature_2m))throw Error('Missing weather');
       forecast=data;forecast.refreshFailed=false;
     } catch { if(!active||version!==weatherVersion)return;if(forecast)forecast.refreshFailed=true; }
+    // Coastal data is optional context for the last weather page.
+    const [marineResult,tideResult]=await Promise.allSettled([api(`/api/marine?lat=${WARREN.latitude}&lon=${WARREN.longitude}`),api('/api/tides')]);
+    if(!active||version!==weatherVersion)return;
+    coast={marine:marineResult.status==='fulfilled'?marineResult.value:coast?.marine||null,tides:tideResult.status==='fulfilled'?tideResult.value:coast?.tides||null};
     ribbon();if(sceneId==='weather')weather();
   }
   // The board is designed at 1920×1080. Larger TVs and projectors scale the whole

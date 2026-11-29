@@ -59,3 +59,14 @@ test('one failing feed does not break the desk, and failures are reported', asyn
   assert.equal(desk.lead.title, 'Apple releases iOS 26.2');
   assert.equal(desk.lead.category, 'updates');
 });
+
+import { tides, weather } from '../src/weather.js';
+test('tides come back as UTC times with high/low types, and air quality is optional', async () => {
+  const fetcher = async url => url.includes('tidesandcurrents') ? Response.json({ predictions: [{ t: '2026-11-29 18:41', v: '4.512', type: 'H' }, { t: '2026-11-30 00:58', v: '-0.20', type: 'L' }] }) : new Response('down', { status: 503 });
+  const result = await tides(Date.parse('2026-11-29T16:00:00Z'), fetcher, null);
+  assert.deepEqual(result.predictions[0], { at: '2026-11-29T18:41:00.000Z', height: 4.512, type: 'high' });
+  assert.equal(result.predictions[1].type, 'low');
+  const forecast = await weather({ latitude: 41.73, longitude: -71.28 }, {}, async url => url.includes('air-quality') ? new Response('down', { status: 503 }) : url.includes('weather.gov') ? Response.json({ features: [] }) : Response.json({ current: { temperature_2m: 50 }, hourly: { time: [1], temperature_2m: [50] } }), null);
+  assert.equal(forecast.air.available, false);
+  assert.equal(forecast.conditions.current.temperature_2m, 50);
+});

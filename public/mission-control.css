@@ -219,3 +219,57 @@
   .tv-board .tv-header button.tv-channel-name{font-size:15px}
   .tv-board #tv-clock{font-size:30px}
 }
+
+/* Weather: readings, rest of today, school day, week rows, model table, coast page. */
+.tv-board .tv-current-stage{grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) minmax(0,.95fr);gap:16px;align-items:stretch}
+.tv-board .tv-current-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tv-board .tv-current-metrics .tv-network-card{padding:14px 16px;gap:6px;justify-content:center}
+.tv-board .tv-current-metrics .tv-network-card strong{font-size:clamp(20px,1.6vw,30px)}
+.mc-weather-side{display:flex;flex-direction:column;gap:12px;min-height:0}
+.mc-weather-box{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;background:var(--mc-panel);border:1px solid var(--mc-line);min-width:0}
+.mc-weather-box h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mc-accent);font-weight:700}
+.mc-school h3{color:#c4b5fd}
+.mc-part{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--mc-line-soft)}
+.mc-part span{font-size:15px;color:var(--mc-muted)}.mc-part b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-part strong{grid-row:1/3;grid-column:3;font-size:28px;font-weight:600}.mc-part small{grid-column:2;font-size:13px;color:var(--mc-muted)}
+.mc-week-layout{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;flex:1;min-height:0}
+.mc-days{display:grid;grid-auto-rows:minmax(0,1fr);gap:6px;min-height:0}
+.tv-board .mc-day{display:grid;grid-template-columns:150px 44px minmax(0,1fr) 54px minmax(120px,1.4fr) 54px 170px 120px;align-items:center;gap:14px;padding:0 18px;text-align:left;border-radius:12px}
+.tv-board .mc-day h2{padding:0;border:0;font-size:20px;text-transform:none;letter-spacing:0;font-weight:600}
+.tv-board .mc-day .tv-forecast-symbol,.tv-board .mc-day svg{width:44px;height:40px;margin:0}
+.tv-board .mc-day p{min-height:0;justify-content:flex-start;font-size:17px}
+.tv-board .mc-day .tv-day-low{font-size:22px;color:#93c5fd;text-align:right;font-weight:600}
+.tv-board .mc-day .tv-day-high{font-size:24px;font-weight:600}
+.tv-board .mc-day small{font-size:14px;color:var(--mc-muted)}
+.tv-board .mc-today{background:#151b28}
+.mc-range{position:relative;height:9px;border-radius:5px;background:#1e2433}
+.mc-range i{position:absolute;top:0;bottom:0;border-radius:5px;background:linear-gradient(90deg,#60a5fa,#fbbf24)}
+.mc-note{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--mc-line-soft)}
+.mc-note b{font-size:17px}.mc-note span{font-size:15px;color:var(--mc-muted)}
+.mc-quiet{font-size:16px;color:var(--mc-muted)}
+.tv-board .tv-model-chart{max-height:52vh}
+.mc-model-table{display:grid;gap:2px;flex:none;padding:10px 16px;border-radius:14px;background:var(--mc-panel);border:1px solid var(--mc-line)}
+.mc-model-row{display:grid;grid-template-columns:120px repeat(2,minmax(0,1fr)) minmax(0,1.2fr);gap:12px;align-items:center;padding:4px 0;font-size:17px}
+.mc-model-head{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mc-muted)}
+.mc-agree:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:var(--ok)}
+.mc-agree-some-spread:before{background:var(--warn)}.mc-agree-uncertain:before{background:var(--bad)}.mc-agree-one-model:before{background:var(--unk)}
+.mc-coast{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:16px;flex:1;min-height:0}
+.mc-coast .mc-weather-box{padding:18px 20px;gap:12px}
+.mc-alerts{border-color:#6b5418}
+.mc-alert{display:flex;flex-direction:column;gap:3px;padding:8px 0;border-top:1px solid var(--mc-line-soft)}
+.mc-alert b{font-size:20px;color:var(--warn)}.mc-alert span{font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.mc-alert small{font-size:13px;color:var(--mc-muted)}
+.mc-tides{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.mc-tide{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;background:#151a25}
+.mc-tide small{font-size:13px;color:var(--mc-muted)}.mc-tide b{font-size:26px;font-weight:600}.mc-tide span{font-size:14px;color:var(--mc-muted)}
+.mc-tide-high b{color:#7dd3fc}.mc-tide-low b{color:#c4b5fd}
+@media(max-width:1400px){.tv-board .tv-current-stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mc-weather-side{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}.mc-week-layout{grid-template-columns:minmax(0,1fr)}.tv-board .mc-day{grid-template-columns:110px 40px minmax(0,1fr) 48px minmax(80px,1fr) 48px 150px}.tv-board .mc-day .mc-gust{display:none}}
+@media(max-width:1100px){.mc-coast,.tv-board .tv-current-stage{grid-template-columns:minmax(0,1fr)}.mc-coast{grid-template-rows:none}.mc-weather-side{grid-template-columns:1fr}.tv-board .mc-day{grid-template-columns:90px 36px minmax(0,1fr) 44px 44px;padding:8px 12px}.tv-board .mc-day .mc-range,.tv-board .mc-day small{display:none}}
+/* Weather layout fixes: compact day-part rows, four-up daylight row, aligned week rows, content-height coast boxes. */
+.mc-part{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) 70px 78px;grid-template-rows:auto;padding:5px 0}
+.mc-part strong{grid-row:auto;grid-column:auto;font-size:22px;text-align:right}
+.mc-part small{grid-column:auto;text-align:right}
+.mc-weather-box{gap:4px}
+.tv-board .tv-daylight{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tv-board .mc-day h2{align-self:center}
+.mc-coast{grid-template-rows:auto auto;align-content:start}
+.mc-coast .mc-tide b{font-size:32px}

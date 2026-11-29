@@ -1,7 +1,7 @@
 import { techNews } from './news.js';
 import { SERVICES } from './catalog.js';
 import { json, HttpError, readLimited, verifyHmac, secretMap, equalSecret, coordinates } from './security.js';
-import { visitorLocation, weather, geocode, marine } from './weather.js';
+import { visitorLocation, weather, geocode, marine, tides } from './weather.js';
 import { radioMetadata } from './radio.js';
 import { networkWatch, networkWatchPage, networkNames } from './network-watch.js';
 import { powerStatus } from './power.js';
@@ -29,6 +29,7 @@ export default {
         return hub(env).fetch(`https://hub/history?${new URLSearchParams({service,days,status,before})}`);
       }
       if (path === '/api/marine') return json(await marine(coordinates(url.searchParams.get('lat'),url.searchParams.get('lon')),env));
+      if (path === '/api/tides') return json(await tides());
       if (path === '/api/weather') return json(await weather(coordinates(url.searchParams.get('lat'), url.searchParams.get('lon')), env));
       if (path === '/api/power') {
         const region = url.searchParams.get('region') || '';
