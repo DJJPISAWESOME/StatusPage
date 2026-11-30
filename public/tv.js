@@ -2213,5 +2213,6 @@ export function initTV({ api, setAudioDuck }) {
     void refreshPower();
   });
   $('tv-skip').addEventListener('click', next);
-  return { start, stop, update };
+  // Busy while sound is playing, so an update can wait for the sounder or a newscast to finish.
+  return { start, stop, update, busy: () => active && sound.busy };
 }

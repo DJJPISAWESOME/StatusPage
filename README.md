@@ -163,6 +163,17 @@ Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──S
 - **Upstream safety:** `upstream()` in `src/security.js` fetches only allowlisted hosts. It handles redirects manually, limits response size and decodes UTF-16. Provider text is reduced to plain text, and links must be https.
 - **Free-tier conscious:** there is no KV, D1, R2 or paid AI. One collector serves every viewer.
 
+## Updates after a deploy
+
+`npm run build` writes `public/version.json`, a hash of every browser and Worker file, and both the Pages build and `npm run deploy` run it. If you deploy another way, run `npm run build` first.
+
+Every open dashboard and board checks `version.json` every 5 minutes and whenever the tab becomes visible again. Static files are free and don't count against the Workers request allowance. When the version changes:
+
+- **A hidden tab** reloads at once.
+- **A visible page** shows "A new version of Signal is ready" and reloads 30 seconds later. If the Board is playing the breaking-news sounder or a newscast, it waits for that to finish, up to 5 minutes.
+- **A board** comes back in board mode. Fullscreen needs a click, so a kiosk browser that is already fullscreen is best.
+- **The radio** starts again if it was playing. If the browser blocks playback without a click, it shows "Press play to resume the radio".
+
 ## Free plan budget
 
 Signal is designed to run on the [Cloudflare Workers Free plan](https://developers.cloudflare.com/workers/platform/limits/), with [SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/). Measured and estimated usage:

@@ -755,6 +755,10 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
     stopNewscast() {
       playing?.stop();
     },
+    /** True while an alert, the breaking sounder or a newscast is playing. */
+    get busy() {
+      return busy || !!playing;
+    },
     start() {
       active = true;
       host.speechSynthesis?.getVoices?.();

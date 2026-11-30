@@ -6,6 +6,7 @@ import { initTV } from './tv.js';
 import { initDashboardExtras } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
+import { createUpdateCheck } from './update-check.js';
 
 // Board styles were loaded without blocking the first paint (media="print" in index.html).
 for (const sheet of document.querySelectorAll('link[data-board-css]')) sheet.media = 'all';
@@ -981,3 +982,46 @@ loadNetwork();
 const savedPlace = store.get('place');
 if (validPlace(savedPlace) && savedPlace.source === 'manual') choosePlace(savedPlace);
 else useIP();
+
+// After a deploy, reload into the new version. A hidden page reloads at once; a visible one says
+// so and waits 30 seconds, and longer while the Board is playing a sounder or newscast.
+// A Board comes back as a Board (fullscreen needs a click, so it resumes in the window).
+function applyUpdate() {
+  const reload = () => {
+    try {
+      if (document.body.classList.contains('board-mode')) sessionStorage.setItem('signal:resume-board', '1');
+      if (recovery.active) sessionStorage.setItem('signal:resume-radio', '1');
+    } catch {}
+    location.reload();
+  };
+  if (document.hidden) return reload();
+  $('update-notice').textContent = 'A new version of Signal is ready. This page will update in 30 seconds.';
+  $('update-notice').hidden = false;
+  // Wait for a sounder or newscast to finish, but never more than five minutes.
+  const deadline = Date.now() + 5 * 60000;
+  const whenQuiet = () => (tv.busy() && Date.now() < deadline ? setTimeout(whenQuiet, 10000) : reload());
+  setTimeout(whenQuiet, 30000);
+}
+createUpdateCheck({ onUpdate: applyUpdate }).start();
+try {
+  if (sessionStorage.getItem('signal:resume-board')) {
+    sessionStorage.removeItem('signal:resume-board');
+    setBoard(true);
+  }
+  // The radio picks up again after an update. If the browser blocks playback without a click,
+  // stop cleanly and ask for one instead of retrying.
+  if (sessionStorage.getItem('signal:resume-radio')) {
+    sessionStorage.removeItem('signal:resume-radio');
+    recovery.start(selectedStation());
+    paintPlay();
+    setTimeout(() => {
+      if (recovery.active && audio.paused) {
+        recovery.stop();
+        radioOut.reset();
+        document.querySelector('.radio-bar').dataset.playing = 'false';
+        $('radio-state').textContent = 'Press play to resume the radio';
+        paintPlay();
+      }
+    }, 6000);
+  }
+} catch {}

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { SERVICES } from '../src/catalog.js';
+import { writeVersion } from './version.mjs';
 for (const dir of ['src', 'public', 'scripts'])
   for (const file of readdirSync(dir))
     if (/\.(m?js)$/.test(file)) execFileSync(process.execPath, ['--check', `${dir}/${file}`]);
@@ -14,4 +15,7 @@ for (const [, id] of app.matchAll(/\$\('([^']+)'\)/g))
   if (!html.includes(`id="${id}"`) && id !== 'mobile-theme') throw new Error(`Missing element ${id}`);
 for (const file of ['public/index.html', 'public/app.js', 'src/catalog.js'])
   if (/mbta/i.test(readFileSync(file, 'utf8'))) throw new Error('Transit integration remains');
-console.log(`Build checks passed: ${SERVICES.length} services, static assets and Worker modules valid.`);
+const version = writeVersion();
+console.log(
+  `Build checks passed: ${SERVICES.length} services, static assets and Worker modules valid. Version ${version}.`
+);

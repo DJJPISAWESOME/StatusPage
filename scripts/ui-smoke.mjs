@@ -638,6 +638,33 @@ try {
   await page.reload();
   await page.waitForSelector('.service-card');
   assert.equal(await page.locator('.service-card img').count(), 0);
+  // A deploy changes /version.json: a visible page says so and reloads 30 seconds later,
+  // and a Board comes back as a Board.
+  {
+    const updating = await context.newPage();
+    let served = 'deploy-a';
+    await updating.route('**/version.json*', route => route.fulfill({ json: { version: served } }));
+    await updating.clock.install();
+    await updating.goto('http://127.0.0.1:4173');
+    await updating.waitForSelector('.service-card');
+    await updating.locator('#board').click();
+    await updating.waitForFunction(() => document.body.classList.contains('board-mode'));
+    served = 'deploy-b';
+    const reloaded = updating.waitForEvent('load', { timeout: 60000 });
+    // The regular check runs every five minutes. A visible page announces the update and waits
+    // 30 seconds; a hidden one (some headless browsers report hidden) reloads at once.
+    await updating.clock.fastForward(5 * 60000 + 1000);
+    if (!(await updating.evaluate(() => document.hidden))) {
+      await updating.waitForFunction(() =>
+        /new version of Signal/.test(document.getElementById('update-notice').textContent)
+      );
+      await updating.clock.fastForward(31000);
+    }
+    await reloaded;
+    await updating.waitForFunction(() => document.body.classList.contains('board-mode'));
+    assert.equal(await updating.locator('#tv-board').isVisible(), true, 'the Board resumes after an update');
+    await updating.close();
+  }
   await context.close();
   const isolated = await browserType.launch({
     timeout: 30000,
