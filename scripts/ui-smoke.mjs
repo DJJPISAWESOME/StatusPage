@@ -51,7 +51,7 @@ try {
   assert.equal(await page.locator('.service-card').count(), 32);
   await page.locator('#services-more').click();
   assert.match(await page.locator('#location-name').innerText(), /Providence/);
-  assert.equal(await page.locator('#station option').count(), 3);
+  assert.equal(await page.locator('#station option').count(), 4);
   assert.equal(await page.locator('#station').inputValue(), 'river');
   // Closings: the East Bay delay first, then the rest, above the news.
   await page.locator('#closings:not([hidden])').waitFor();

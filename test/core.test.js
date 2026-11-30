@@ -442,6 +442,11 @@ test('radio metadata preserves apostrophes and normalizes station-specific song 
     parseRadioTitle("StreamTitle='Artist    -   Rock &amp; Roll';", { id: 'wocn' }).title,
     'Artist — Rock & Roll'
   );
+  // Cape Cod's X sends "Song - Artist".
+  assert.equal(
+    parseRadioTitle("StreamTitle='Santeria - Sublime';", { id: 'x1023', songFirst: true }).title,
+    'Sublime — Santeria'
+  );
 });
 test('Adobe product histories ignore dismissed events and identify active Creative Cloud products', async () => {
   const { collectService } = await import('../src/providers.js');

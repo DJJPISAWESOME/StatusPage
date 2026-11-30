@@ -159,7 +159,10 @@ The stations are listed in `public/stations.js`:
 
 - 92.5 The River (the default)
 - 105.7 WROR
+- Cape Cod's X 102.3 (back with live audio since late November 2026; it sends "Song – Artist", which Signal reverses)
 - 94HJY
+
+Ocean 104.7 (WOCN) is not listed: its stream answers only inside the station's own web player.
 
 The station, play state and volume are remembered in this browser. If a stream drops, it reconnects up to three times with backoff, then tries the station's fallback stream. Each new stream fades in. Now-playing text comes from the stream's metadata through `/api/radio` when the station provides it. Audio streams directly from the broadcaster.
 
