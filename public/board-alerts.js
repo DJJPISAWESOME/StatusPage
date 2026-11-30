@@ -10,26 +10,37 @@ export function preferredAlertVoice(voices=[]){
   };
   return voices.filter(voice=>/^en(?:[-_]|$)/i.test(voice.lang)).sort((a,b)=>score(b)-score(a))[0]||null;
 }
-// Breaking news: a network-news open. A 440 Hz time tone, then a B-flat brass hit and a bright D
-// accent, then a brass bed that swells from G (suspended) through F to a full D major over a
-// timpani roll. Brass voices are doubled, detuned saw waves through a filter that opens.
-const brass=(frequency,at,length,peak,sweep=[300,2600,.35])=>[-6,6].map(detune=>({frequency,detune,at,length,type:'sawtooth',peak,attack:.05,sweep}));
-const chord=(notes,at,length,peak,sweep)=>notes.flatMap(frequency=>brass(frequency,at,length,peak,sweep));
-const TONE=[{frequency:440,at:0,length:.9,type:'sine',peak:.5,attack:.01,hold:true},{frequency:880,at:0,length:.9,type:'sine',peak:.12,attack:.01,hold:true},{frequency:1320,at:0,length:.9,type:'sine',peak:.06,attack:.01,hold:true}];
+// Breaking news theme: an original network-news fanfare in D major at 132 beats a minute.
+// A trumpet-like melody rising in fourths over driving staccato strings, a D, G, A, D
+// progression in the low brass, timpani on the strong beats, a roll and reverse cymbal into a
+// full D-major final chord. Brass and strings are doubled, detuned saw waves through filters.
+const BEAT=60/132;
+const NOTE={G1:49,A1:55,D2:73.4,G2:98,A2:110,B2:123.5,D3:146.8,E3:164.8,G3:196,A3:220,B3:246.9,Cs4:277.2,D4:293.7,E4:329.6,Fs4:370,G4:392,A4:440,D5:587.3,Fs3:185};
+const brass=(frequency,at,length,peak,sweep=[500,3400,.06])=>[-6,6].map(detune=>({frequency,detune,at,length,type:'sawtooth',peak,attack:.025,sweep}));
+const pad=(notes,beat,beats,peak=.032)=>notes.flatMap(n=>brass(NOTE[n],beat*BEAT,beats*BEAT+.15,peak,[250,1500,.3]));
+// The fanfare: [note, beat, length in beats].
+const MELODY=[['A3',0,.75],['D4',.75,.25],['E4',1,.5],['Fs4',1.5,.5],['A4',2,1.5],['G4',3.5,.5],['Fs4',4,.5],['E4',4.5,.5],['D4',5,.5],['E4',5.5,.5],['Fs4',6,.75],['A4',6.75,.25],['D5',7,1]];
+// Harmony by beat: D (0-4), G (4-6), A (6-8), then the final D.
+const HARMONY=[[0,4,['D3','A3','Fs3']],[4,2,['G2','D3','B3']],[6,2,['A2','E3','Cs4']]];
+// Staccato strings: sixteenths on each chord's root and fifth.
+const STRINGS=HARMONY.flatMap(([from,beats,[root,fifth]])=>Array.from({length:beats*4},(_,i)=>{
+  const frequency=NOTE[i%4===2?fifth:root]*2;
+  return [-5,5].map(detune=>({frequency,detune,at:(from+i/4)*BEAT,length:.09,type:'sawtooth',peak:i%4===0?.03:.02,attack:.005,sweep:[1800,1100,.08]}));
+}).flat());
+const TIMPANI=[[0,'D2'],[2,'D2'],[4,'G1'],[6,'A1']].map(([beat,n])=>({frequency:NOTE[n],glide:1.5,at:beat*BEAT,length:.8,type:'sine',peak:.55,attack:.004}));
+const ROLL=Array.from({length:8},(_,i)=>({frequency:NOTE.D2,at:(7+i/8)*BEAT,length:.12,type:'sine',peak:.12+i*.045,attack:.003}));
+const END=8*BEAT;
 export const STINGS={
   full:[
-    ...TONE,
-    // B-flat hit (Bb2 F3 Bb3 D4) and the bright D accent (D5, D6).
-    ...chord([116.5,174.6,233.1,293.7],1.05,.55,.07,[500,3200,.08]),
-    {frequency:73.4,at:1.05,length:.9,type:'sine',peak:.5,attack:.004},
-    ...chord([587.3],1.45,.7,.06,[800,4200,.06]),{frequency:1174.7,at:1.45,length:1.2,type:'triangle',peak:.08},
-    // The bed: G suspended (G2 D3 G3 A3), then F (F3 A3 C4 over G2), then D major.
-    ...chord([98,146.8,196,220],1.8,1.4,.05,[250,1800,.6]),
-    ...chord([98,174.6,220,261.6],3.1,1,.05,[300,2000,.4]),
-    ...Array.from({length:7},(_,i)=>({frequency:73.4,at:3.55+i*.07,length:.15,type:'sine',peak:.15+i*.05,attack:.004})),
-    ...chord([73.4,146.8,220,293.7,370,440],4.05,1.9,.05,[400,3000,.3]),
-    {frequency:73.4,at:4.05,length:1.6,type:'sine',peak:.55,attack:.004},
-    {type:'noise',at:4.05,length:1.6,peak:.12,attack:.01,sweep:[8000,4500,1.2],highpass:true}
+    ...MELODY.flatMap(([n,beat,beats])=>[...brass(NOTE[n],beat*BEAT,beats*BEAT+.06,.07),{frequency:NOTE[n]*2,at:beat*BEAT,length:beats*BEAT+.05,type:'triangle',peak:.028,attack:.02}]),
+    ...HARMONY.flatMap(([beat,beats,notes])=>pad(notes,beat,beats)),
+    ...STRINGS,...TIMPANI,...ROLL,
+    // Reverse cymbal into the final chord, then the crash.
+    {type:'noise',at:7*BEAT,length:BEAT+.02,peak:.04,attack:BEAT,sweep:[3000,9000,BEAT],highpass:true,hold:true},
+    ...['D2','A2','D3','Fs3','A3','D4','Fs4','A4'].flatMap(n=>brass(NOTE[n],END,2.1,.045,[400,3200,.2])),
+    {frequency:NOTE.D2,glide:1.6,at:END,length:1.8,type:'sine',peak:.7,attack:.004},
+    {type:'noise',at:END,length:1.7,peak:.14,attack:.005,sweep:[9000,5000,1.3],highpass:true},
+    {frequency:NOTE.D5*2,at:END,length:1.6,type:'triangle',peak:.04,attack:.01}
   ]
 };
 const noiseBuffers=new WeakMap();
