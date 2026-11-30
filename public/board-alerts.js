@@ -747,6 +747,7 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
   };
   paint();
   return {
+    unlock,
     newscast(cast) {
       if (!active || !enabled || !cast?.audio || playing || queue.some(x => x.kind === 'newscast'))
         return false;

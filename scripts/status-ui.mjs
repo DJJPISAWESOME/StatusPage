@@ -177,9 +177,28 @@ try {
   await page.locator('#board').click();
   assert.equal(await page.evaluate(() => innerWidth), 390);
   await verifyBoardReveal(page);
-  const direct = await browser.newPage();
-  await direct.goto(`http://127.0.0.1:${port}/?source=preview&view=board#services`);
+  const direct = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const sheetReady = Promise.withResolvers();
+  await direct.route('**/mission-control.css', async route => {
+    await sheetReady.promise;
+    await route.continue();
+  });
+  await direct.goto(`http://127.0.0.1:${port}/?source=preview&view=board#services`, {
+    waitUntil: 'domcontentloaded'
+  });
+  await direct.locator('.service-card').first().waitFor({ state: 'attached' });
+  assert.ok(await direct.locator('#tv-board').isHidden(), 'The dashboard works while Board styles load');
+  sheetReady.resolve();
   await direct.locator('#tv-board').waitFor();
+  await direct.getByRole('button', { name: 'Show weather channel', exact: true }).click();
+  assert.match(
+    await direct.locator('.tv-channel-blade').evaluate(el => getComputedStyle(el).clipPath),
+    /^polygon/
+  );
+  assert.equal(
+    await direct.locator('.tv-tune-rail').evaluate(el => getComputedStyle(el).pointerEvents),
+    'none'
+  );
   assert.deepEqual(
     await direct.evaluate(() => ({
       fullscreen: !!document.fullscreenElement,

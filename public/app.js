@@ -9,8 +9,36 @@ import { initDashboardExtras } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 
-// Board styles were loaded without blocking the first paint (media="print" in index.html).
-for (const sheet of document.querySelectorAll('link[data-board-css]')) sheet.media = 'all';
+// Loading these sheets must not hold up the dashboard. A Board entrance, however,
+// needs both sets of rules in place before measuring its panels or playing the cut.
+const boardStyles = [...document.querySelectorAll('link[data-board-css]')];
+function boardStyleLoaded(link) {
+  // A failed fetch can still leave an opaque sheet object on the link. Both
+  // Board styles are same-origin and contain layout rules when successfully loaded.
+  try {
+    return !!link.sheet?.cssRules.length;
+  } catch {
+    return false;
+  }
+}
+const stylesReady = Promise.all(
+  boardStyles.map(sheet => {
+    sheet.media = 'all';
+    if (sheet.sheet || document.readyState === 'complete') return boardStyleLoaded(sheet);
+    return new Promise(resolve => {
+      function finish() {
+        sheet.removeEventListener('load', finish);
+        sheet.removeEventListener('error', finish);
+        window.removeEventListener('load', finish);
+        resolve(boardStyleLoaded(sheet));
+      }
+      sheet.addEventListener('load', finish);
+      sheet.addEventListener('error', finish);
+      // Also settle a link whose error event fired before this module ran.
+      window.addEventListener('load', finish);
+    });
+  })
+);
 const $ = id => document.getElementById(id);
 // Sections remain native anchor destinations. Enter each group when it comes into view;
 // the reading map is independent of DOM nodes replaced by the next data refresh.
@@ -856,6 +884,13 @@ mobileTheme.textContent = '◐';
 mobileTheme.setAttribute('aria-label', 'Switch theme');
 mobileTheme.addEventListener('click', () => $('theme').click());
 document.querySelector('.top-actions').prepend(mobileTheme);
+function clearBoardURL() {
+  const url = new URL(location.href);
+  if (url.searchParams.get('view') !== 'board') return false;
+  url.searchParams.delete('view', 'board');
+  history.replaceState(history.state, '', url);
+  return true;
+}
 function setBoard(on, { silent = false } = {}) {
   const resumeRadio = on && !silent && recovery.active;
   if (resumeRadio) recovery.stop();
@@ -870,12 +905,7 @@ function setBoard(on, { silent = false } = {}) {
     requestRadio.setVolume(Number($('volume').value));
     if (resumeRadio) requestRadio.toggle();
   } else {
-    const url = new URL(location.href);
-    if (url.searchParams.get('view') === 'board') {
-      url.searchParams.delete('view', 'board');
-      history.replaceState(history.state, '', url);
-      if (location.hash) navigateToSection();
-    }
+    if (clearBoardURL() && location.hash) navigateToSection();
     requestRadio.select(false);
     tv.stop();
     radioOut.reset();
@@ -884,29 +914,69 @@ function setBoard(on, { silent = false } = {}) {
     paintPlay(false);
   }
 }
+let pendingBoard;
+function cancelBoardEntry() {
+  if (!pendingBoard) return;
+  const manual = !pendingBoard.silent;
+  pendingBoard = null;
+  $('board').textContent = '↗ Board view';
+  clearBoardURL();
+  if (manual && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+}
+function openBoard(silent = false) {
+  if (boardStyles.every(boardStyleLoaded)) {
+    pendingBoard = null;
+    setBoard(true, { silent });
+    return;
+  }
+  const intent = { silent };
+  pendingBoard = intent;
+  if (!silent) {
+    tv.unlockAudio();
+    $('board').textContent = 'Cancel opening Board';
+  }
+  void stylesReady.then(loaded => {
+    if (pendingBoard !== intent) return;
+    if (loaded.every(Boolean)) {
+      pendingBoard = null;
+      setBoard(true, { silent });
+    } else {
+      cancelBoardEntry();
+      notify('Board styles could not load. Reload this page to try again.');
+    }
+  });
+}
+for (const event of ['pointerdown', 'keydown', 'input', 'wheel']) {
+  document.addEventListener(
+    event,
+    e => {
+      if (pendingBoard && (e.key === 'Escape' || !e.target.closest?.('#board'))) cancelBoardEntry();
+    },
+    { passive: true }
+  );
+}
 $('board').addEventListener('click', async () => {
-  const on = !document.body.classList.contains('board-mode');
-  setBoard(on);
-  if (on) {
+  if (pendingBoard && !pendingBoard.silent) return cancelBoardEntry();
+  if (!inBoard()) {
+    openBoard();
     try {
       await document.documentElement.requestFullscreen();
+      // The visitor may have cancelled while the browser was entering fullscreen.
+      if (!pendingBoard && !inBoard() && document.fullscreenElement) await document.exitFullscreen();
     } catch {}
-  } else if (document.fullscreenElement) {
-    try {
-      await document.exitFullscreen();
-    } catch {}
+  } else {
+    setBoard(false);
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
   }
 });
 $('tv-exit').addEventListener('click', async () => {
   setBoard(false);
-  if (document.fullscreenElement) {
-    try {
-      await document.exitFullscreen();
-    } catch {}
-  }
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
 });
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && inBoard()) setBoard(false);
+  if (document.fullscreenElement) return;
+  if (inBoard()) setBoard(false);
+  else if (pendingBoard && !pendingBoard.silent) cancelBoardEntry();
 });
 function selectSection() {
   const section = location.hash || '#overview';
@@ -989,6 +1059,7 @@ document.addEventListener('scrollend', () => {
   if (anchorDestination) settleAnchor();
 });
 addEventListener('hashchange', () => {
+  cancelBoardEntry();
   selectSection();
   navigateToSection();
 });
@@ -1292,7 +1363,7 @@ installTrain({
     $('announcer').textContent = text;
   }
 });
-if (new URLSearchParams(location.search).get('view') === 'board') setBoard(true, { silent: true });
+if (new URLSearchParams(location.search).get('view') === 'board') openBoard(true);
 loadStatus();
 connect();
 loadNetwork();

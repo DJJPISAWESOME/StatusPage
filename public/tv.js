@@ -2521,5 +2521,5 @@ export function initTV({ api, setAudioDuck }) {
     void refreshPower();
   });
   $('tv-skip').addEventListener('click', next);
-  return { start, stop, update };
+  return { start, stop, update, unlockAudio: sound.unlock };
 }
