@@ -469,6 +469,15 @@ export function renderLaunch(content, report) {
     ])
   );
   change.append(columns);
+  const registration = report.security?.[network.asn]?.registration;
+  if (registration?.registered)
+    change.append(
+      node(
+        'p',
+        'tv-muted',
+        `${registration.name || `AS${network.asn}`} registered with ${registration.registry || 'its registry'} on ${registration.registered}.`
+      )
+    );
   const route = report.route;
   if (route?.asn)
     change.append(

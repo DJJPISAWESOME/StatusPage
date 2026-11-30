@@ -1848,10 +1848,20 @@ export function initTV({ api, setAudioDuck }) {
         api('/api/network-route').catch(() => null)
       ]);
       if (!active || version !== watchVersion) return;
+      // Routing security (RPKI, IRR) for networks being launched; the server caches it for an hour.
+      const security = Object.fromEntries(
+        await Promise.all(
+          (data.networks || [])
+            .filter(n => n.launch)
+            .map(async n => [n.asn, await api(`/api/routing-security?asn=${n.asn}`).catch(() => null)])
+        )
+      );
+      if (!active || version !== watchVersion) return;
       const routeNames = route?.asn && route.organization ? { [route.asn]: route.organization } : {};
       watchReport = {
         ...data,
         route: route || watchReport?.route || null,
+        security,
         names: { ...watchReport?.names, ...routeNames, ...data.names }
       };
       attemptedNames.clear();

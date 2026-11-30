@@ -2,7 +2,7 @@ import { SERVICES } from './catalog.js';
 import { json, HttpError, readLimited, verifyHmac, secretMap, equalSecret, coordinates } from './security.js';
 import { visitorLocation, geocode } from './weather.js';
 import { radioMetadata } from './radio.js';
-import { networkNames } from './network-watch.js';
+import { networkNames, WATCHED_ASNS } from './network-watch.js';
 import { addressBlock } from './bgp.js';
 import { runJob } from './jobs.js';
 export { StatusHub } from './hub.js';
@@ -63,6 +63,12 @@ export default {
       if (path === '/api/marine') return json(await runJob(env, 'marine', point()));
       if (path === '/api/tides') return json(await runJob(env, 'tides'));
       if (path === '/api/weather') return json(await runJob(env, 'weather', point()));
+      if (path === '/api/routing-security') {
+        // Only for the networks Signal watches, so the route cannot be used to query anything.
+        const asn = Number(url.searchParams.get('asn'));
+        if (!WATCHED_ASNS.includes(asn)) throw new HttpError(400, 'Unknown network');
+        return json(await runJob(env, 'routing-security', { asn: String(asn) }));
+      }
       if (path === '/api/closings') return json(await runJob(env, 'closings', {}));
       if (path === '/api/power') {
         const region = url.searchParams.get('region') || '';

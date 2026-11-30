@@ -614,8 +614,21 @@ try {
   );
   await page.screenshot({ path: 'artifacts/board-timeline.png', animations: 'disabled' });
   await page.getByRole('button', { name: '04 Launch control' }).click();
-  assert.equal(await page.locator('#tv-content .net-step').count(), 5);
+  assert.equal(await page.locator('#tv-content .net-step').count(), 7);
   assert.match(await page.locator('#tv-content .net-steps').innerText(), /Routes announced[\s\S]*Waiting/);
+  assert.match(
+    await page.locator('#tv-content .net-steps').innerText(),
+    /Route authorizations \(RPKI\)[\s\S]*204\.29\.171\.0\/24[\s\S]*2 ROAs[\s\S]*Routing registry \(IRR\)[\s\S]*OK/
+  );
+  assert.match(
+    await page.locator('#tv-content .net-change').innerText(),
+    /BWRSD registered with ARIN on 2026-03-11/
+  );
+  assert.equal(
+    await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+    true,
+    'Launch control overflows'
+  );
   await page.screenshot({ path: 'artifacts/board-launch.png', animations: 'disabled' });
   await page.route('**/api/power?**', route =>
     route.fulfill({

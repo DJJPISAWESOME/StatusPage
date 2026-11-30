@@ -440,3 +440,34 @@ export function fixtureClosings() {
     checkedAt: new Date().toISOString()
   };
 }
+
+// Routing security as RIPEstat reported it for AS402280 before launch (November 2026).
+export function fixtureRoutingSecurity() {
+  return {
+    asn: 402280,
+    available: true,
+    registration: { name: 'BWRSD', registered: '2026-03-11', registry: 'ARIN' },
+    roasAvailable: true,
+    roas: [
+      { prefix: '204.29.171.0/24', maxLength: 24 },
+      { prefix: '2602:f42b::/36', maxLength: 36 }
+    ],
+    irr: [
+      {
+        prefix: '204.29.171.0/24',
+        available: true,
+        objects: [{ route: '204.29.171.0/24', origin: 402280, source: 'ARIN' }],
+        matches: true
+      },
+      {
+        prefix: '2602:f42b::/36',
+        available: true,
+        objects: [{ route: '2602:f42b::/36', origin: 402280, source: 'ARIN' }],
+        matches: true
+      }
+    ],
+    announcedAvailable: true,
+    announced: [],
+    checkedAt: new Date().toISOString()
+  };
+}

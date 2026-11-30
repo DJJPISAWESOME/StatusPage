@@ -2765,3 +2765,25 @@
     overflow: hidden;
   }
 }
+/* Launch control on short displays: seven steps must fit beside the change panel. */
+@media (max-height: 849px) and (min-width: 700px) {
+  .tv-board .net-steps {
+    gap: 6px;
+  }
+  .tv-board .net-step {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 5px 14px;
+  }
+  .tv-board .net-step-mark {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+  .tv-board .net-step strong {
+    font-size: 17px;
+  }
+  .tv-board .net-step span {
+    font-size: 13px;
+  }
+}

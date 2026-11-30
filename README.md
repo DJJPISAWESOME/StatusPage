@@ -135,6 +135,16 @@ School and organization closings come from the [Rhode Island Broadcasters Associ
 - **Dashboard:** a strip above the news lists up to six entries, home first, with a link to the full list.
 - If the page changes layout, closings show as unavailable, never as "no closings".
 
+### Routing security at launch
+
+Launch control also checks routing security for AS402280 from RIPEstat (`src/routing-security.js`):
+
+- **Route authorizations (RPKI):** whether ROAs are published for the AS, and for which prefixes.
+- **Routing registry (IRR):** whether every authorized prefix has a route object with AS402280 as origin. Many providers filter routes on these objects.
+- **After launch:** whether each announced prefix is RPKI-valid.
+
+As of November 30, 2026, AS402280 is registered with ARIN (2026-03-11) and has ROAs and ARIN route objects for 204.29.171.0/24 and 2602:f42b::/36.
+
 ### Train
 
 Type `train` (or `choo`) anywhere outside a text field, on the dashboard or the board, or click the Signal logo five times. A small steam train crosses the bottom of the screen with a quiet synthesized whistle. Its freight cars carry the services in an outage or degraded state, or read "All systems on time" when everything is fine. On the board the whistle follows the **Sound alerts** button. With reduced motion the train pulls in and parks briefly instead of crossing. The code is in `public/easter-train.js`.
@@ -213,19 +223,20 @@ If you add a feature that fetches or parses something large, make it a job (see 
 
 All routes are `GET` unless noted, and all are same-origin.
 
-| Route                                                             | Purpose                                                                                                                                                       |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/status`, `/api/live` (WebSocket)                            | Current snapshot; live updates                                                                                                                                |
-| `/api/history?days=1\|7\|30`                                      | Observation intervals                                                                                                                                         |
-| `/api/ping`, `/api/network`, `/api/location`                      | Latency and server time; edge/ASN/IP version; visitor location                                                                                                |
-| `/api/weather`, `/api/marine`, `/api/tides`, `/api/places`        | Forecasts and alerts; waves; NOAA tides; place search                                                                                                         |
-| `/api/power`                                                      | Regional utility outage totals                                                                                                                                |
-| `/api/closings`                                                   | School and organization closings and delays (Rhode Island Broadcasters Association), East Bay entries marked                                                  |
-| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations                                                                           |
-| `/api/network-route`                                              | This browser's address block in BGP: origin AS, prefix and upstreams                                                                                          |
-| `/api/news`                                                       | News: tech front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major/ABC flags, and the latest ABC newscast |
-| `/api/radio`                                                      | Now-playing metadata                                                                                                                                          |
-| `POST /api/webhooks/<service>`                                    | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                                                           |
+| Route                                                             | Purpose                                                                                                                                                                 |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/status`, `/api/live` (WebSocket)                            | Current snapshot; live updates                                                                                                                                          |
+| `/api/history?days=1\|7\|30`                                      | Observation intervals                                                                                                                                                   |
+| `/api/ping`, `/api/network`, `/api/location`                      | Latency and server time; edge/ASN/IP version; visitor location                                                                                                          |
+| `/api/weather`, `/api/marine`, `/api/tides`, `/api/places`        | Forecasts and alerts; waves; NOAA tides; place search                                                                                                                   |
+| `/api/power`                                                      | Regional utility outage totals                                                                                                                                          |
+| `/api/closings`                                                   | School and organization closings and delays (Rhode Island Broadcasters Association), East Bay entries marked                                                            |
+| `/api/routing-security?asn=`                                      | For a watched network: registration, RPKI route authorizations, routing-registry (IRR) route objects and RPKI validity of announced prefixes (RIPEstat, cached an hour) |
+| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations                                                                                     |
+| `/api/network-route`                                              | This browser's address block in BGP: origin AS, prefix and upstreams                                                                                                    |
+| `/api/news`                                                       | News: tech front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major/ABC flags, and the latest ABC newscast           |
+| `/api/radio`                                                      | Now-playing metadata                                                                                                                                                    |
+| `POST /api/webhooks/<service>`                                    | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                                                                     |
 
 ## Run locally
 
