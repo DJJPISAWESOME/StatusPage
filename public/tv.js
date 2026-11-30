@@ -18,7 +18,6 @@ import {
   localDayIndex,
   localConditions,
   weatherEffect,
-  restOfDay,
   modelDailyHighs,
   forecastDayTime,
   weekWatch
@@ -1130,6 +1129,28 @@ export function initTV({ api, setAudioDuck }) {
     else if (forecast?.alerts?.available === false)
       content.append(node('p', 'tv-muted', 'Weather alerts could not be checked.'));
     const stamp = forecast?.conditions?.fetchedAt;
+    if (weatherPage === 0) {
+      const valid = forecast?.conditions?.current?.time;
+      const time = Number.isFinite(valid) ? valid * 1000 : Date.parse(stamp);
+      const when = Number.isFinite(time)
+        ? new Date(time).toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: WARREN.timezone,
+            timeZoneName: 'short'
+          })
+        : null;
+      const source = [
+        'Open-Meteo model estimate',
+        when && `${Number.isFinite(valid) ? 'Valid' : 'Retrieved'} ${when}`,
+        forecast?.refreshFailed && 'Refresh unavailable · showing last report'
+      ];
+      if (forecast?.conditions && !forecast.conditions.error)
+        content.append(node('p', 'tv-muted', source.filter(Boolean).join(' · ')));
+      return;
+    }
     content.append(
       node(
         'p',
@@ -1162,124 +1183,111 @@ export function initTV({ api, setAudioDuck }) {
       effect.append(particle);
     }
     content.append(effect);
-    const daily = forecast.conditions.daily,
-      day = localDayIndex(daily?.time?.map(forecastDayTime), WARREN.timezone);
-    const main = node('div', 'mc-local'),
-      lead = node('div', 'mc-local-lead'),
-      hero = node('section', 'mc-local-now'),
-      icon = weatherIcon(data.weather_code, 'mc-local-symbol');
-    icon.setAttribute('aria-hidden', 'true');
-    const current = node('div', 'mc-local-reading');
-    current.append(node('strong', 'mc-local-temp', number(data.temperature_2m, '°')), icon);
-    const description = node('div', 'mc-local-description');
-    description.append(
-      node('h2', '', condition(data.weather_code)),
-      node('p', '', `Feels like ${number(data.apparent_temperature, '°F')}`)
+    const main = node('div', 'mc-local');
+    const now = node('section', 'mc-local-now');
+    const sky = weatherIcon(data.weather_code, 'mc-local-symbol', data.is_day);
+    sky.setAttribute('aria-hidden', 'true');
+    const reading = node('div', 'mc-local-reading');
+    reading.append(node('strong', 'mc-local-temp', number(data.temperature_2m, '°')), sky);
+    now.append(
+      node('h2', 'mc-local-heading', 'Temperature'),
+      reading,
+      node('p', 'mc-local-condition', condition(data.weather_code))
     );
-    const range = node('div', 'mc-local-range');
-    range.append(
-      metric('Today’s high', number(daily?.temperature_2m_max?.[day], '°'), 'mc-high'),
-      metric('Today’s low', number(daily?.temperature_2m_min?.[day], '°'), 'mc-low')
+    const detail = node('div', 'mc-local-summary');
+    detail.append(metric('Feels like', number(data.apparent_temperature, '°F'), 'mc-local-stat'));
+    if (
+      Number.isFinite(data.precipitation) &&
+      data.precipitation >= 0 &&
+      Number.isFinite(data.interval) &&
+      data.interval > 0
+    ) {
+      const amount =
+        data.precipitation > 0 && data.precipitation < 0.01 ? '<0.01' : data.precipitation.toFixed(2);
+      detail.append(
+        metric(`Precipitation · past ${data.interval / 60} min`, `${amount} in`, 'mc-local-stat')
+      );
+    }
+    now.append(detail);
+
+    const wind = node('section', 'mc-local-wind'),
+      compass = node('div', 'mc-wind-compass');
+    compass.setAttribute('aria-hidden', 'true');
+    for (const direction of ['N', 'E', 'S', 'W'])
+      compass.append(node('span', 'mc-compass-' + direction.toLowerCase(), direction));
+    const bearing = data.wind_direction_10m;
+    let directionText = 'Direction unavailable';
+    if (data.wind_speed_10m === 0) directionText = 'Calm';
+    else if (Number.isFinite(bearing) && bearing >= 0 && bearing <= 360) {
+      const directions = [
+        'N',
+        'NNE',
+        'NE',
+        'ENE',
+        'E',
+        'ESE',
+        'SE',
+        'SSE',
+        'S',
+        'SSW',
+        'SW',
+        'WSW',
+        'W',
+        'WNW',
+        'NW',
+        'NNW'
+      ];
+      directionText = `From ${directions[Math.round(bearing / 22.5) % 16]} · ${Math.round(bearing) % 360}°`;
+      const needle = node('i', 'mc-compass-needle');
+      needle.style.transform = `rotate(${bearing}deg)`;
+      compass.append(needle);
+    }
+    const windBody = node('div', 'mc-wind-body'),
+      speeds = node('div', 'mc-wind-speeds');
+    speeds.append(
+      metric('Sustained', number(data.wind_speed_10m, ' mph'), 'mc-local-stat'),
+      metric('Gusts', number(data.wind_gusts_10m, ' mph'), 'mc-local-stat')
     );
-    hero.append(node('p', 'mc-local-heading', 'Right now'), current, description, range);
-    const outlook = node('section', 'mc-local-outlook');
-    outlook.append(node('h2', 'mc-local-heading', 'Upcoming forecast'));
-    const parts = restOfDay(forecast.conditions.hourly);
-    if (parts.length) {
-      const table = node('table', 'mc-local-periods');
-      table.setAttribute('aria-label', 'Upcoming forecast');
-      const head = table.createTHead().insertRow();
-      for (const label of ['Period', 'Conditions', 'Temp.', 'Rain']) {
-        const heading = node('th', '', label);
-        heading.scope = 'col';
-        head.append(heading);
-      }
-      const body = table.createTBody();
-      const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
-      for (const part of parts) {
-        const row = body.insertRow();
-        row.className = 'mc-part';
-        const period = node('th', '');
-        period.scope = 'row';
-        period.append(
-          node('small', '', weekday.format(Date.parse(part.date))),
-          document.createTextNode(part.name)
-        );
-        const sky = node('span', 'mc-part-sky'),
-          symbol = weatherIcon(part.code, 'mc-part-symbol');
-        symbol.setAttribute('aria-hidden', 'true');
-        sky.append(symbol, document.createTextNode(condition(part.code)));
-        row.append(period);
-        row.insertCell().append(sky);
-        row.insertCell().textContent = number(part.temperature, '°');
-        row.insertCell().textContent = number(part.rain, '%');
-      }
-      outlook.append(table);
-    } else outlook.append(node('p', 'mc-quiet', 'Hourly forecast unavailable.'));
-    lead.append(hero, outlook);
-    const details = node('div', 'mc-local-details'),
-      metrics = node('div', 'tv-current-metrics mc-local-metrics');
-    const wind = Number.isFinite(data.wind_direction_10m)
-      ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(data.wind_direction_10m / 45) % 8]
-      : '';
+    windBody.append(compass, speeds);
+    wind.append(node('h2', 'mc-local-heading', 'Wind'), windBody, node('p', 'mc-wind-from', directionText));
+    main.append(now, wind);
+
     const pressure = Number.isFinite(data.pressure_msl)
-      ? `${(data.pressure_msl * 0.02953).toFixed(2)} in`
+      ? `${(data.pressure_msl * 0.02953).toFixed(2)} inHg`
       : '—';
     const visibility = Number.isFinite(data.visibility)
-      ? `${Math.min(10, Math.round(data.visibility / 1609.34))} mi`
+      ? `${Number((data.visibility / 1609.344).toFixed(1))} mi`
       : '—';
-    const uv = Number.isFinite(data.uv_index)
-      ? `${Math.round(data.uv_index)} · ${data.uv_index < 3 ? 'low' : data.uv_index < 6 ? 'moderate' : data.uv_index < 8 ? 'high' : 'very high'}`
-      : '—';
-    for (const [heading, readings] of [
+    const uv = Number.isFinite(data.uv_index) ? String(Number(data.uv_index.toFixed(1))) : '—';
+    for (const [heading, values] of [
       [
-        'Wind & visibility',
-        [
-          ['Wind', `${wind} ${number(data.wind_speed_10m, ' mph')}`.trim()],
-          ['Wind gusts', number(data.wind_gusts_10m, ' mph')],
-          ['Visibility', visibility]
-        ]
-      ],
-      [
-        'Atmosphere',
+        'Air & moisture',
         [
           ['Humidity', number(data.relative_humidity_2m, '%')],
           ['Dew point', number(data.dew_point_2m, '°F')],
-          ['Pressure', pressure]
+          ['Sea-level pressure', pressure]
         ]
       ],
       [
-        'Sky & rain',
+        'Sky & visibility',
         [
+          ['Visibility', visibility],
           ['Cloud cover', number(data.cloud_cover, '%')],
-          ['UV index', uv],
-          ['Today’s rain chance', number(daily?.precipitation_probability_max?.[day], '%')]
+          ['Current UV index', uv]
         ]
       ]
     ]) {
       const group = node('section', 'mc-local-group');
       group.append(node('h2', 'mc-local-heading', heading));
-      for (const [label, value] of readings) group.append(metric(label, value));
-      metrics.append(group);
+      const readings = node('dl', 'mc-local-facts');
+      for (const [label, value] of values) {
+        const fact = node('div', '');
+        fact.append(node('dt', '', label), node('dd', '', value));
+        readings.append(fact);
+      }
+      group.append(readings);
+      main.append(group);
     }
-    const minutes = Math.round(daily?.daylight_duration?.[day] / 60);
-    const length = Number.isFinite(daily?.daylight_duration?.[day])
-      ? `${Math.floor(minutes / 60)} h ${minutes % 60} m`
-      : '—';
-    const air =
-      forecast.air?.available && Number.isFinite(forecast.air.aqi)
-        ? `${Math.round(forecast.air.aqi)} · ${forecast.air.aqi <= 50 ? 'good' : forecast.air.aqi <= 100 ? 'moderate' : forecast.air.aqi <= 150 ? 'unhealthy for sensitive groups' : 'unhealthy'}`
-        : 'Unavailable';
-    const daylight = node('section', 'tv-daylight mc-local-group');
-    daylight.append(
-      node('h2', 'mc-local-heading', 'Daylight & air quality'),
-      metric('Sunrise', detailedTime(daily?.sunrise?.[day])),
-      metric('Sunset', detailedTime(daily?.sunset?.[day])),
-      metric('Daylight', length),
-      metric('US AQI', air)
-    );
-    details.append(metrics, daylight);
-    main.append(lead, details);
     content.append(main);
     if (resolved.fallbackFields.length)
       content.append(
@@ -1607,7 +1615,9 @@ export function initTV({ api, setAudioDuck }) {
       waveBox.append(grid);
     } else waveBox.append(node('p', 'mc-quiet', 'Coastal forecast is unavailable right now.'));
     const daily = forecast?.conditions?.daily,
-      day = localDayIndex(daily?.time, WARREN.timezone);
+      day = localDayIndex(daily?.time?.map(forecastDayTime), WARREN.timezone);
+    const daylight = daily?.daylight_duration?.[day];
+    const minutes = Math.round(daylight / 60);
     const skyBox = node('section', 'mc-weather-box');
     skyBox.append(node('h3', '', 'Sky & air'));
     const sky = node('div', 'mc-tides');
@@ -1615,7 +1625,8 @@ export function initTV({ api, setAudioDuck }) {
       ['Air quality', forecast?.air?.available ? `${Math.round(forecast.air.aqi)} AQI` : '—'],
       ['UV max today', number(daily?.uv_index_max?.[day])],
       ['Sunrise', detailedTime(daily?.sunrise?.[day])],
-      ['Sunset', detailedTime(daily?.sunset?.[day])]
+      ['Sunset', detailedTime(daily?.sunset?.[day])],
+      ['Daylight', Number.isFinite(daylight) ? `${Math.floor(minutes / 60)} h ${minutes % 60} m` : '—']
     ]) {
       const cell = node('div', 'mc-tide');
       cell.append(node('small', '', label), node('b', '', value));

@@ -280,10 +280,16 @@ try {
   await page.locator('#station').selectOption({ index: 1 });
   assert.equal(await page.locator('#tv-radio-dock #radio-state').isVisible(), true);
   await page.getByRole('button', { name: 'Show weather channel' }).press('Enter');
-  await page.locator('#tv-content .tv-current-metrics').waitFor();
-  assert.equal(await page.locator('#tv-content .tv-current-metrics .tv-network-card:visible').count(), 9);
-  assert.ok((await page.locator('#tv-content .mc-part').count()) > 0);
-  assert.ok(await page.locator('#tv-content .tv-daylight').isVisible());
+  const localConditionsPage = page.locator('#tv-content');
+  await localConditionsPage.getByText('Dew point', { exact: true }).waitFor();
+  for (const label of ['Humidity', 'Visibility', 'Cloud cover']) {
+    assert.ok(await localConditionsPage.getByText(label, { exact: true }).isVisible());
+  }
+  assert.ok(await localConditionsPage.locator('.mc-wind-compass').isVisible());
+  assert.doesNotMatch(
+    await localConditionsPage.innerText(),
+    /Upcoming forecast|Today['’]s (?:high|low|rain chance)|Sunrise|Sunset|Daylight|Air quality|US AQI/i
+  );
   assert.ok(
     await page.locator('#tv-content').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
     'Phone conditions fit horizontally'
@@ -432,7 +438,7 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'weather'
   );
-  await page.locator('#tv-content .tv-current-metrics').waitFor();
+  await localConditionsPage.getByText('Dew point', { exact: true }).waitFor();
   assert.match(await page.locator('#tv-content .tv-subtitle').innerText(), /Warren, RI/);
   assert.equal(
     boardWeatherRequests.some(params => params.get('lat') === '41.73' && params.get('lon') === '-71.28'),
@@ -442,7 +448,20 @@ try {
     await page.locator('[data-tv-channel].selected .tv-channel-progress').getAttribute('data-duration'),
     '180000'
   );
-  assert.equal(await page.locator('#tv-content .tv-current-metrics .tv-network-card').count(), 9);
+  const currentReadings = await localConditionsPage.innerText();
+  for (const reading of [
+    /68°/,
+    /Feels like\s*67°/i,
+    /Humidity\s*62%/i,
+    /Dew point\s*55°/i,
+    /Cloud cover\s*40%/i,
+    /From SW · 225°/i,
+    /Gusts\s*14 mph/i,
+    /Sea-level pressure\s*30\.08 inHg/i,
+    /Precipitation · past 15 min\s*0\.01 in/i
+  ]) {
+    assert.match(currentReadings, reading);
+  }
   assert.equal(await page.locator('#tv-board').getAttribute('data-conditions'), 'partly-cloudy');
   await page.screenshot({ path: 'artifacts/board-weather.png', animations: 'disabled' });
   await page.getByRole('button', { name: '01 Local conditions', exact: true }).click();
@@ -524,6 +543,7 @@ try {
     await page.locator('#tv-content .mc-coast').innerText(),
     /No active alerts[\s\S]*High tide[\s\S]*Now[\s\S]*Air quality/i
   );
+  assert.match(await page.locator('#tv-content .mc-coast').innerText(), /Daylight\s*9\s*h\s*20\s*m/i);
   await page.screenshot({ path: 'artifacts/board-coast.png', animations: 'disabled' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForFunction(() => document.getElementById('tv-ticker-window').tabIndex === 0);

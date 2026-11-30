@@ -16,7 +16,7 @@ export function weatherInfo(value) {
     return { kind: 'storm', label: code === 95 ? 'Thunderstorms' : 'Thunderstorms / hail' };
   return { kind: 'unknown', label: 'Conditions unavailable' };
 }
-export function weatherIcon(value, className = 'tv-forecast-symbol') {
+export function weatherIcon(value, className = 'tv-forecast-symbol', isDay = 1) {
   const { kind, label } = weatherInfo(value);
   const svg = (tag, attrs = {}) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -50,7 +50,17 @@ export function weatherIcon(value, className = 'tv-forecast-symbol') {
     root.append(mark);
     return root;
   }
-  if (['sun', 'partly'].includes(kind)) {
+  if (isDay === 0 && (kind === 'sun' || kind === 'partly')) {
+    root.append(
+      svg('path', {
+        d: 'M75 19a31 31 0 1 0 24 43A32 32 0 0 1 75 19Z',
+        fill: '#d9e9fc',
+        stroke: '#edf4ff',
+        'stroke-width': 2,
+        ...(kind === 'partly' ? { transform: 'translate(-20,-8)' } : {})
+      })
+    );
+  } else if (['sun', 'partly'].includes(kind)) {
     const rays = svg('g', {
         class: 'tv-sun-rays',
         stroke: '#ffd36b',
