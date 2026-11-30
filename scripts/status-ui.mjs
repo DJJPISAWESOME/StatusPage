@@ -79,6 +79,8 @@ try {
   socket.send(JSON.stringify(snapshot(2000, 'unknown')));
   await page.waitForFunction(() => document.getElementById('unknown-count').textContent === '32');
   await page.locator('#board').click();
+  assert.match(await page.locator('#tv-content .tv-service span').first().textContent(), /Unconfirmed/);
+  await page.locator('#tv-issue-view').click();
   assert.match(await page.locator('#tv-content .tv-verdict .tv-title').textContent(), /can’t be confirmed/);
   assert.equal(await page.locator('#tv-content .tv-tile.tv-unknown').count(), 32);
   assert.match(await page.locator('#tv-overview').textContent(), /32 unconfirmed/);

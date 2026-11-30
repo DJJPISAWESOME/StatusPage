@@ -1,3 +1,5 @@
+import { verifyRequests } from './request-ui.mjs';
+import { verifyAudio } from './audio-ui.mjs';
 import { verifyNetworkStates } from './network-ui.mjs';
 import { fixtureStatus } from '../test/fixtures.mjs';
 import AxeBuilder from '@axe-core/playwright';
@@ -9,9 +11,9 @@ import { stubExternalProbes } from './stub-network.mjs';
 let preview;
 const suiteDeadline = setTimeout(() => {
   preview?.kill();
-  console.error('Browser suite exceeded 120 seconds');
+  console.error('Browser suite exceeded three minutes');
   process.exit(1);
-}, 120000);
+}, 180000);
 if (process.env.SIGNAL_START_PREVIEW) {
   preview = spawn(process.execPath, ['scripts/preview.mjs']);
   await new Promise((resolve, reject) => {
@@ -196,6 +198,15 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'services'
   );
+  const serviceCards = page.locator('#tv-content .tv-service strong');
+  assert.equal(await serviceCards.count(), 4);
+  const firstServices = await serviceCards.allTextContents();
+  await page.getByRole('button', { name: 'Next service page' }).click();
+  assert.notDeepEqual(await serviceCards.allTextContents(), firstServices);
+  await page.getByRole('button', { name: 'Previous service page' }).click();
+  assert.deepEqual(await serviceCards.allTextContents(), firstServices);
+  assert.equal(await page.locator('.board-request-qr').isVisible(), true);
+  await page.locator('#tv-issue-view').click();
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length);
   assert.equal(await page.locator('#tv-content .tv-issue').count(), 1);
   assert.equal(await page.locator('#tv-content .mc-layer').count(), 4);
@@ -647,6 +658,10 @@ try {
   });
   try {
     await verifyNetworkStates(isolated);
+    if (browserType === chromium) {
+      await verifyRequests(isolated);
+      await verifyAudio(isolated);
+    }
   } finally {
     await isolated.close();
   }

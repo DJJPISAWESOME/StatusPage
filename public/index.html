@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#090b11" />
+    <meta name="theme-color" content="#101613" />
     <meta
       name="description"
       content="Your services, local weather, AI forecasts, and radio in one calm dashboard."
@@ -17,12 +17,16 @@
     <script type="module" src="/app.js"></script>
     <!-- Every module app.js imports, so the browser fetches them in parallel instead of level by
          level. Kept in step with the imports by test/performance.test.js (npm run modules lists them). -->
+    <link rel="modulepreload" href="/audio-fades.js" />
+    <link rel="modulepreload" href="/request-api.js" />
+    <link rel="modulepreload" href="/stations.js" />
+    <link rel="modulepreload" href="/request-radio.js" />
+    <link rel="modulepreload" href="/audio-leveler.js" />
     <link rel="modulepreload" href="/radio-control.js" />
     <link rel="modulepreload" href="/preferences.js" />
     <link rel="modulepreload" href="/policy.js" />
     <link rel="modulepreload" href="/enhancements.js" />
     <link rel="modulepreload" href="/radio-player.js" />
-    <link rel="modulepreload" href="/stations.js" />
     <link rel="modulepreload" href="/board-status.js" />
     <link rel="modulepreload" href="/board-services.js" />
     <link rel="modulepreload" href="/power-map.js" />
@@ -46,9 +50,8 @@
     <div class="app-shell">
       <aside class="sidebar" aria-label="Main navigation">
         <a class="brand" href="#overview" aria-label="Signal home"
-          ><img class="brand-mark" src="/icon.svg" alt="" width="36" height="36" /><span class="brand-word"
-            >Signal</span
-          ></a
+          ><span class="brand-icon" aria-hidden="true">s<span>•</span></span
+          ><span>signal<span class="brand-period">.</span></span></a
         >
         <div class="workspace-label">PERSONAL COMMAND CENTER</div>
         <nav>
@@ -61,6 +64,7 @@
             <span id="nav-breaking" class="nav-count nav-breaking" hidden>!</span></a
           ><a class="nav-link" href="#network"><span aria-hidden="true">⌁</span> Connection</a
           ><a class="nav-link" href="#network-watch"><span aria-hidden="true">⇄</span> Network watch</a>
+          <a class="nav-link" href="/requests.html"><span aria-hidden="true">♫</span> Song requests</a>
         </nav>
         <div class="sidebar-bottom">
           <div class="system-note">
@@ -357,6 +361,8 @@
           <div class="radio-info">
             <label for="station" class="tiny-label">SOUNDTRACK YOUR DAY</label
             ><select id="station" aria-label="Radio station"></select
+            ><a href="/requests.html" target="_blank" rel="noopener" class="request-portal-link"
+              >Request a song ↗</a
             ><span id="radio-state" class="muted small" role="status">Ready when you are</span>
           </div>
           <div class="radio-controls">
@@ -379,9 +385,7 @@
     </div>
     <section id="tv-board" class="tv-board" aria-label="Board view TV channels" hidden>
       <header class="tv-header">
-        <div class="tv-brand" aria-label="Signal">
-          <img class="tv-brand-mark" src="/icon.svg" alt="" width="46" height="46" /><strong>Signal</strong>
-        </div>
+        <div class="tv-brand" aria-label="Signal Local"><strong>SIGNAL</strong><span>LOCAL</span></div>
         <div class="tv-program" aria-label="Channel lineup">
           <span data-tv-channel="services">Services</span><span data-tv-channel="weather">Weather</span
           ><span data-tv-channel="power">Power</span><span data-tv-channel="network">Network</span
@@ -393,8 +397,15 @@
         <div class="tv-time">
           <time id="tv-clock" aria-label="Local time"></time><span id="tv-date"></span>
         </div>
+      </header>
+      <div id="tv-content" class="tv-content"></div>
+      <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div id="tv-radio-dock">
         <div class="tv-actions">
-          <span id="tv-next"></span
+          <button type="button" id="tv-issue-view" aria-pressed="false">Incident details</button
+          ><button id="tv-queue-here" type="button">Switch queue to this Board</button
+          ><button id="tv-level-audio" type="button" aria-pressed="false">Auto level audio</button
+          ><span id="tv-next"></span
           ><button id="tv-audio" class="outline-button" type="button" aria-pressed="true">
             Sound alerts on</button
           ><button id="tv-test-power" class="outline-button" type="button">Test power</button
@@ -403,10 +414,6 @@
           ><button id="tv-skip" class="outline-button" type="button">Next channel ↗</button
           ><button id="tv-exit" class="outline-button" type="button">Exit board ×</button>
         </div>
-      </header>
-      <div id="tv-content" class="tv-content"></div>
-      <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
-      <div id="tv-radio-dock">
         <div id="tv-ticker" class="tv-ticker" aria-label="News headlines"></div>
         <span id="tv-countdown" class="tv-countdown"></span>
       </div>
@@ -457,5 +464,25 @@
       <div id="service-dialog-body"></div>
     </dialog>
     <div id="announcer" class="sr-only" aria-live="polite"></div>
+    <dialog id="audio-level-dialog" aria-labelledby="audio-level-title">
+      <h2 id="audio-level-title">Steadier YouTube volume</h2>
+      <p>
+        Chrome can listen to this Board tab and gently turn louder requests down. Quieter tracks can recover
+        up to the Board volume.
+      </p>
+      <ol>
+        <li>Choose <strong>this Signal Local tab</strong> in Chrome’s sharing window.</li>
+        <li>Keep <strong>Share tab audio</strong> enabled.</li>
+      </ol>
+      <p>
+        Audio is measured on this device only. Nothing is recorded or uploaded. Chrome requires sharing
+        permission again after a reload.
+      </p>
+      <p id="audio-level-status" role="status"></p>
+      <div>
+        <button id="audio-level-start" type="button">Choose Board tab</button
+        ><button id="audio-level-close" type="button">Close</button>
+      </div>
+    </dialog>
   </body>
 </html>

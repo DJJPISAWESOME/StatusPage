@@ -1,4 +1,5 @@
 import { History } from './history.js';
+import { RequestQueue } from './requests.js';
 import { SERVICES } from './catalog.js';
 import { collectServices } from './collection.js';
 import { json, secretMap } from './security.js';
@@ -57,6 +58,7 @@ export class StatusHub {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
+    this.music = new RequestQueue(ctx.storage);
     this.state = { services: {}, updatedAt: null, history: [], lastPollAt: 0, receipts: {} };
     this.queue = Promise.resolve();
     this.history = ctx.storage.sql ? new History(ctx.storage.sql) : null;
@@ -169,6 +171,7 @@ export class StatusHub {
   }
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === '/requests') return this.music.handle(request);
     if (url.pathname === '/ws') {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
         return json({ error: 'WebSocket required' }, 426);

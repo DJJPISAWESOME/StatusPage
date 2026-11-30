@@ -1,40 +1,20 @@
-/* Mission Control: the Board's design. Loaded after tv.css and replaces its look.
-   Dark graphite base, one cyan accent, semantic status colors, flat panels. */
+/* Layout for the extended Board channels, using the original Signal Local broadcast colors. */
 .tv-board {
-  --mc-bg: #090b11;
-  --mc-bar: #0d1018;
-  --mc-panel: #12161f;
-  --mc-panel-2: #0f131c;
-  --mc-line: #2a2f40;
-  --mc-line-soft: #1c2233;
-  --mc-ink: #eef2ff;
-  --mc-muted: #a3acc4;
-  --mc-accent: #3de0ff;
-  --mc-violet: #a78bfa;
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --bad: #f87171;
-  --maint: #60a5fa;
-  --unk: #9aa4bf;
-  --nodata: #475569;
-  --tv-ink: var(--mc-ink);
-  --tv-muted: var(--mc-muted);
-  --tv-gold: var(--mc-accent);
-  font-family:
-    Inter,
-    'Segoe UI Variable Text',
-    'Segoe UI',
-    system-ui,
-    -apple-system,
-    sans-serif;
-  background: var(--mc-bg);
-  color: var(--mc-ink);
-}
-.tv-board[data-conditions] {
-  background: var(--mc-bg);
-}
-.tv-board .tv-weather-effects {
-  opacity: 0.22;
+  --mc-panel: #102d42;
+  --mc-panel-2: #153951;
+  --mc-bar: #091f30;
+  --mc-line: #56758a;
+  --mc-line-soft: #7093ad55;
+  --mc-ink: var(--tv-ink);
+  --mc-muted: var(--tv-muted);
+  --mc-accent: var(--tv-gold);
+  --mc-violet: #b7cce7;
+  --ok: #a0efc9;
+  --warn: #ffda85;
+  --bad: #ffb6bc;
+  --maint: #afd7ff;
+  --unk: #d3dbe5;
+  --nodata: #678094;
 }
 .tv-board .tv-operational {
   --status: var(--ok);
@@ -51,69 +31,6 @@
 .tv-board .tv-unknown {
   --status: var(--unk);
 }
-
-/* Header: wordmark, channel tabs with progress, status pill, weather, clock. */
-.tv-board .tv-header {
-  z-index: 5;
-  background: var(--mc-bar);
-  border-bottom: 1px solid var(--mc-line-soft);
-  padding: 12px 32px;
-  gap: 26px;
-}
-.tv-board .tv-header .tv-brand strong {
-  font-size: 34px;
-  font-weight: 700;
-  font-style: normal;
-  letter-spacing: -0.03em;
-  color: var(--mc-accent);
-}
-.tv-board .tv-header .tv-program {
-  gap: 6px;
-}
-.tv-board .tv-header .tv-program > [data-tv-channel] {
-  padding: 6px 14px 2px;
-  border-radius: 10px;
-}
-.tv-board .tv-header .tv-program > .selected {
-  background: #1a2030;
-}
-.tv-board .tv-header button.tv-channel-name {
-  font-size: 19px;
-  font-weight: 600;
-  color: #9aa4bf;
-}
-.tv-board .tv-header button.tv-channel-name[aria-pressed='true'] {
-  color: #fff;
-}
-.tv-board .tv-header button.tv-channel-name:hover {
-  color: var(--mc-accent);
-}
-.tv-board .tv-channel-progress {
-  height: 14px;
-}
-.tv-board .tv-header .tv-channel-segment {
-  height: 14px;
-}
-.tv-board .tv-channel-segment:before,
-.tv-board .tv-channel-segment > span {
-  top: 5px;
-  height: 4px;
-  border-radius: 2px;
-}
-.tv-board .tv-channel-segment:before {
-  background: #262d3f;
-}
-.tv-board .tv-channel-segment > span {
-  background: var(--mc-accent);
-}
-.tv-board .tv-top-summary {
-  border-left: 1px solid var(--mc-line-soft);
-  gap: 6px;
-}
-.tv-board .tv-top-summary #tv-local-weather {
-  font-size: 18px;
-  font-weight: 600;
-}
 .tv-time {
   grid-column: 4;
   grid-row: 1;
@@ -122,37 +39,24 @@
   flex-direction: column;
   align-items: flex-end;
 }
-.tv-board #tv-clock {
-  font-family: inherit;
-  font-size: 40px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
 #tv-date {
-  font-size: 14px;
-  color: var(--mc-muted);
+  font-size: 13px;
+  color: var(--tv-muted);
 }
-.tv-board button {
-  border-radius: 10px;
-  background: #1a2030;
-  border: 1px solid var(--mc-line);
-  color: var(--mc-ink);
+.tv-board .tv-actions {
+  position: absolute;
+  top: auto;
+  bottom: calc(100% + 8px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
-.tv-board button:hover {
-  background: #242c40;
+.tv-board:not([data-scene='services']) #tv-issue-view {
+  display: none;
 }
-.tv-board button:focus-visible,
-.tv-board a:focus-visible {
-  outline: 3px solid var(--mc-accent);
-  outline-offset: 3px;
+#tv-issue-view[aria-pressed='true'] {
+  color: var(--tv-gold);
+  border-color: currentColor;
 }
-.tv-board .tv-header .tv-actions {
-  background: #0d1018f2;
-  border: 1px solid var(--mc-line);
-  border-radius: 14px;
-}
-
 /* Status pill: visible on every channel. */
 .tv-top-summary #tv-overview {
   display: inline-flex;
@@ -208,185 +112,29 @@
   }
 }
 
-/* Shared headings and panels across channels. */
-.tv-board .tv-content {
-  padding: 22px 32px;
-  gap: 16px;
-}
-.tv-board .tv-heading {
-  border-bottom-color: var(--mc-line-soft);
-}
-.tv-board .tv-title {
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  color: var(--mc-ink);
-}
-.tv-board .tv-subtitle,
-.tv-board .tv-muted {
-  color: var(--mc-muted);
-}
-.tv-board .tv-network-card,
-.tv-board .tv-hour,
-.tv-board .tv-extended-day,
-.tv-board .tv-daylight,
-.tv-board .tv-route,
-.tv-board .tv-probe,
-.tv-board .tv-power-details,
-.tv-board .tv-map-panel,
-.tv-board .tv-asn-card,
-.tv-board .tv-watch-event,
-.tv-board .tv-model-chart,
-.tv-board .tv-watch-paths > *,
-.tv-board .tv-watch-sources,
-.tv-board .tv-watch-coverage,
-.tv-board[data-conditions] .tv-current-metrics .tv-network-card,
-.tv-board .tv-current-metrics .tv-network-card {
-  background: var(--mc-panel);
-  border: 1px solid var(--mc-line);
-  border-radius: 16px;
-  box-shadow: none;
-}
-.tv-board .tv-weather-now,
-.tv-board[data-conditions] .tv-weather-now {
-  background: linear-gradient(160deg, #13304a, var(--mc-panel) 70%);
-  border: 1px solid #23405c;
-  border-radius: 20px;
-}
-.tv-board .tv-weather-now .tv-network-card,
-.tv-board .tv-daylight .tv-network-card,
-.tv-board .tv-probe .tv-network-card,
-.tv-board .tv-daylight > * {
-  background: none;
-  border: 0;
-  border-radius: 0;
-}
-.tv-board .tv-now-kicker,
-.tv-board .tv-power-label {
-  color: var(--mc-accent);
-}
-.tv-board .tv-hour.tv-hour-now {
-  background: linear-gradient(170deg, #13304a, var(--mc-panel));
-  box-shadow: inset 0 0 0 2px var(--mc-accent);
-}
-.tv-board .tv-hour-now .tv-hour-label {
-  color: var(--mc-accent);
-}
-.tv-board .tv-hour:first-child,
-.tv-board .tv-extended-day:first-child {
-  background: #151b28;
-}
-.tv-board .tv-hour h2,
-.tv-board .tv-extended-day h2 {
-  border-bottom-color: var(--mc-line-soft);
-  font-weight: 600;
-}
-.tv-board .tv-probe-metrics strong {
-  color: var(--mc-accent);
-}
-.tv-board .tv-probe-sample {
-  background: #1a2030;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.tv-board .tv-probe-sample:before {
-  background: #1e4b5c;
-}
-.tv-board .tv-route-line {
-  color: var(--mc-accent);
-}
-.tv-board .tv-weather-alert,
-.tv-board .tv-watch-warning {
-  background: #2a2210;
-  border: 1px solid #6b5418;
-  border-radius: 12px;
-}
-.tv-board .tv-power-details {
-  border-top: 1px solid var(--mc-line);
-}
-.tv-board .tv-power-details .tv-map-link {
-  background: var(--mc-accent);
-  color: #071018;
-  border: 0;
-  border-radius: 12px;
-  font-weight: 700;
-}
-.tv-board .tv-map-panel {
-  overflow: hidden;
-}
-
-/* Footer: radio, ticker and next-channel countdown in one bar. */
+/* The news ticker shares a narrow row above the continuous soundtrack strip. */
 .board-mode #tv-radio-dock {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 22px;
-  padding: 10px 32px;
-  background: var(--mc-bar);
-  border-top: 1px solid var(--mc-line-soft);
+  gap: 0;
+  padding: 0;
 }
 .board-mode #tv-radio-dock .radio-bar {
-  order: 0;
-  flex: 0 1 700px;
+  grid-column: 1/-1;
+  grid-row: 2;
   min-width: 0;
-  padding: 8px 14px;
-  gap: 16px;
-  border: 1px solid var(--mc-line);
-  border-left: 1px solid var(--mc-line);
-  border-radius: 14px;
-  background: var(--mc-panel);
 }
-.board-mode #tv-radio-dock .radio-art {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  border: 0;
-  background: linear-gradient(135deg, var(--mc-accent), var(--mc-violet));
-  color: #0b0d12;
-  font-size: 20px;
-}
-.board-mode #tv-radio-dock .radio-art span {
-  background: #0b0d1299;
-  color: #fff;
-  border-radius: 6px;
-}
-.board-mode #tv-radio-dock .radio-info {
-  grid-template-columns: minmax(170px, 0.8fr) minmax(0, 1.2fr);
-  gap: 2px 18px;
-}
-.board-mode #tv-radio-dock .tiny-label,
-.board-mode #tv-radio-dock .station-link,
-.board-mode #tv-radio-dock .tv-equalizer {
-  display: none;
-}
-.board-mode #tv-radio-dock #station {
-  grid-row: 1/3;
-}
-.board-mode #tv-radio-dock .radio-info:after {
+.board-mode #tv-radio-dock .tv-ticker {
+  grid-column: 1;
   grid-row: 1;
+  padding: 3px 0 3px 4vw;
 }
-.board-mode #tv-radio-dock .radio-info:after {
-  color: var(--mc-muted);
-}
-.board-mode #tv-radio-dock [data-playing='true'] .radio-info:after {
-  color: var(--mc-accent);
-}
-.board-mode #tv-radio-dock #radio-state {
-  font-size: 17px;
-}
-.board-mode #tv-radio-dock .play-button {
-  width: 42px;
-  height: 42px;
-  background: var(--mc-accent);
-  color: #071018;
-  border: 0;
-}
-.board-mode #tv-radio-dock .play-button:hover {
-  background: #8beeff;
-}
-.board-mode #tv-radio-dock [data-playing='true'] .tv-equalizer i {
-  background: var(--mc-accent);
-}
-.board-mode #tv-radio-dock .volume input {
-  accent-color: var(--mc-accent);
+.board-mode #tv-radio-dock .tv-countdown {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 3px 4vw 3px 16px;
 }
 .tv-ticker {
   order: 1;
@@ -396,7 +144,7 @@
   align-items: center;
   gap: 22px;
   font-size: 17px;
-  color: #c7cede;
+  color: var(--tv-muted);
   white-space: nowrap;
   overflow: hidden;
   mask-image: linear-gradient(90deg, #000 92%, transparent);
@@ -591,7 +339,7 @@
   flex-wrap: wrap;
   gap: 4px 18px;
   font-size: 13px;
-  color: #c7cede;
+  color: var(--tv-muted);
 }
 .tv-issue-facts b {
   font-weight: 600;
@@ -644,7 +392,7 @@
   padding: 16px 18px;
   border-radius: 18px;
   background: var(--mc-panel-2);
-  border: 1px solid #1f2535;
+  border: 1px solid var(--mc-line-soft);
 }
 .mc-panel-head {
   display: flex;
@@ -722,7 +470,7 @@
   height: 7px;
   border-radius: 4px;
   overflow: hidden;
-  background: #1e2433;
+  background: #21455c;
 }
 .mc-week i {
   display: block;
@@ -745,13 +493,13 @@
 }
 .mc-pct {
   font-size: 13px;
-  color: #c7cede;
+  color: var(--tv-muted);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .mc-foot {
   font-size: 12px;
-  color: #8a93ab;
+  color: var(--tv-muted);
 }
 
 .mc-side {
@@ -826,7 +574,7 @@
 .tv-note-more {
   margin-top: 6px;
   font-size: 12px;
-  color: #8a93ab;
+  color: var(--tv-muted);
 }
 
 /* The Signal Desk: a newspaper front page inside the Board. */
@@ -1097,20 +845,6 @@
   font-size: 28px;
 }
 
-/* Alerts. */
-.tv-board .tv-notice {
-  background: #0d1018f7;
-  border: 1px solid var(--mc-line);
-  border-left: 0;
-  border-radius: 16px;
-  box-shadow:
-    inset 4px 0 var(--mc-accent),
-    0 20px 50px #0008;
-}
-.tv-board .tv-notice-kicker {
-  color: var(--mc-accent);
-}
-
 /* Smaller desktops and projectors. */
 @media (max-height: 849px) and (min-width: 700px) {
   .mc-services {
@@ -1181,8 +915,10 @@
     animation: none;
   }
 }
-.board-mode #tv-radio-dock #station {
-  min-width: 190px;
+@media (min-width: 1101px) {
+  .board-mode #tv-radio-dock #station {
+    min-width: 190px;
+  }
 }
 
 /* Status-page context under a breaking story about a vendor you use. */
@@ -1386,13 +1122,13 @@
   color: var(--mc-muted);
 }
 .tv-board .mc-today {
-  background: #151b28;
+  background: #17384e;
 }
 .mc-range {
   position: relative;
   height: 9px;
   border-radius: 5px;
-  background: #1e2433;
+  background: #21455c;
 }
 .mc-range i {
   position: absolute;
@@ -1512,7 +1248,7 @@
   gap: 2px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #151a25;
+  background: #17384e;
 }
 .mc-tide small {
   font-size: 13px;
@@ -1672,7 +1408,7 @@
   gap: 2px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #151a25;
+  background: #17384e;
 }
 .mc-stats small {
   font-size: 13px;
@@ -1807,24 +1543,6 @@
   overflow: hidden;
 }
 
-/* Logo: the Signal mark beside the wordmark. */
-.tv-board .tv-brand {
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-}
-.tv-board .tv-brand-mark {
-  width: 46px;
-  height: 46px;
-  flex: none;
-  border-radius: 12px;
-}
-@media (max-width: 1400px) {
-  .tv-board .tv-brand-mark {
-    width: 38px;
-    height: 38px;
-  }
-}
 /* News page 2: National and Rhode Island columns. */
 .tv-board .mc-world-columns {
   flex: 1;
@@ -1943,7 +1661,7 @@
   align-items: center;
   padding: 6px 10px 6px 9px;
   border-radius: 9px;
-  background: #161b26;
+  background: var(--mc-panel-2);
   border: 1px solid var(--mc-line);
   font-size: 15px;
   font-weight: 600;
@@ -1957,7 +1675,7 @@
   border-radius: 2px;
 }
 .mc-chip-svc:not(.tv-operational) {
-  background: color-mix(in srgb, var(--status) 16%, #161b26);
+  background: color-mix(in srgb, var(--status) 16%, var(--mc-panel-2));
   border-color: color-mix(in srgb, var(--status) 55%, transparent);
 }
 .mc-chip-svc.mc-spot {
@@ -2029,7 +1747,7 @@
   border-left: 3px solid color-mix(in srgb, var(--status) 60%, transparent);
   font-size: 17px;
   line-height: 1.45;
-  color: #d6dbea;
+  color: var(--tv-ink);
   display: -webkit-box;
   -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
@@ -2078,7 +1796,7 @@
   padding: 7px 11px;
   border-radius: 9px;
   border: 1px solid var(--mc-line);
-  background: #161b26;
+  background: var(--mc-panel-2);
   color: var(--mc-ink);
   font:
     600 15px/1 Inter,
@@ -2092,7 +1810,7 @@
 }
 .mc-queue-current button {
   border-color: var(--mc-accent);
-  background: #16222c;
+  background: #14384d;
 }
 .mc-stack-view > .mc-context {
   grid-area: notes;

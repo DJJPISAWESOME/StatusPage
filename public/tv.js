@@ -1,5 +1,6 @@
 import {
   servicePageDuration,
+  servicePages,
   SERVICE_ROUNDS,
   serviceSlot,
   boardSummary,
@@ -246,12 +247,32 @@ export function initTV({ api, setAudioDuck }) {
   });
   let servicePage = 0,
     serviceTimelineSlot = 0;
-  // Each issue card needs room for its title, latest update and facts.
-  // The spotlight shows one issue per page.
-  const pageSize = () => 1;
+  const issueView = $('tv-issue-view');
+  let showIssues = false;
+  try {
+    showIssues = localStorage.getItem('signal:board-service-view') === 'issues';
+  } catch {}
+  issueView.setAttribute('aria-pressed', String(showIssues));
   const summary = () => boardSummary(snapshot?.services || []);
-  const pagedServices = () => issuePages(summary().issues, pageSize());
+  const pagedServices = () =>
+    showIssues
+      ? issuePages(summary().issues, 1)
+      : servicePages(
+          snapshot?.services || [],
+          window.innerWidth < 700 ? 4 : window.innerHeight < 850 ? 6 : 8
+        );
   const pageCount = () => pagedServices().length;
+  issueView.addEventListener('click', () => {
+    showIssues = !showIssues;
+    issueView.setAttribute('aria-pressed', String(showIssues));
+    try {
+      localStorage.setItem('signal:board-service-view', showIssues ? 'issues' : 'report');
+    } catch {}
+    servicePage = 0;
+    serviceTimelineSlot = serviceSlot(current().ms - (deadline - Date.now()), current().ms, pageCount());
+    buildChannelProgress();
+    changePage(services);
+  });
   function turnPage(direction = 1) {
     servicePage = (servicePage + direction + pageCount()) % pageCount();
     changePage(services);
@@ -354,6 +375,39 @@ export function initTV({ api, setAudioDuck }) {
       .filter(item => item.ms >= 5 * 60000)
       .sort((a, b) => b.ms - a.ms);
   }
+  function servicePager(label) {
+    const paging = node('div', 'tv-paging');
+    for (const [step, symbol, direction] of [
+      [-1, '←', 'Previous'],
+      [1, '→', 'Next']
+    ]) {
+      const button = node('button', '', symbol);
+      button.type = 'button';
+      button.setAttribute('aria-label', direction + ' ' + label);
+      button.onclick = () => turnPage(step);
+      paging.append(button);
+    }
+    return paging;
+  }
+  function serviceReport(view) {
+    title(
+      'Service report',
+      `${view.total} services · ${view.issues.length} needing attention · ${view.counts.unknown} unconfirmed · Page ${servicePage + 1} of ${pageCount()}`
+    );
+    if (pageCount() > 1) content.querySelector('.tv-heading').append(servicePager('service page'));
+    const grid = node('div', 'tv-services');
+    for (const service of pagedServices()[servicePage]) {
+      const state = status(service),
+        card = node('article', 'tv-service tv-' + state);
+      const label = names[state] + (service.held && state !== 'unknown' ? ' · last known' : '');
+      card.append(node('strong', '', service.name), node('span', '', label));
+      const detail = service.incidents?.[0]?.title || service.error || service.scope || service.note;
+      if (detail) card.append(node('small', '', detail));
+      grid.append(card);
+    }
+    content.append(grid);
+    if (!view.total) content.append(node('p', 'tv-empty', 'Connecting to the shared status feed…'));
+  }
   function services() {
     delete screen.dataset.conditions;
     const view = summary(),
@@ -368,6 +422,10 @@ export function initTV({ api, setAudioDuck }) {
       serviceTimelineSlot = serviceSlot(current().ms - (deadline - Date.now()), current().ms, pageCount());
       servicePage = serviceTimelineSlot % pageCount();
       buildChannelProgress();
+    }
+    if (!showIssues) {
+      serviceReport(view);
+      return;
     }
     const wall = node('div', 'mc-services mc-stack-view');
 
@@ -387,19 +445,7 @@ export function initTV({ api, setAudioDuck }) {
       )
     );
     verdict.append(icon, words);
-    if (pageCount() > 1) {
-      const paging = node('div', 'tv-paging');
-      const previous = node('button', '', '←');
-      previous.type = 'button';
-      previous.setAttribute('aria-label', 'Previous issue');
-      previous.onclick = () => turnPage(-1);
-      const nextPage = node('button', '', '→');
-      nextPage.type = 'button';
-      nextPage.setAttribute('aria-label', 'Next issue');
-      nextPage.onclick = () => turnPage();
-      paging.append(previous, nextPage);
-      verdict.append(paging);
-    }
+    if (pageCount() > 1) verdict.append(servicePager('issue'));
 
     // Left: the layer stack. A layer lights up when anything in it is affected.
     const issueOf = new Map(view.issues.map(issue => [issue.service.id, issue]));
@@ -951,7 +997,10 @@ export function initTV({ api, setAudioDuck }) {
       : id === 'network'
         ? networkPages
         : id === 'services'
-          ? Array.from({ length: pageCount() }, (_, i) => `Issues page ${i + 1}`)
+          ? Array.from(
+              { length: pageCount() },
+              (_, i) => `${showIssues ? 'Issues' : 'Service'} page ${i + 1}`
+            )
           : id === 'news'
             ? newsPages
             : ['Local outages'];

@@ -1,3 +1,5 @@
+import { initRequestRadio } from './request-radio.js';
+import { initAudioLeveler } from './audio-leveler.js';
 import { createRadioControl } from './radio-control.js';
 import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
@@ -745,12 +747,26 @@ mobileTheme.setAttribute('aria-label', 'Switch theme');
 mobileTheme.addEventListener('click', () => $('theme').click());
 document.querySelector('.top-actions').prepend(mobileTheme);
 function setBoard(on) {
+  const resumeRadio = on && recovery.active;
+  if (resumeRadio) recovery.stop();
+  document.dispatchEvent(new Event('request-radio-layout'));
   document.body.classList.toggle('board-mode', on);
   renderServices();
   $('board').setAttribute('aria-pressed', String(on));
   $('board').textContent = on ? '↙ Exit board' : '↗ Board view';
-  if (on) tv.start();
-  else tv.stop();
+  if (on) {
+    tv.start();
+    requestRadio.select(true);
+    requestRadio.setVolume(Number($('volume').value));
+    if (resumeRadio) requestRadio.toggle();
+  } else {
+    requestRadio.select(false);
+    tv.stop();
+    radioOut.reset();
+    radioOut.setVolume(Number($('volume').value));
+    setStation();
+    paintPlay(false);
+  }
 }
 $('board').addEventListener('click', async () => {
   const on = !document.body.classList.contains('board-mode');
@@ -774,7 +790,7 @@ $('tv-exit').addEventListener('click', async () => {
   }
 });
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && document.body.classList.contains('board-mode')) setBoard(false);
+  if (!document.fullscreenElement && inBoard() && !document.body.dataset.audioCapturePrompt) setBoard(false);
 });
 for (const a of document.querySelectorAll('.nav-link'))
   a.addEventListener('click', () => {
@@ -828,50 +844,111 @@ for (const s of STATIONS) {
   o.value = s.id;
   $('station').append(o);
 }
-const savedStation = store.get('station', 'river');
-$('station').value = STATIONS.some(s => s.id === savedStation) ? savedStation : 'river';
+const savedStation = store.get('station');
+$('station').value = STATIONS.some(s => s.id === savedStation)
+  ? savedStation
+  : store.get('radioFallback', 'river');
 if (!$('station').value) $('station').value = 'river';
 function selectedStation() {
   return STATIONS.find(s => s.id === $('station').value) || STATIONS[0];
 }
-let metadataFor = null;
+const inBoard = () => document.body.classList.contains('board-mode');
+let metadataFor = null,
+  radioTrack = null;
+function paintStation() {
+  for (const option of $('station').options) {
+    option.textContent =
+      option.value === $('station').value && requestRadio.requestPlaying
+        ? 'Song Request'
+        : STATIONS.find(station => station.id === option.value).name;
+  }
+}
 function setStation() {
   const s = selectedStation();
+  radioTrack = null;
   store.set('station', s.id);
   $('station-site').href = s.site;
   $('station-site').textContent = 'Station ↗';
   document
     .querySelector('.radio-art')
     .replaceChildren(document.createTextNode(s.id === 'river' ? 'r' : '♫'), el('span', '', s.frequency));
-  if (recovery.active) recovery.start(s);
+  paintStation();
+  if (inBoard()) requestRadio.changeStation();
+  else if (recovery.active) recovery.start(s);
   else $('radio-state').textContent = 'Ready when you are';
 }
 const radioOut = createRadioControl(audio);
-function paintPlay() {
-  const on = recovery.active;
+function paintPlay(on) {
   $('radio-play').textContent = on ? 'Ⅱ' : '▶';
-  $('radio-play').setAttribute('aria-label', on ? 'Stop radio' : 'Play radio');
+  $('radio-play').setAttribute(
+    'aria-label',
+    on ? 'Stop playback' : inBoard() ? 'Play radio and song requests' : 'Play radio'
+  );
 }
 const recovery = new RadioRecovery(
   audio,
   message => {
     $('radio-state').textContent = message;
     document.querySelector('.radio-bar').dataset.playing = String(recovery.active);
-    paintPlay();
+    if (!inBoard()) paintPlay(recovery.active);
   },
-  { onConnecting: () => radioOut.connecting(), onPlaying: () => radioOut.playing() }
+  {
+    onConnecting: () => (inBoard() ? requestRadio.radioConnecting() : radioOut.connecting()),
+    onPlaying: () => (inBoard() ? requestRadio.radioPlaying() : radioOut.playing())
+  }
 );
+const requestRadio = initRequestRadio({
+  container: document.querySelector('.radio-bar'),
+  audio,
+  getRadio: () => ({
+    station: selectedStation().id,
+    title: radioTrack?.title,
+    artist: radioTrack?.artist,
+    song: radioTrack?.song,
+    playing: recovery.active && !audio.paused
+  }),
+  onStation: id => {
+    $('station').value = id;
+    setStation();
+  },
+  onVolume: value => {
+    $('volume').value = value;
+    store.set('volume', value);
+  },
+  startFallback: () => {
+    paintStation();
+    recovery.start(selectedStation());
+  },
+  stopFallback: () => recovery.stop(),
+  onState: (message, playing) => {
+    if (!inBoard()) return;
+    $('tv-queue-here').disabled = playing;
+    $('radio-state').textContent = message;
+    paintPlay(playing);
+    paintStation();
+  }
+});
+initAudioLeveler({ button: $('tv-level-audio'), requestRadio });
+$('tv-queue-here').addEventListener('click', () => requestRadio.takeover());
 $('radio-play').addEventListener('click', () => {
+  if (inBoard()) {
+    requestRadio.toggle();
+    return;
+  }
   if (recovery.active) {
     recovery.stop();
     radioOut.reset();
     document.querySelector('.radio-bar').dataset.playing = 'false';
     $('radio-state').textContent = 'Stopped';
   } else recovery.start(selectedStation());
-  paintPlay();
+  paintPlay(recovery.active);
 });
 $('station').addEventListener('change', setStation);
 function setVolume(value) {
+  if (inBoard()) {
+    requestRadio.setVolume(value);
+    return;
+  }
   radioOut.setVolume(value);
   store.set('volume', radioOut.volume);
   $('volume').value = radioOut.volume;
@@ -880,7 +957,7 @@ const volume = store.get('volume', 0.4);
 setVolume(Number.isFinite(volume) ? volume : 0.4);
 $('volume').addEventListener('input', e => setVolume(Number(e.target.value)));
 function playingStation() {
-  return recovery.active ? selectedStation() : null;
+  return recovery.active && (!inBoard() || requestRadio.fallbackActive) ? selectedStation() : null;
 }
 async function nowPlaying() {
   const station = playingStation();
@@ -890,12 +967,14 @@ async function nowPlaying() {
   try {
     const d = await api(`/api/radio?station=${encodeURIComponent(id)}`);
     if (playingStation()?.id === id && !audio.paused) {
+      radioTrack = d.available ? d : null;
       $('radio-state').textContent = d.available
         ? d.title
         : `${station.name} · Live radio · track info unavailable`;
     }
   } catch {
     if (playingStation()?.id === id && !audio.paused) {
+      radioTrack = null;
       $('radio-state').textContent = `${station.name} · Live radio · track info unavailable`;
     }
   } finally {
@@ -954,7 +1033,7 @@ const enhancements = initEnhancements({
     connect();
   }
 });
-const tv = initTV({ api, setAudioDuck: value => radioOut.setDuckGain(value) });
+const tv = initTV({ api, setAudioDuck: value => requestRadio.setDuckGain(value) });
 const extras = initDashboardExtras({
   api,
   services: () => state.services,

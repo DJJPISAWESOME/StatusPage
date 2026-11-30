@@ -108,15 +108,26 @@ small {
   font-weight: 750;
   letter-spacing: -2px;
 }
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  flex: none;
+.brand-icon {
+  background: var(--accent);
+  color: #102419;
+  display: inline-flex;
+  width: 34px;
+  height: 35px;
+  align-items: center;
+  justify-content: center;
   border-radius: 10px;
+  font: italic 36px/1 Georgia;
+  position: relative;
 }
-.brand-word {
-  font-weight: 720;
-  letter-spacing: -1.2px;
+.brand-icon span {
+  font-size: 19px;
+  position: absolute;
+  right: 3px;
+  top: -3px;
+}
+.brand-period {
+  color: var(--accent);
 }
 .workspace-label {
   margin: 38px 9px 17px;
@@ -1955,7 +1966,7 @@ body[data-density='compact'] .panel {
   margin-bottom: 8px;
   padding: 0 14px;
   border-radius: 6px;
-  background: var(--accent, #3de0ff);
+  background: var(--accent);
   color: #06202a;
   font:
     700 13px/1 Inter,
@@ -2056,4 +2067,19 @@ body[data-density='compact'] .panel {
   .news-world {
     grid-template-columns: 1fr;
   }
+}
+
+.request-portal-link {
+  color: var(--muted);
+  font-size: 12px;
+  width: fit-content;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.request-portal-link:hover {
+  color: var(--accent);
+}
+.board-request-qr,
+.request-panel[hidden] {
+  display: none;
 }

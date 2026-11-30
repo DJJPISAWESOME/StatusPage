@@ -1,0 +1,655 @@
+import assert from 'node:assert/strict';
+import AxeBuilder from '@axe-core/playwright';
+
+async function verifySlowPortal(browser) {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  try {
+    const queueStarted = Promise.withResolvers(),
+      queueReady = Promise.withResolvers();
+    const oldSearchStarted = Promise.withResolvers(),
+      oldSearchReady = Promise.withResolvers();
+    let reads = 0;
+    await page.route('**/api/requests', async route => {
+      ++reads;
+      queueStarted.resolve();
+      await queueReady.promise;
+      await route.fulfill({
+        json: {
+          current: { id: 'current', title: 'Current track', artist: 'Example artist' },
+          playerOnline: true,
+          items: [],
+          transport: { paused: true },
+          playback: { position: 30, duration: 180, paused: true, at: Date.now() },
+          searchEnabled: true
+        }
+      });
+    });
+    await page.route('**/api/requests/search?**', async route => {
+      const title = new URL(route.request().url()).searchParams.get('q');
+      if (title === 'First track') {
+        oldSearchStarted.resolve();
+        await oldSearchReady.promise;
+      }
+      await route.fulfill({
+        json: { results: [{ videoId: 'aaaaaaaaaaa', title, artist: 'Example artist' }] }
+      });
+    });
+    await page.clock.install();
+    await page.goto('http://127.0.0.1:4173/requests.html');
+    await queueStarted.promise;
+    await page.clock.fastForward(10500);
+    queueReady.resolve();
+    await page.waitForFunction(() => document.getElementById('player-badge').textContent === 'PAUSED');
+    assert.equal(reads, 1, 'A slow queue read should survive later polling ticks');
+    assert.match(await page.locator('#request-online').textContent(), /paused/);
+    assert.equal(await page.locator('#request-elapsed').textContent(), '0:30');
+    await page.locator('#request-query').fill('First track');
+    await page.locator('#request-submit').click();
+    await oldSearchStarted.promise;
+    await page.locator('#request-query').fill('Second track');
+    assert.match(await page.locator('#request-youtube-search').getAttribute('href'), /Second%20track$/);
+    await page.locator('#request-submit').click();
+    await page.getByRole('heading', { name: 'Second track' }).waitFor();
+    const oldResponse = page.waitForResponse('**/search?q=First%20track');
+    oldSearchReady.resolve();
+    await (await oldResponse).finished();
+    await page.clock.runFor(100);
+    assert.deepEqual(await page.locator('#request-results h3').allTextContents(), ['Second track']);
+  } finally {
+    await page.close();
+  }
+}
+
+export async function verifyRequests(browser) {
+  await verifySlowPortal(browser);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } }),
+    errors = [];
+  let blockNextAdd = false,
+    quotaMode = 'valid',
+    submitted = 0,
+    current = null,
+    items = [],
+    online = false,
+    transport = null,
+    playback = null,
+    remoteVolume = null,
+    radioSettings = { station: null, level: 1, revision: 0 },
+    radio = null,
+    pollHandler = null,
+    hourlyLimit = false;
+  const song = { videoId: 'dQw4w9WgXcQ', title: 'A requested song', artist: 'Example artist' },
+    second = { videoId: 'aaaaaaaaaaa', title: 'Second request', artist: 'Another artist' };
+  await context.route('**/api/requests**', async route => {
+    const req = route.request(),
+      url = new URL(req.url());
+    let data;
+    if (pollHandler && (await pollHandler(route))) return;
+    if (hourlyLimit && req.method() === 'POST' && url.pathname === '/api/requests') {
+      hourlyLimit = false;
+      await route.fulfill({
+        status: 429,
+        json: { error: 'You have used all 6 requests this hour. Your next slot opens in 60 minute(s).' }
+      });
+      return;
+    }
+    if (url.pathname.endsWith('/search')) data = { results: [song] };
+    else if (req.method() === 'POST') {
+      const body = req.postDataJSON();
+      if (blockNextAdd && url.pathname === '/api/requests') {
+        blockNextAdd = false;
+        await route.fulfill({
+          status: 429,
+          json: {
+            error:
+              'You already have 2 songs in a row. Let someone else request a song, wait for your songs to play, or remove one of your queued songs.'
+          }
+        });
+        return;
+      }
+      if (url.pathname.endsWith('/remove')) {
+        items = items.filter(item => item.id !== body.id);
+        submitted--;
+      } else if (url.pathname.endsWith('/control')) {
+        assert.equal(req.headers().authorization, undefined);
+        if (['claim', 'takeover'].includes(body.action)) {
+          online = true;
+          if (!current) current = items.shift() || null;
+        }
+        if (body.action === 'release') online = false;
+        if (body.action === 'heartbeat' && body.radioSettingsRevision === radioSettings.revision)
+          radioSettings.station = body.station;
+        if (body.action === 'heartbeat')
+          radio = body.radio
+            ? { ...body.radio, name: body.radio.station === 'river' ? '92.5 The River' : '105.7 WROR' }
+            : null;
+        if (body.action === 'heartbeat' && body.id === current?.id)
+          playback = { ...body.playback, at: Date.now() };
+        if (body.action === 'next' && (current?.id || null) === (body.id || null))
+          current = items.shift() || null;
+      } else if (url.pathname.endsWith('/remote')) {
+        if (body.command === 'skip') {
+          current = items.shift() || null;
+          transport = null;
+          playback = null;
+        } else if (['station', 'radioLevel'].includes(body.command)) {
+          assert.equal(body.playerRevision, 1);
+          radioSettings = {
+            ...radioSettings,
+            revision: radioSettings.revision + 1,
+            ...(body.command === 'station'
+              ? { station: body.station, stationRevision: (radioSettings.stationRevision || 0) + 1 }
+              : { level: body.radioLevel })
+          };
+        } else if (body.command === 'volume')
+          remoteVolume = { value: body.volume, revision: (remoteVolume?.revision || 0) + 1 };
+        else {
+          const t = transport || { revision: 0, paused: false, rewind: 0 };
+          transport = {
+            revision: t.revision + 1,
+            paused: body.command === 'pause' ? true : body.command === 'resume' ? false : t.paused,
+            rewind: t.rewind + (body.command === 'rewind' ? 1 : 0)
+          };
+        }
+      } else {
+        assert.equal(req.headers().authorization, undefined);
+        submitted++;
+        items.push({
+          ...(!items.length && !current ? song : second),
+          id: crypto.randomUUID(),
+          canRemove: true
+        });
+      }
+    }
+    if (quotaMode === 'error' && req.method() === 'GET' && url.pathname === '/api/requests') {
+      await route.fulfill({ status: 503, json: { error: 'Temporary test interruption' } });
+      return;
+    }
+    await route.fulfill({
+      json: data || {
+        requester:
+          quotaMode === 'missing'
+            ? undefined
+            : {
+                used: submitted,
+                limit: 6,
+                remaining: Math.max(0, 6 - submitted),
+                consecutive: Math.min(3, submitted),
+                consecutiveLimit: 3,
+                nextResetAt: submitted ? Date.now() + 3600000 : null,
+                serverTime: Date.now()
+              },
+        queueLimit: 36,
+        playerRevision: 1,
+        radioSettings,
+        radio,
+        current,
+        items,
+        transport,
+        playback,
+        remoteVolume,
+        playerOnline: online,
+        searchEnabled: true,
+        playerEnabled: true
+      }
+    });
+  });
+  await context.addInitScript(() => {
+    // Exercise Board layouts in a resizable window (also supported when fullscreen is unavailable).
+    Element.prototype.requestFullscreen = async () => {};
+    localStorage.setItem('signal:youtubeTrim', '0.1');
+    HTMLMediaElement.prototype.play = function () {
+      this.testPaused = false;
+      this.testPlayCount = (this.testPlayCount || 0) + 1;
+      this.dispatchEvent(new Event('playing'));
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function () {
+      this.testPaused = true;
+      this.dispatchEvent(new Event('pause'));
+    };
+    Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
+      get() {
+        return this.testPaused !== false;
+      }
+    });
+
+    window.YT = {
+      Player: class {
+        constructor(mount, options) {
+          this.options = options;
+          this.frame = document.createElement('iframe');
+          this.frame.title = 'YouTube video player';
+          this.frame.width = '356';
+          this.frame.height = '200';
+          mount.replaceWith(this.frame);
+          window.testYT = this;
+          setTimeout(() => options.events.onReady({ target: this }), 0);
+        }
+        getCurrentTime() {
+          return this.position || 0;
+        }
+        getDuration() {
+          return 180;
+        }
+        getPlayerState() {
+          return this.state;
+        }
+        pauseVideo() {
+          this.state = 2;
+        }
+        playVideo() {
+          this.state = 1;
+        }
+        seekTo(n) {
+          this.position = n;
+        }
+        setVolume(n) {
+          this.volume = n;
+        }
+        loadVideoById(id) {
+          (this.starts ||= []).push(this.volume);
+          this.id = id;
+          this.position = 30;
+          this.state = 1;
+          this.options.events.onStateChange({ data: 1 });
+        }
+        getVideoData() {
+          return { video_id: this.id };
+        }
+        stopVideo() {}
+        destroy() {
+          this.frame.remove();
+        }
+        finish() {
+          this.options.events.onStateChange({ data: 0 });
+        }
+      }
+    };
+  });
+  const portal = await context.newPage();
+  portal.on('pageerror', e => errors.push(e.message));
+  await portal.goto('http://127.0.0.1:4173/requests.html');
+  await portal.locator('#request-query').fill('song');
+  await portal.locator('#request-submit').click();
+  await portal.getByRole('button', { name: 'Add to queue', exact: true }).click();
+  await portal.waitForFunction(() => document.getElementById('request-count').textContent === '1 / 36 songs');
+  assert.equal(await portal.locator('.queue-remove').count(), 1);
+  let releaseOld, oldStarted, oldFinished;
+  const oldReady = new Promise(resolve => (oldStarted = resolve)),
+    oldDone = new Promise(resolve => (oldFinished = resolve)),
+    oldGate = new Promise(resolve => (releaseOld = resolve));
+  let held = false;
+  const stalePoll = async route => {
+    if (
+      route.request().method() !== 'GET' ||
+      new URL(route.request().url()).pathname !== '/api/requests' ||
+      held
+    )
+      return false;
+    held = true;
+    const stale = {
+      items: structuredClone(items),
+      current: null,
+      playerOnline: false,
+      searchEnabled: true,
+      queueLimit: 36,
+      requester: {
+        used: 1,
+        remaining: 5,
+        limit: 6,
+        consecutive: 1,
+        serverTime: Date.now(),
+        nextResetAt: Date.now() + 3600000
+      }
+    };
+    oldStarted();
+    await oldGate;
+    await route.fulfill({ json: stale });
+    oldFinished();
+    return true;
+  };
+  pollHandler = stalePoll;
+  await portal.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await oldReady;
+  await portal.locator('#request-query').fill('https://music.youtube.com/watch?v=aaaaaaaaaaa');
+  await portal.locator('#request-submit').click();
+  await portal.waitForFunction(() => document.getElementById('request-count').textContent === '2 / 36 songs');
+  await portal.clock.install();
+  releaseOld();
+  await oldDone;
+  pollHandler = null;
+  await portal.clock.runFor(100);
+  assert.equal(await portal.locator('.queue-remove').count(), 2);
+  assert.equal(await portal.locator('#request-queue li').count(), 2);
+  await portal.clock.resume();
+  blockNextAdd = true;
+  await portal.locator('#request-query').fill('https://youtu.be/bbbbbbbbbbb');
+  await portal.locator('#request-submit').click();
+  await portal.waitForFunction(() => document.getElementById('request-limit-dialog').open);
+  assert.match(await portal.locator('#request-limit-message').innerText(), /2 songs in a row/);
+  await portal.screenshot({ path: 'artifacts/request-limit-popup.png', animations: 'disabled' });
+  await portal.keyboard.press('Escape');
+  assert.equal(await portal.locator('#request-limit-dialog').evaluate(el => el.open), false);
+  hourlyLimit = true;
+  await portal.locator('#request-query').fill('https://youtu.be/bbbbbbbbbbb');
+  await portal.locator('#request-submit').click();
+  await portal.waitForFunction(() => document.getElementById('request-limit-dialog').open);
+  assert.match(await portal.locator('#request-limit-title').innerText(), /hourly limit/);
+  assert.match(await portal.locator('#request-limit-availability').innerText(), /Next hourly slot in/);
+  await portal.locator('#request-limit-close').click();
+
+  assert.deepEqual(
+    (
+      await new AxeBuilder({ page: portal }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    ).violations.map(v => ({
+      id: v.id,
+      nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary }))
+    })),
+    []
+  );
+  assert.equal(await portal.locator('.music-sidebar').count(), 0);
+  assert.equal(await portal.getByRole('link', { name: 'Signal Local home', exact: true }).isVisible(), true);
+  for (const mode of ['missing', 'error']) {
+    quotaMode = mode;
+    await portal.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await portal.waitForFunction(
+      () => document.getElementById('request-quota').textContent === 'Allowance temporarily unavailable'
+    );
+    assert.equal(await portal.locator('#request-quota-meter').isVisible(), false);
+    quotaMode = 'valid';
+    await portal.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await portal.waitForFunction(() =>
+      document.getElementById('request-quota').textContent.includes('4 remaining')
+    );
+  }
+  assert.match(await portal.locator('#request-quota').innerText(), /2 \/ 6 used · 4 remaining/);
+  assert.equal(await portal.locator('#request-quota-meter').evaluate(el => el.value / el.max), 2 / 6);
+  assert.equal(await portal.locator('#request-streak-meter').evaluate(el => el.value / el.max), 2 / 3);
+  assert.equal(await portal.locator('#request-quota-meter').isVisible(), true);
+  assert.match(await portal.locator('#request-reset').innerText(), /Next slot in/);
+  assert.match(await portal.locator('#request-streak').innerText(), /2 \/ 3 consecutive songs/);
+  assert.equal(await portal.getByRole('link', { name: /dashboard/i }).count(), 0);
+  await portal.setViewportSize({ width: 1366, height: 768 });
+  assert.equal(await portal.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.equal(
+    await portal.locator('.request-now').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+    true
+  );
+  await portal.screenshot({ path: 'artifacts/request-portal.png', fullPage: true });
+  await portal.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await portal.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await portal.screenshot({ path: 'artifacts/request-portal-mobile.png', fullPage: true });
+  await portal.locator('[data-music-tab="queue"]').click();
+  assert.equal(await portal.locator('#request-queue li').count(), 2);
+  assert.equal(await portal.locator('.queue-remove').count(), 2);
+  await portal.getByRole('button', { name: 'Remove Second request from queue', exact: true }).click();
+  await portal.waitForFunction(() => document.querySelectorAll('#request-queue li').length === 1);
+  assert.match(await portal.locator('#queue-feedback').innerText(), /Song removed/);
+  await portal.locator('[data-music-tab=search]').click();
+  assert.match(await portal.locator('#request-quota').innerText(), /1 \/ 6 used · 5 remaining/);
+  await portal.locator('#request-query').fill('https://music.youtube.com/watch?v=aaaaaaaaaaa');
+  await portal.locator('#request-submit').click();
+  await portal.waitForFunction(() => document.getElementById('request-count').textContent === '2 / 36 songs');
+  await portal.locator('[data-music-tab=queue]').click();
+  assert.equal(await portal.locator('.request-compose').isVisible(), false);
+  await portal.locator('#mini-open').click();
+  assert.equal(await portal.locator('#mobile-player-sheet').evaluate(e => e.open), true);
+  await portal
+    .locator('#mobile-player-sheet')
+    .evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  assert.deepEqual(
+    (
+      await new AxeBuilder({ page: portal }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    ).violations.map(v => ({
+      id: v.id,
+      nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary }))
+    })),
+    []
+  );
+  await portal.screenshot({ path: 'artifacts/mobile-full-player.png', fullPage: true });
+  await portal.keyboard.press('Escape');
+  assert.equal(await portal.locator('#mobile-player-sheet').evaluate(e => e.open), false);
+  // The portal already installed the context-wide clock; new pages inherit it.
+  const board = await context.newPage();
+  board.on('pageerror', e => errors.push(e.message));
+  await board.goto('http://127.0.0.1:4173');
+  await board.waitForSelector('.service-card');
+  assert.equal(
+    await board.getByRole('link', { name: 'Song requests', exact: true }).getAttribute('href'),
+    '/requests.html'
+  );
+  await board.locator('#board').click();
+  const originalBar = await board.locator('.radio-bar').boundingBox();
+  assert.ok(originalBar.height < 200, 'Idle radio uses the compact footer');
+  assert.equal(await board.locator('#station option[value=requests]').count(), 0);
+  assert.equal(await board.locator('input[type=password]').count(), 0);
+  await board.locator('#tv-queue-here').click();
+  await board.waitForFunction(() => window.testYT?.id === 'dQw4w9WgXcQ');
+  assert.equal(current.title, song.title);
+  assert.equal(await board.locator('.board-request-qr').isVisible(), true);
+  assert.equal(
+    await board.locator('.board-request-qr').getAttribute('href'),
+    'http://127.0.0.1:4173/requests.html'
+  );
+  assert.equal(await board.locator('.request-portal-link').isVisible(), false);
+  assert.equal(await board.locator('#station-site').isVisible(), false);
+  await board.clock.runFor(1200);
+  assert.equal(await board.evaluate(() => window.testYT.volume), 40);
+  await board.clock.fastForward(4100);
+  await board.waitForFunction(() => getComputedStyle(document.querySelector('.tv-actions')).opacity === '0');
+  await board.mouse.move(500, 200);
+  const requestBar = await board.locator('.radio-bar').boundingBox();
+  const frame = await board.locator('.request-video iframe').boundingBox();
+  const qr = await board.locator('.board-request-qr').boundingBox();
+  assert.ok(frame.width >= 200 && frame.height >= 200, 'Video has room for the YouTube player controls');
+  assert.ok(frame.x + frame.width <= qr.x, 'The request QR remains separate from the video');
+  assert.ok(
+    frame.x >= requestBar.x &&
+      frame.y >= requestBar.y &&
+      frame.x + frame.width <= requestBar.x + requestBar.width &&
+      frame.y + frame.height <= requestBar.y + requestBar.height,
+    'Video stays inside the radio bar'
+  );
+  assert.equal(await board.locator('#audio').evaluate(a => a.paused), true);
+  await board.screenshot({ path: 'artifacts/board-request-mode.png', animations: 'disabled' });
+  for (const width of [390, 320]) {
+    await board.setViewportSize({ width, height: 844 });
+    const mobileFrame = await board.locator('.request-video iframe').boundingBox();
+    const mobileQR = await board.locator('.board-request-qr').boundingBox();
+    assert.ok(mobileFrame.width >= 200 && mobileFrame.height >= 200);
+    assert.ok(
+      mobileQR.x >= mobileFrame.x + mobileFrame.width && mobileQR.x + mobileQR.width <= width,
+      'Phone Board shows the video and QR side by side'
+    );
+  }
+  await board.setViewportSize({ width: 1440, height: 1100 });
+  await board.evaluate(() => {
+    const slider = document.getElementById('volume');
+    slider.value = 0.1;
+    slider.dispatchEvent(new Event('input'));
+  });
+  await board.waitForFunction(() => window.testYT.volume === 10);
+  assert.equal(await board.locator('.request-skip').count(), 0);
+  await board.clock.fastForward(5100);
+  await portal.reload();
+  await portal.waitForFunction(() => document.getElementById('request-duration').textContent === '3:00');
+  await portal.locator('#mini-open').click();
+  quotaMode = 'error';
+  await portal.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await portal.waitForFunction(() => document.getElementById('player-badge').textContent === 'RECONNECTING');
+  for (const id of ['request-rewind', 'request-pause', 'request-skip', 'request-volume', 'mini-pause'])
+    assert.equal(await portal.locator(`#${id}`).isDisabled(), true);
+  assert.equal(await portal.locator('.request-now').getAttribute('data-online'), 'false');
+  await portal.screenshot({ path: 'artifacts/request-reconnecting.png', animations: 'disabled' });
+  quotaMode = 'valid';
+  await portal.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await portal.waitForFunction(() => !document.getElementById('request-pause').disabled);
+  assert.equal(await portal.locator('#request-control-status').innerText(), '');
+  await portal.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await portal.locator('html').evaluate(el => getComputedStyle(el).scrollBehavior), 'auto');
+  await portal.emulateMedia({ reducedMotion: 'no-preference' });
+  await portal.getByRole('button', { name: 'Pause', exact: true }).click();
+  await portal.waitForFunction(() => !document.getElementById('request-pause').disabled);
+  await board.clock.fastForward(5100);
+  await board.waitForFunction(() => window.testYT.state === 2);
+  await portal.getByRole('button', { name: 'Resume', exact: true }).click();
+  await portal.waitForFunction(() => !document.getElementById('request-pause').disabled);
+  await board.clock.fastForward(5100);
+  await board.waitForFunction(() => window.testYT.state === 1);
+  await portal.getByRole('button', { name: 'Restart current song', exact: true }).click();
+  await portal.waitForFunction(() => !document.getElementById('request-pause').disabled);
+  await board.clock.fastForward(5100);
+  await board.waitForFunction(() => window.testYT.position === 0);
+  await portal.locator('#request-volume').fill('0.25');
+  await portal.locator('#request-volume').dispatchEvent('change');
+  await portal.waitForFunction(() => !document.getElementById('request-volume').disabled);
+  await board.clock.fastForward(5100);
+  await board.waitForFunction(() => window.testYT.volume === 25);
+  assert.equal(await board.evaluate(() => JSON.parse(localStorage.getItem('signal:volume'))), 0.25);
+  await portal.locator('.request-radio-settings summary').click();
+  // Radio controls are available in the mobile full-player sheet during a request.
+  assert.equal(await portal.locator('#request-station').isVisible(), true);
+  const queuedBefore = structuredClone(items),
+    playingBefore = current.id;
+  await portal.locator('#request-station').selectOption('wror');
+  await portal.waitForFunction(() => !document.getElementById('request-station').disabled);
+  await board.clock.fastForward(5100);
+  await board.waitForFunction(() => document.getElementById('station').value === 'wror');
+  assert.equal(current.id, playingBefore);
+  assert.deepEqual(items, queuedBefore);
+  assert.equal(await board.evaluate(() => window.testYT.volume), 25);
+  assert.equal(await board.evaluate(() => JSON.parse(localStorage.getItem('signal:station'))), 'wror');
+  await board.locator('#station').selectOption('hjy'); // Local selection has not reached the next heartbeat yet.
+  await portal.locator('#request-radio-level').fill('0.5');
+  await portal.locator('#request-radio-level').dispatchEvent('change');
+  await portal.waitForFunction(() => !document.getElementById('request-radio-level').disabled);
+  await board.clock.fastForward(5100);
+  await board.clock.runFor(1200);
+  assert.equal(
+    await board.evaluate(() => window.testYT.volume),
+    25,
+    'Balance leaves requested songs unchanged'
+  );
+  assert.equal(
+    await board.locator('#station').inputValue(),
+    'hjy',
+    'Balance command cannot revert a newer local station choice'
+  );
+  await portal.screenshot({ path: 'artifacts/request-radio-controls-mobile.png', animations: 'disabled' });
+  assert.deepEqual(
+    (
+      await new AxeBuilder({ page: portal }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    ).violations.map(v => v.id),
+    []
+  );
+  await portal.locator('#request-station').selectOption('river');
+  await portal.waitForFunction(() => !document.getElementById('request-station').disabled);
+  await board.clock.fastForward(5100);
+  await portal.getByRole('button', { name: 'Skip', exact: false }).click();
+  await portal.waitForFunction(() => !document.getElementById('request-pause').disabled);
+  await board.clock.fastForward(5100);
+  await board.waitForFunction(() => window.testYT.id === 'aaaaaaaaaaa');
+  assert.deepEqual(await board.evaluate(() => window.testYT.starts), [0, 0]);
+  await board.evaluate(() => window.testYT.finish());
+  await board.waitForFunction(
+    () => !document.getElementById('audio').paused && document.querySelector('.request-panel').hidden
+  );
+  assert.equal(current, null);
+  assert.equal(await board.locator('#audio').evaluate(a => a.paused), false);
+  assert.equal(await board.locator('.request-panel').isVisible(), false);
+  assert.equal(await board.locator('#station').inputValue(), 'river');
+  await board.clock.fastForward(5100);
+  await portal.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await portal.waitForFunction(() =>
+    document.getElementById('request-online').textContent.includes('92.5 The River')
+  );
+  assert.equal(await board.locator('#station option:checked').innerText(), '92.5 The River');
+  await board.clock.runFor(1200);
+  assert.equal(
+    await board.locator('#audio').evaluate(a => a.volume),
+    0.125,
+    'Radio returns at calibrated balance'
+  );
+  await portal.locator('#request-station').selectOption('wror');
+  await portal.waitForFunction(() => !document.getElementById('request-station').disabled);
+  await board.clock.fastForward(5100);
+  await board.waitForFunction(
+    () => document.getElementById('station').value === 'wror' && !document.getElementById('audio').paused
+  );
+  await board.clock.runFor(1200);
+  assert.equal(await board.locator('#station').inputValue(), 'wror');
+  assert.equal(await board.locator('#audio').evaluate(a => a.volume), 0.125);
+  await portal.locator('#request-station').selectOption('river');
+  await portal.waitForFunction(() => !document.getElementById('request-station').disabled);
+  await board.clock.fastForward(5100);
+  await portal.reload();
+  await portal.locator('#request-query').waitFor();
+  await portal.locator('#mobile-player').click();
+  await portal.locator('.request-radio-settings summary').click();
+  assert.equal(
+    await portal.locator('#request-radio-level').inputValue(),
+    '0.5',
+    'Portal reload retains the saved balance'
+  );
+  await portal.locator('#request-radio-level').fill('1');
+  await portal.locator('#request-radio-level').dispatchEvent('change');
+  await portal.waitForFunction(() => !document.getElementById('request-radio-level').disabled);
+  await board.clock.fastForward(5100);
+  await board.clock.runFor(1200);
+  const radioStarts = await board.locator('#audio').evaluate(a => a.testPlayCount);
+  await board.clock.fastForward(5100);
+  assert.equal(
+    await board.locator('#audio').evaluate(a => a.testPlayCount),
+    radioStarts,
+    'An empty queue does not repeatedly restart radio'
+  );
+  await board.evaluate(() =>
+    fetch('/api/requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://youtu.be/dQw4w9WgXcQ', requestId: crypto.randomUUID() })
+    })
+  );
+  await board.clock.fastForward(11000);
+  await board.waitForFunction(
+    () => window.testYT.id === 'dQw4w9WgXcQ' && document.getElementById('audio').paused
+  );
+  assert.equal(await board.locator('.request-panel').isVisible(), true);
+  assert.equal(await board.locator('#station option:checked').innerText(), 'Song Request');
+  await board.locator('#station').selectOption('wror');
+  assert.equal(await board.locator('#station option:checked').innerText(), 'Song Request');
+  assert.equal(current.videoId, 'dQw4w9WgXcQ');
+  await board.evaluate(() => window.testYT.finish());
+  await board.waitForFunction(() => !document.getElementById('audio').paused);
+  await board.locator('#radio-play').click();
+  assert.equal(await board.locator('#audio').evaluate(a => a.paused), true);
+  await board.locator('#radio-play').click();
+  await board.waitForFunction(() => !document.getElementById('audio').paused);
+  await board.locator('#station').selectOption('wror');
+  await board.waitForFunction(() => document.querySelector('.request-panel').hidden);
+  assert.equal(
+    await board.locator('.request-video iframe').count(),
+    0,
+    'Starting with an empty queue only loads radio'
+  );
+  assert.equal(await board.locator('.board-request-qr').isVisible(), true);
+  assert.equal(await board.locator('#station option:checked').innerText(), '105.7 WROR');
+  await board.clock.runFor(1200);
+  assert.equal(await board.locator('#audio').evaluate(a => a.volume), 0.25);
+  const released = board.waitForResponse(
+    response =>
+      response.url().endsWith('/api/requests/control') &&
+      response.request().postDataJSON()?.action === 'release'
+  );
+  await board.locator('#radio-play').click();
+  await released;
+  await board.reload();
+  await board.waitForSelector('.service-card');
+  assert.equal(await board.locator('#volume').inputValue(), '0.25');
+  assert.equal(await board.locator('#audio').evaluate(a => a.volume), 0.25);
+  assert.deepEqual(errors, []);
+  await context.close();
+  console.log(
+    'Request mode checks passed: portal search/link submissions, shared queue, Board playback contract, skip/end, volume, and station cleanup.'
+  );
+}
