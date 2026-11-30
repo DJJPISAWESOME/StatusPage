@@ -49,8 +49,7 @@ export function initRequestRadio({
   const media = node('div', '', 'request-video');
   panel.append(media);
   container.prepend(panel);
-  let qrLoading,
-    playerLoading = false,
+  let playerLoading = false,
     polling = false;
   let lastData = { items: [], current: null },
     readyTimer,
@@ -416,12 +415,7 @@ export function initRequestRadio({
         if (active || starting) void stop();
         return;
       }
-      qrLoading ??= import('./request-qr.js')
-        .then(({ addRequestQR }) => addRequestQR(container))
-        .catch(() => {
-          qrLoading = null;
-        });
-      status('Press Play to start radio and song requests.');
+      status('Press Play to start music.');
     },
     takeover() {
       if (!active && !starting) void begin(true);

@@ -49,7 +49,9 @@ try {
   await page.waitForSelector('.service-card');
   await page.waitForSelector('#forecast-chart svg');
   assert.equal(await page.locator('.service-card').count(), 12);
+  assert.equal(await page.locator('#service-total').innerText(), '12 of 32 shown');
   await page.locator('#services-more').click();
+  assert.equal(await page.locator('#service-total').innerText(), '32 shown');
   assert.equal(await page.locator('.service-card').count(), 32);
   await page.locator('#services-more').click();
   assert.match(await page.locator('#location-name').innerText(), /Providence/);
@@ -106,6 +108,7 @@ try {
   await page.screenshot({ path: 'artifacts/desktop.png', fullPage: true });
   await page.locator('#service-search').fill('OpenAI');
   assert.equal(await page.locator('.service-card').count(), 1);
+  assert.equal(await page.locator('#service-total').innerText(), '1 of 32 shown');
   await page.locator('.service-open').click();
   assert.match(await page.locator('#service-dialog-title').innerText(), /OpenAI/);
   await page.keyboard.press('Escape');
@@ -198,7 +201,7 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'services'
   );
-  await page.locator('.board-request-qr').waitFor({ state: 'visible' });
+  await page.locator('#tv-radio-dock .request-portal-link').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length);
   assert.equal(await page.locator('#tv-content .tv-issue').count(), 1);
   assert.equal(await page.locator('#tv-content .mc-layer').count(), 4);
@@ -208,8 +211,12 @@ try {
   );
   assert.equal(await page.locator('#tv-content .mc-layer-hot').count(), 3);
   assert.match(
-    await page.locator('#tv-content .mc-layer[data-layer=apps] .mc-layer-why').innerText(),
+    await page.locator('#tv-content .mc-layer[data-layer=apps] .mc-layer-health').innerText(),
     /All 8 operational/
+  );
+  assert.equal(
+    await page.locator('#tv-content [data-layer="cloud"] .mc-layer-health').innerText(),
+    '1 degraded · 1 unconfirmed'
   );
   assert.equal(await page.locator('#tv-content .mc-queue button').count(), 4);
   assert.match(

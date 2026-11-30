@@ -1399,7 +1399,6 @@
   top: calc(100% + 8px);
   bottom: auto;
 }
-.board-mode .request-portal-link,
 .board-mode .request-mode #station-site {
   display: none;
 }
@@ -1434,12 +1433,9 @@
   }
   .board-mode #tv-radio-dock .request-panel:not([hidden]) {
     grid-column: 1;
-    grid-row: 1/4;
+    grid-row: 1/3;
   }
-  .board-mode
-    #tv-radio-dock
-    .radio-bar:has(.request-panel:not([hidden]))
-    :is(.radio-info, .radio-controls, .board-request-qr) {
+  .board-mode #tv-radio-dock .radio-bar:has(.request-panel:not([hidden])) :is(.radio-info, .radio-controls) {
     grid-column: 2;
     min-width: 0;
   }
@@ -1496,50 +1492,6 @@
   color: #ffdb8c;
   border-color: #ffdb8c;
 }
-.board-request-qr {
-  display: none;
-}
-.board-mode #tv-radio-dock .request-mode .board-request-qr {
-  display: block;
-  order: 4;
-  flex: none;
-  width: 64px;
-  height: 64px;
-  background: #fff;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.board-request-qr svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.board-request-qr:focus-visible {
-  outline: 3px solid var(--tv-gold);
-  outline-offset: 4px;
-}
-@media (max-width: 1400px) {
-  .board-mode #tv-radio-dock .request-mode .board-request-qr {
-    width: 52px;
-    height: 52px;
-  }
-}
-@media (max-width: 699px) {
-  .board-mode #tv-radio-dock .request-mode .board-request-qr {
-    width: 44px;
-    height: 44px;
-  }
-}
-.board-mode #tv-radio-dock .request-mode .board-request-qr {
-  background: #ffe7b0;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #c2a46d88;
-  transition: box-shadow 0.2s;
-}
-.board-mode #tv-radio-dock .request-mode .board-request-qr:hover {
-  box-shadow: 0 0 0 2px var(--tv-gold);
-}
-
 /* Warren local forecast: current-time cues and a fuller conditions desk. */
 .tv-hour.tv-hour-now {
   background: linear-gradient(160deg, #466079, #173e5d);

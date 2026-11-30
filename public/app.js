@@ -137,9 +137,9 @@ function renderSummary() {
         ? 'Partial visibility'
         : 'All operational';
   $('nav-count').textContent = state.services.length;
-  $('service-total').textContent = state.services.length;
 }
 function renderServices() {
+  if (!state.rawSnapshot) return;
   const focus = document.activeElement?.dataset?.focus;
   const rows = state.services
     .filter(s => {
@@ -166,18 +166,13 @@ function renderServices() {
   $('services-more').textContent = state.expanded
     ? 'Show fewer services'
     : `Show all ${rows.length} services ↓`;
-  const cards = (limited ? rows.slice(0, 12) : rows).map(s => {
+  $('services-more').setAttribute('aria-expanded', String(state.expanded));
+  const visible = limited ? rows.slice(0, 12) : rows;
+  const total = state.services.length;
+  const count = visible.length === total ? `${total} shown` : `${visible.length} of ${total} shown`;
+  if ($('service-total').textContent !== count) $('service-total').textContent = count;
+  const cards = visible.map(s => {
     const card = el('article', 'service-card');
-    card.append(
-      el(
-        'span',
-        'service-mark',
-        s.name
-          .replace(/[^a-z0-9]/gi, '')
-          .slice(0, 2)
-          .toUpperCase()
-      )
-    );
     const button = el('button', 'service-open');
     button.dataset.focus = `open-${s.id}`;
     button.setAttribute('aria-label', `${s.name}: ${statusLabel(s)}. View details`);
@@ -197,10 +192,16 @@ function renderServices() {
     card.append(button, star);
     return card;
   });
-  replace(
-    'service-grid',
-    ...(cards.length ? cards : [el('p', 'empty', 'No services match this view. Try another filter.')])
-  );
+  let emptyText = 'No services match this view.';
+  if (!total)
+    emptyText = state.rawSnapshot.services.length
+      ? 'Select services in dashboard settings to show them here.'
+      : 'Waiting for the first status check.';
+  else if (state.search) emptyText = 'No matching services. Try another search or filter.';
+  else if (state.filter === 'favorites')
+    emptyText = 'No starred services. Select a star beside a service to add it here.';
+  else if (state.filter === 'attention') emptyText = 'No services currently need attention.';
+  replace('service-grid', ...(cards.length ? cards : [el('p', 'empty', emptyText)]));
   if (focus) document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 function showService(id) {

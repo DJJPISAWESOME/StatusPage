@@ -81,6 +81,10 @@ try {
   await page.locator('#board').click();
   assert.match(await page.locator('#tv-content .tv-verdict .tv-title').textContent(), /can’t be confirmed/);
   assert.equal(await page.locator('#tv-content .tv-tile.tv-unknown').count(), 32);
+  assert.equal(
+    await page.locator('#tv-content [data-layer="apps"] .mc-layer-health').innerText(),
+    '8 unconfirmed'
+  );
   assert.match(await page.locator('#tv-overview').textContent(), /32 unconfirmed/);
   await mkdir('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/status-race.png' });

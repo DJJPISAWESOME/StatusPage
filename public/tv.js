@@ -402,59 +402,51 @@ export function initTV({ api, setAudioDuck }) {
     }
 
     // Left: the layer stack. A layer lights up when anything in it is affected.
-    const issueOf = new Map(view.issues.map(issue => [issue.service.id, issue]));
     const stack = node('section', 'mc-stack');
     stack.setAttribute('aria-label', 'Services by layer');
     const spotId = pagedServices()[servicePage]?.[0]?.service.id;
     for (const { layer, services: members } of servicesByLayer(list)) {
-      const affected = members.filter(service => issueOf.has(service.id));
-      const unknown = members.filter(service => status(service) === 'unknown');
-      const worst = ['outage', 'degraded', 'maintenance'].find(state =>
-        affected.some(service => issueOf.get(service.id).state === state)
-      );
-      const row = node('section', `mc-layer${worst ? ` mc-layer-hot tv-${worst}` : ''}`);
+      const row = node('section', 'mc-layer');
       row.dataset.layer = layer.id;
       const head = node('header', 'mc-layer-head');
-      head.append(node('h2', '', layer.name), node('small', '', layer.detail));
-      row.append(head);
+      const title = node('h2', '', layer.name);
+      title.title = layer.detail;
+      const counts = {};
       const chips = node('ul', 'mc-chips-row');
       for (const service of members) {
         const state = status(service),
           chip = node('li', `tv-tile mc-chip-svc tv-${state}${service.id === spotId ? ' mc-spot' : ''}`);
+        counts[state] = (counts[state] || 0) + 1;
         const dot = node('i', 'mc-dot', STATUS_ICON[state]);
         dot.setAttribute('aria-hidden', 'true');
         const history = weekBar(service.id);
         chip.append(dot, node('span', 'tv-tile-name', service.name), history.bar);
         chip.title = `${names[state]}${history.label ? ` · 7 days ${history.label}` : ''}${service.incidents?.[0]?.title ? ` · ${service.incidents[0].title}` : ''}`;
+        chip.setAttribute('aria-label', `${service.name}, ${chip.title}`);
         chips.append(chip);
       }
-      row.append(chips);
-      const lead = service => {
-        const issue = issueOf.get(service.id),
-          incident = (service.incidents || []).find(i => i.impact === issue.state) || service.incidents?.[0];
-        return `${service.name}: ${incident?.title || names[issue.state]}`;
-      };
-      const summaryText = affected.length
-        ? affected.map(lead).join(' · ')
-        : unknown.length
-          ? `${unknown.map(s => s.name).join(', ')} unconfirmed · others operational`
-          : `All ${members.length} operational`;
-      row.append(
-        node(
-          'p',
-          `mc-layer-why${affected.length ? '' : unknown.length ? ' mc-why-unknown' : ' mc-why-ok'}`,
-          summaryText
-        )
-      );
+      const worst = ['outage', 'degraded', 'maintenance'].find(state => counts[state]);
+      if (worst) row.classList.add('mc-layer-hot', `tv-${worst}`);
+      const health = [
+        counts.outage && `${counts.outage} outage${counts.outage === 1 ? '' : 's'}`,
+        counts.degraded && `${counts.degraded} degraded`,
+        counts.maintenance && `${counts.maintenance} in maintenance`,
+        counts.unknown && `${counts.unknown} unconfirmed`
+      ].filter(Boolean);
+      const quiet = members.length
+        ? `All ${members.length} operational`
+        : list.length
+          ? 'No services in this layer'
+          : 'Awaiting checks';
+      head.append(title, node('p', 'mc-layer-health', health.join(' · ') || quiet));
+      row.append(head, chips);
       stack.append(row);
     }
     stack.append(
       node(
         'p',
         'mc-foot',
-        week
-          ? 'Layers show where trouble sits, not proven cause. Bars under each name: the last 7 days.'
-          : 'Layers show where trouble sits, not proven cause. Loading 7-day history…'
+        week ? 'Bars show the past 7 days of recorded service status.' : 'Loading 7-day service history…'
       )
     );
 
@@ -559,6 +551,7 @@ export function initTV({ api, setAudioDuck }) {
         const button = node('button', '');
         button.type = 'button';
         button.setAttribute('aria-label', `Show ${service.name}`);
+        button.setAttribute('aria-pressed', String(i === servicePage));
         button.append(
           node('i', 'mc-dot', STATUS_ICON[state]),
           node('span', '', service.name),
@@ -626,14 +619,8 @@ export function initTV({ api, setAudioDuck }) {
           more(view.notices.length, 2)
         )
       );
-    if (!notes.childElementCount)
-      notes.append(
-        noteBox('All quiet', 'resolved', [
-          ['Nothing scheduled', 'No maintenance, notices or failed checks right now.']
-        ])
-      );
-
-    wall.append(verdict, stack, spot, notes);
+    wall.append(verdict, stack, spot);
+    if (notes.childElementCount) wall.append(notes);
     content.replaceChildren(wall);
     // Displays differ in size and scaling: shorten the quoted update until the spotlight fits.
     for (const step of ['tv-tight', 'tv-tighter']) {

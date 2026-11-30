@@ -162,34 +162,39 @@
             <div id="weather-alerts"></div>
           </section>
           <section id="services" class="section">
-            <div class="section-heading">
-              <div>
-                <span class="eyebrow">KEEP AN EYE ON WHAT MATTERS</span>
-                <h2>Your services <span id="service-total" class="count">—</span></h2>
-              </div>
+            <div class="section-heading service-heading">
+              <h2>Your services</h2>
+              <span id="service-total" role="status"></span>
+            </div>
+            <div class="filter-row">
               <label class="search"
-                ><span aria-hidden="true">⌕</span
+                ><span class="search-icon" aria-hidden="true"></span
                 ><input
                   id="service-search"
                   type="search"
                   placeholder="Find a service…"
                   aria-label="Find a service"
               /></label>
-            </div>
-            <div class="filter-row">
               <div class="segmented" role="group" aria-label="Service filter">
-                <button data-filter="all" aria-pressed="true">All services</button
+                <button data-filter="all" aria-pressed="true">All</button
                 ><button data-filter="attention" aria-pressed="false">Attention</button
-                ><button data-filter="applications" aria-pressed="false">Applications</button
+                ><button data-filter="applications" aria-pressed="false">Apps</button
                 ><button data-filter="infrastructure" aria-pressed="false">Infrastructure</button
                 ><button data-filter="favorites" aria-pressed="false">Starred</button>
               </div>
-              <span class="muted small">Configure coverage in settings</span>
             </div>
-            <div id="service-grid" class="service-grid" aria-live="polite">
+            <div id="service-grid" class="service-grid">
               <p class="empty">Loading the service directory…</p>
             </div>
-            <button id="services-more" class="outline-button services-more" hidden>Show all services</button>
+            <button
+              id="services-more"
+              class="outline-button services-more"
+              aria-controls="service-grid"
+              aria-expanded="false"
+              hidden
+            >
+              Show all services
+            </button>
           </section>
           <section id="forecast" class="section forecast-section">
             <div class="section-heading">
@@ -362,7 +367,7 @@
             <label for="station" class="tiny-label">SOUNDTRACK YOUR DAY</label
             ><select id="station" aria-label="Radio station"></select
             ><a href="/requests.html" target="_blank" rel="noopener" class="request-portal-link"
-              >Request a song ↗</a
+              >Request a song</a
             ><span id="radio-state" class="muted small" role="status">Ready when you are</span>
           </div>
           <div class="radio-controls">

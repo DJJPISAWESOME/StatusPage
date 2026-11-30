@@ -1,4 +1,3 @@
 node_modules
 artifacts
 package-lock.json
-public/vendor/qrcode.js

@@ -426,12 +426,10 @@ export async function verifyRequests(browser) {
   await board.locator('#tv-queue-here').click();
   await board.waitForFunction(() => window.testYT?.id === 'dQw4w9WgXcQ');
   assert.equal(current.title, song.title);
-  assert.equal(await board.locator('.board-request-qr').isVisible(), true);
-  assert.equal(
-    await board.locator('.board-request-qr').getAttribute('href'),
-    'http://127.0.0.1:4173/requests.html'
-  );
-  assert.equal(await board.locator('.request-portal-link').isVisible(), false);
+  const requestLink = board.locator('#tv-radio-dock .request-portal-link');
+  assert.equal(await requestLink.isVisible(), true);
+  assert.equal(await requestLink.getAttribute('href'), '/requests.html');
+  assert.equal(await board.locator('.board-request-qr').count(), 0);
   assert.equal(await board.locator('#station-site').isVisible(), false);
   await board.clock.runFor(1200);
   assert.equal(await board.evaluate(() => window.testYT.volume), 40);
@@ -440,9 +438,9 @@ export async function verifyRequests(browser) {
   await board.mouse.move(500, 200);
   const requestBar = await board.locator('.radio-bar').boundingBox();
   const frame = await board.locator('.request-video iframe').boundingBox();
-  const qr = await board.locator('.board-request-qr').boundingBox();
+  const link = await requestLink.boundingBox();
   assert.ok(frame.width >= 200 && frame.height >= 200, 'Video has room for the YouTube player controls');
-  assert.ok(frame.x + frame.width <= qr.x, 'The request QR remains separate from the video');
+  assert.ok(frame.x + frame.width <= link.x, 'The request link stays beside the video');
   assert.ok(
     frame.x >= requestBar.x &&
       frame.y >= requestBar.y &&
@@ -458,17 +456,29 @@ export async function verifyRequests(browser) {
   assert.equal(await board.locator('#tv-content .mc-spotlight').count(), 1);
   const clipped = await board.locator('#tv-content .mc-layer').evaluateAll(layers =>
     layers.flatMap(layer => {
-      const top = layer.getBoundingClientRect().top;
-      const summary = layer.querySelector('.mc-layer-why').getBoundingClientRect().top;
+      const row = layer.getBoundingClientRect();
+      const heading = layer.querySelector('header').getBoundingClientRect();
       return [...layer.querySelectorAll('.tv-tile')]
         .filter(tile => {
           const bounds = tile.getBoundingClientRect();
-          return bounds.top < top - 1 || bounds.bottom > summary + 1;
+          return (
+            bounds.top < row.top - 1 ||
+            bounds.bottom > row.bottom + 1 ||
+            bounds.left < row.left - 1 ||
+            bounds.right > row.right + 1 ||
+            (bounds.left < heading.right - 1 &&
+              bounds.top < heading.bottom - 1 &&
+              bounds.bottom > heading.top + 1)
+          );
         })
         .map(tile => tile.textContent);
     })
   );
-  assert.deepEqual(clipped, [], 'Every provider fits above its layer summary while video is playing');
+  assert.deepEqual(
+    clipped,
+    [],
+    'Provider chips fit inside their own layer beside or below its heading during video playback'
+  );
   const actionTray = await board.locator('.tv-actions').boundingBox();
   const dock = await board.locator('#tv-radio-dock').boundingBox();
   assert.ok(
@@ -478,11 +488,11 @@ export async function verifyRequests(browser) {
   for (const width of [390, 320]) {
     await board.setViewportSize({ width, height: 844 });
     const mobileFrame = await board.locator('.request-video iframe').boundingBox();
-    const mobileQR = await board.locator('.board-request-qr').boundingBox();
+    const mobileLink = await requestLink.boundingBox();
     assert.ok(mobileFrame.width >= 200 && mobileFrame.height >= 200);
     assert.ok(
-      mobileQR.x >= mobileFrame.x + mobileFrame.width && mobileQR.x + mobileQR.width <= width,
-      'Phone Board shows the video and QR side by side'
+      mobileLink.x >= mobileFrame.x + mobileFrame.width && mobileLink.x + mobileLink.width <= width,
+      'Phone Board keeps the request link alongside the video'
     );
   }
   await board.setViewportSize({ width: 1440, height: 1100 });
@@ -655,7 +665,7 @@ export async function verifyRequests(browser) {
     0,
     'Starting with an empty queue only loads radio'
   );
-  assert.equal(await board.locator('.board-request-qr').isVisible(), true);
+  assert.equal(await requestLink.isVisible(), true);
   assert.equal(await board.locator('#station option:checked').innerText(), '105.7 WROR');
   await board.clock.runFor(1200);
   assert.equal(await board.locator('#audio').evaluate(a => a.volume), 0.25);
