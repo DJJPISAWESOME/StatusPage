@@ -452,6 +452,14 @@ export async function verifyRequests(browser) {
   );
   assert.equal(await board.locator('#audio').evaluate(a => a.paused), true);
   await board.screenshot({ path: 'artifacts/board-request-mode.png', animations: 'disabled' });
+  await board.setViewportSize({ width: 1280, height: 720 });
+  await board.waitForFunction(() => document.querySelectorAll('#tv-content .tv-service').length === 4);
+  const directoryBounds = await board.locator('#tv-content .tv-services').boundingBox();
+  const dockBounds = await board.locator('#tv-radio-dock').boundingBox();
+  assert.ok(
+    directoryBounds.y + directoryBounds.height <= dockBounds.y,
+    'All cards on this page fit above the video'
+  );
   for (const width of [390, 320]) {
     await board.setViewportSize({ width, height: 844 });
     const mobileFrame = await board.locator('.request-video iframe').boundingBox();

@@ -2258,3 +2258,27 @@
     min-height: min-content;
   }
 }
+
+@media (max-height: 849px) and (min-width: 1101px) {
+  .tv-board:has(.request-panel:not([hidden])) .service-report {
+    gap: 8px 14px;
+  }
+  .tv-board:has(.request-panel:not([hidden])) .tv-services {
+    grid-template-rows: repeat(2, minmax(54px, 1fr));
+  }
+  .tv-board:has(.request-panel:not([hidden])) .service-panel-head {
+    padding-bottom: 4px;
+  }
+  .tv-board:has(.request-panel:not([hidden])) .mc-focus {
+    gap: 4px;
+    padding: 8px 12px;
+  }
+  .tv-board:has(.request-panel:not([hidden])) .mc-focus-facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 8px;
+    margin-top: 5px;
+  }
+  .tv-board:has(.request-panel:not([hidden])) .mc-focus-facts dd {
+    font-size: 12px;
+  }
+}

@@ -257,8 +257,13 @@ export function initTV({ api, setAudioDuck }) {
     showLayerMap = localStorage.getItem('signal:board-service-view') === 'layers';
   } catch {}
   const summary = () => boardSummary(snapshot?.services || []);
-  const directoryPages = () =>
-    servicePages(snapshot?.services || [], innerWidth < 700 ? 4 : innerHeight < 850 ? 6 : 8);
+  const requestPanel = radio.querySelector('.request-panel');
+  function directoryPages() {
+    const shortDisplay = innerHeight < 850;
+    const besideVideo = innerWidth > 1100 && shortDisplay && requestPanel && !requestPanel.hidden;
+    const size = innerWidth < 700 || besideVideo ? 4 : shortDisplay ? 6 : 8;
+    return servicePages(snapshot?.services || [], size);
+  }
   const pageCount = () => summary().issues.length || (showLayerMap ? 1 : directoryPages().length);
   const airingSlot = count => serviceSlot(current().ms - (deadline - Date.now()), current().ms, count);
   function showIssue(index) {
@@ -2113,6 +2118,11 @@ export function initTV({ api, setAudioDuck }) {
         cards = directoryPages().length;
       const slot = airingSlot(turns),
         directorySlot = airingSlot(cards);
+      if (cards !== lastCardCount) {
+        // Video can open or close without resizing the window.
+        cardTimelineSlot = directorySlot;
+        services();
+      }
       if (slot !== serviceTimelineSlot || directorySlot !== cardTimelineSlot) {
         servicePage = (servicePage + slot - serviceTimelineSlot + turns) % turns;
         cardPage = (cardPage + directorySlot - cardTimelineSlot + cards) % cards;
