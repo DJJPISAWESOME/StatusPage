@@ -126,6 +126,15 @@ AS402280 is configured as a network that is being launched (`NETWORKS` in `src/n
   - Nothing needs to be configured. Optionally, list expected providers in `upstreams`, for example `upstreams: [7018, 174]`. Before launch, incident reports naming them are shown; after launch, any that BGP does not show are flagged.
 - **This display's upstream:** `/api/network-route` looks up the route to the browser's own address block in BGP and returns its origin AS, its prefix and the upstreams in front of it. Only the /24 (IPv4) or /48 (IPv6) block is sent to RIPE, never the full address. The board's Path page and the dashboard's Network watch panel show it as **This display**.
 
+### Closings and delays
+
+School and organization closings come from the [Rhode Island Broadcasters Association list](https://www.ribroadcasters.com/news_and_events/closings_delays/), the one Rhode Island TV and radio stations read on air. It is checked every 5 minutes (`src/closings.js`).
+
+- Entries in Bristol, Warren and Barrington, and the Bristol Warren schools, count as home.
+- **Board:** the ticker shows a CLOSINGS section, with home entries first and then a statewide count. A new home closing pops up and is spoken once a day; it's spoken again if its status changes.
+- **Dashboard:** a strip above the news lists up to six entries, home first, with a link to the full list.
+- If the page changes layout, closings show as unavailable, never as "no closings".
+
 ### Train
 
 Type `train` (or `choo`) anywhere outside a text field, on the dashboard or the board, or click the Signal logo five times. A small steam train crosses the bottom of the screen with a quiet synthesized whistle. Its freight cars carry the services in an outage or degraded state, or read "All systems on time" when everything is fine. On the board the whistle follows the **Sound alerts** button. With reduced motion the train pulls in and parks briefly instead of crossing. The code is in `public/easter-train.js`.
@@ -211,6 +220,7 @@ All routes are `GET` unless noted, and all are same-origin.
 | `/api/ping`, `/api/network`, `/api/location`                      | Latency and server time; edge/ASN/IP version; visitor location                                                                                                |
 | `/api/weather`, `/api/marine`, `/api/tides`, `/api/places`        | Forecasts and alerts; waves; NOAA tides; place search                                                                                                         |
 | `/api/power`                                                      | Regional utility outage totals                                                                                                                                |
+| `/api/closings`                                                   | School and organization closings and delays (Rhode Island Broadcasters Association), East Bay entries marked                                                  |
 | `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations                                                                           |
 | `/api/network-route`                                              | This browser's address block in BGP: origin AS, prefix and upstreams                                                                                          |
 | `/api/news`                                                       | News: tech front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major/ABC flags, and the latest ABC newscast |

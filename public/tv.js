@@ -1,4 +1,5 @@
 import { lifetime } from './lifetime.js';
+import { closingsSummary, newHomeClosings, spokenClosing, closingText, kindLabel } from './closings.js';
 import {
   servicePageDuration,
   SERVICE_ROUNDS,
@@ -657,6 +658,62 @@ export function initTV({ api, setAudioDuck }) {
 
   // The Signal Desk: tech news from /api/news. Breaking stories come only from official and
   // news sources; service outages are shown on the Services channel and in alerts instead.
+  let closings = null,
+    closingsRefresh;
+  // School closings and delays: the ticker shows them, and new East Bay ones are announced.
+  async function refreshClosings() {
+    if (!active) return;
+    try {
+      const data = await api('/api/closings');
+      if (!active) return;
+      closings = data;
+      const fresh = newHomeClosings(data);
+      if (fresh.length) closingsNotice(fresh);
+    } catch {}
+    paintTicker();
+  }
+  function closingsNotice(entries) {
+    sound.announce(
+      entries.slice(0, 3).map(entry => ({
+        name: entry.name,
+        from: 'operational',
+        to: 'maintenance',
+        spoken: spokenClosing(entry)
+      }))
+    );
+    const panel = node('article', 'tv-notice tv-notice-maintenance tv-notice-closings');
+    panel.dataset.status = 'maintenance';
+    const heading = node('div', 'tv-notice-heading'),
+      icon = node('span', 'tv-notice-icon', '!');
+    icon.setAttribute('aria-hidden', 'true');
+    const text = node('div', '');
+    text.append(
+      node('span', 'tv-notice-kicker', 'CLOSINGS & DELAYS'),
+      node(
+        'strong',
+        'tv-notice-title',
+        entries.length === 1 ? entries[0].name : `${entries.length} East Bay closings`
+      )
+    );
+    heading.append(icon, text);
+    panel.append(heading);
+    for (const entry of entries.slice(0, 4)) {
+      const row = node('div', 'tv-notice-row tv-maintenance');
+      row.append(
+        node('strong', '', `${kindLabel(entry.kind)} · ${entry.name}`),
+        node('span', '', entry.status)
+      );
+      panel.append(row);
+    }
+    const close = node('button', 'tv-notice-close', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Dismiss closings');
+    close.onclick = () => dismissNotice(panel);
+    panel.append(close);
+    $('tv-notifications').replaceChildren(panel);
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => dismissNotice(panel), 30000);
+  }
   let news = null,
     newsVersion = 0,
     newsRefresh;
@@ -729,6 +786,20 @@ export function initTV({ api, setAudioDuck }) {
       );
       for (const related of relatedServices(urgent))
         ticker.append(node('span', '', `Your status page · ${related.text}`));
+    }
+    const shut = closingsSummary(closings);
+    if (shut?.count) {
+      ticker.append(node('b', shut.home.length ? 'mc-breaking-label' : '', 'CLOSINGS'));
+      for (const entry of shut.home.slice(0, 4)) ticker.append(node('span', '', closingText(entry)));
+      const rest = shut.count - shut.home.length;
+      if (rest)
+        ticker.append(
+          node(
+            'span',
+            '',
+            `${rest} ${shut.home.length ? 'more ' : ''}${rest === 1 ? 'closing or delay' : 'closings and delays'} statewide`
+          )
+        );
     }
     const items = deskItems().filter(item => item.url !== urgent?.url);
     ticker.append(node('b', '', 'TECH NEWS'));
@@ -1962,12 +2033,14 @@ export function initTV({ api, setAudioDuck }) {
     void refreshWeather();
     void refreshWatch();
     void refreshNews();
+    void refreshClosings();
     void refreshWeek();
     newsRefresh = setInterval(refreshNews, 2 * 60_000);
     weekRefresh = setInterval(refreshWeek, 30 * 60_000);
     watchRefresh = setInterval(refreshWatch, 5 * 60_000);
     weatherRefresh = setInterval(refreshWeather, 15 * 60_000);
     powerRefresh = setInterval(refreshPower, 5 * 60_000);
+    closingsRefresh = setInterval(refreshClosings, 5 * 60_000);
   }
   function stop() {
     diag.stop();
@@ -1975,6 +2048,7 @@ export function initTV({ api, setAudioDuck }) {
     ++newsVersion;
     ++weekVersion;
     clearInterval(newsRefresh);
+    clearInterval(closingsRefresh);
     clearInterval(weekRefresh);
     sound.stop();
     clearTimeout(nameTimer);

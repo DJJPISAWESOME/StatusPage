@@ -407,3 +407,36 @@ export function fixtureTides() {
     }))
   };
 }
+
+// SYNTHETIC closings for the preview: one East Bay delay and one elsewhere. Not real.
+export function fixtureClosings() {
+  const entries = [
+    {
+      section: 'SCHOOLS - PUBLIC',
+      town: 'Bristol',
+      name: 'Example Bristol Warren schools (preview)',
+      status: '2 Hour Delay',
+      kind: 'delayed',
+      home: true
+    },
+    {
+      section: 'SCHOOLS - PUBLIC',
+      town: 'Cranston',
+      name: 'Example Cranston schools (preview)',
+      status: 'Closed',
+      kind: 'closed',
+      home: false
+    }
+  ];
+  return {
+    available: true,
+    source: 'Rhode Island Broadcasters Association',
+    url: 'https://www.ribroadcasters.com/news_and_events/closings_delays/',
+    updated: 'MONDAY, NOV 30 AT 6:09 AM',
+    count: entries.length,
+    schoolCount: 2,
+    home: entries.filter(e => e.home),
+    entries,
+    checkedAt: new Date().toISOString()
+  };
+}
