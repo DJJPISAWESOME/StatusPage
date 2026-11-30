@@ -60,7 +60,7 @@ Channels rotate every three minutes. Select a channel name to jump to it. **Next
 
 | Channel | What it shows |
 |---|---|
-| **Services** | A verdict ("1 outage and 2 degraded services"), then a card for each affected service: the incident, the latest provider update, the stage, the start time and the affected components. Next to the cards: every service with a 7-day history bar, and a side column listing failed checks, maintenance, problems this week, notices outside the US, and this display's network. Issue cards page when there are more than fit. |
+| **Services** | A verdict ("1 outage and 2 degraded services") above two views. **Layer stack:** the 32 services as chips in four layers, from Classroom apps down through Identity, devices & productivity and Cloud, CDN & email to Network & DNS; each chip has a 7-day history bar, and a layer with a problem lights up with a one-line summary. Layers show where trouble sits, not proven cause. **Spotlight:** one issue at a time with the provider's latest update quoted, its layer, how long it has been open, its stage, what it affects and when it was updated, plus a queue of the other issues. Below: coming maintenance, failed checks, problems resolved this week and notices outside the US. |
 | **Weather** | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI temperature outlook:** ECMWF AIFS vs NOAA AIGFS with a table of daily highs. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts, coast & sky:** NWS alerts, NOAA tides (Providence), Narragansett Bay waves, UV and sun times. |
 | **Power** | Appears only while the regional utility reports outages: Rhode Island Energy for RI, National Grid for MA and NY. It shows the official affected-customer count and the utility's outage map. A regional total is not proof that a particular address has lost power. |
 | **Network** | **Diagnostics** measured by the display itself: latency every 5 seconds (median, p95, jitter, loss), DNS over HTTPS timing for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and an event log. Then **Your ASNs**, **Upstream watch** and **North America**: RIPE RIS routing observations and Cloudflare Radar outage, route-leak and hijack reports for AS25710, AS32145 and AS402280. AS402280 is being launched; see [Network launch](#network-launch). There is no speed test. Routing detections do not prove customer impact. |
@@ -94,11 +94,15 @@ Breaking stories appear on screen in this order: Rhode Island, national, then te
 
 Ordinary news, a single outlet's headline, and everyday crashes, fires and politics never sound.
 
-A major story plays an original synthesized sounder and reads the headline aloud ("Breaking local news", "Breaking news" or "Breaking from the Signal Desk"). **The radio is muted for the whole announcement** and then restored. The sounder is about 6 seconds. A bell buoy tolls twice over a soft sea wash, then come a sub-bass impact, a teletype pulse, a low brass swell, a rising brass call over a timpani roll, and a full brass finale with the bell ringing once more. It runs through a compressor and limiter at about broadcast loudness (−13 LUFS).
+A major story plays an original synthesized sounder and reads the headline aloud ("Breaking local news", "Breaking news" or "Breaking from the Signal Desk"). **The radio is muted for the whole announcement** and then restored. The sounder is about 8 seconds: the ocean (a low rumble, two waves rolling in and surf hiss) fades as a bell rings three pairs of ship's bells. It runs through a compressor and limiter at about broadcast loudness (−13 LUFS).
 
 - **When:** weekdays from 7 AM to 6 PM Eastern. At other times and on weekends the story only appears on screen.
 - **Limits:** each story plays once, at most once every 15 minutes and three times an hour, and only within two hours of publication.
 - **Settings:** the schedule is `SOUND_SCHEDULE` in `public/board-sound.js`. The **Sound alerts** button turns off all board sound.
+
+### Ship's bells on the hour
+
+At the top of each hour during sound hours, the board rings ship's bells with the radio lowered. Bells are rung in pairs and the count cycles every four hours: 12:00, 4:00 and 8:00 ring four pairs (eight bells); 1:00, 5:00 and 9:00 ring one pair; 2:00 two pairs; 3:00 three pairs. The **Sound alerts** button turns them off with everything else.
 
 ### ABC News on the hour
 

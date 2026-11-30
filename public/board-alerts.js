@@ -10,46 +10,44 @@ export function preferredAlertVoice(voices=[]){
   };
   return voices.filter(voice=>/^en(?:[-_]|$)/i.test(voice.lang)).sort((a,b)=>score(b)-score(a))[0]||null;
 }
-// Original breaking-news sounder, synthesized in the browser: a cinematic network-news open.
-// Sub-bass impacts with a pitch drop and a noise "drum" body, an urgent teletype pulse, a low
-// D-minor brass "braam" whose filter opens, a rising call over a timpani roll, and a full
-// D-major brass chord over four octaves with a second impact and a cymbal-like wash.
-// Brass voices are doubled, detuned saw waves through a sweeping lowpass. Everything runs
-// through a compressor with makeup gain so it is loud without clipping.
-const brass=(frequency,at,length,peak,sweep=[300,2600,.35])=>[-6,6].map(detune=>({frequency,detune,at,length,type:'sawtooth',peak,attack:.06,sweep}));
-const impact=(at,peak=1)=>[
-  {frequency:36.7,glide:3,at,length:1.8,type:'sine',peak:.9*peak,attack:.005},
-  {frequency:73.4,glide:2,at,length:.7,type:'sine',peak:.35*peak,attack:.005},
-  {type:'noise',at,length:.5,peak:.55*peak,attack:.002,sweep:[1400,180,.4]}
-];
-// A bell buoy: a struck bell with inharmonic partials (hum, prime, minor third, fifth, octave
-// and upper partials), each decaying at its own rate, plus the click of the clapper.
-const BELL=[[.5,.3,1.4],[1,1,1],[1.19,.42,.8],[1.5,.3,.7],[2,.45,.55],[2.51,.22,.45],[2.99,.18,.38],[4.18,.1,.28],[5.43,.06,.2]];
+// Original sounder, synthesized in the browser: a bell rung as ship's bells. The bell is built
+// from inharmonic partials (hum, prime, minor third, fifth, octave and upper partials), each
+// decaying at its own rate, plus the click of the clapper. Breaking news rings three urgent
+// pairs over a soft sea wash; the top of the hour rings the hour's ship's bells. Everything
+// runs through a compressor and limiter so it is loud without clipping.
+const BELL=[[.5,.3,1.1],[1,1,1],[1.19,.42,.8],[1.5,.3,.7],[2,.45,.55],[2.51,.22,.45],[2.99,.18,.38],[4.18,.1,.28],[5.43,.06,.2]];
 const bell=(fundamental,at,peak,decay)=>[
   ...BELL.map(([ratio,amp,fade])=>({frequency:fundamental*ratio,at,length:decay*fade,type:'sine',peak:peak*amp,attack:.002})),
-  {type:'noise',at,length:.04,peak:peak*.5,attack:.001,sweep:[2500,6000,.03],highpass:true}
+  {type:'noise',at,length:.04,peak:peak*.45,attack:.001,sweep:[2500,6000,.03],highpass:true}
 ];
-// Sea wash under the opening bells: soft noise swelling and falling through a low filter.
-const wash={type:'noise',at:0,length:1.6,peak:.12,attack:.6,sweep:[300,900,1.2]};
-const T=1.05; // The cinematic open starts after the bell buoy tolls twice.
+// Ship's bells: strikes rung in pairs (ding-ding), a short gap inside a pair and a longer one
+// between pairs, with an odd final single when the count is odd.
+export function bellStrikes(count){
+  const times=[];let at=0;
+  for(let i=0;i<count;i++){times.push(at);at+=i%2===0?.42:1.05;}
+  return times;
+}
+/** Bell notes for `count` strikes over a soft sea wash. */
+export function shipsBells(count,{wash=true,force=1}={}){
+  const times=bellStrikes(count),end=times.at(-1)||0;
+  return [
+    ...(wash?[{type:'noise',at:0,length:end+2.2,peak:.09,attack:1,sweep:[260,700,2]}]:[]),
+    ...times.flatMap((at,i)=>bell(392,at,.34*force*(i%2?.82:1),2))
+  ];
+}
+// The ocean before the bells: a low rumble, two waves rolling in and breaking (noise swelling
+// as its filter opens), and surf hiss. Each fades away as the bells begin.
+const OCEAN=[
+  {type:'noise',at:0,length:3.4,peak:.2,attack:.8,sweep:[110,220,1]},
+  {type:'noise',at:0,length:2.6,peak:.32,attack:1.1,sweep:[250,1100,1]},
+  {type:'noise',at:1.15,length:2.5,peak:.24,attack:.85,sweep:[300,1300,.8]},
+  {type:'noise',at:.6,length:2.7,peak:.06,attack:.9,sweep:[3000,5200,1.4],highpass:true}
+];
+const BELLS_AT=2.3;
+const later=(notes,by)=>notes.map(note=>({...note,at:note.at+by}));
 export const STINGS={
-  full:[
-    wash,...bell(293.7,0,.32,3),...bell(293.7,.55,.22,2.6),
-    ...impact(T),
-    // Teletype pulse: da-da-dit, da-da-dit-dit (D5).
-    ...[.12,.2,.28,.44,.52,.6,.68].map(at=>({frequency:587.3,at:T+at,length:.05,type:'square',peak:.09})),
-    // Braam: low D minor, filter opening as it swells.
-    ...[73.4,110,146.8,174.6,220].flatMap(frequency=>brass(frequency,T+.8,1.15,.075,[180,1900,.7])),
-    ...impact(T+.8,.75),
-    // Rising call: D3 F3 A3 D4, over a timpani roll (D2) that builds into the finale.
-    ...[[146.8,1.62],[174.6,1.76],[220,1.9],[293.7,2.04]].flatMap(([frequency,at])=>brass(frequency,T+at,.24,.11,[400,3000,.12])),
-    ...Array.from({length:8},(_,i)=>({frequency:73.4,at:T+1.66+i*.065,length:.14,type:'sine',peak:.18+i*.05,attack:.004})),
-    // Finale: D major from D2 to F#4, an impact, a cymbal-like wash and the buoy bell once more.
-    ...[73.4,110,146.8,185,220,293.7,370].flatMap(frequency=>brass(frequency,T+2.2,2,.06,[500,3400,.25])),
-    ...impact(T+2.2),
-    {type:'noise',at:T+2.2,length:1.9,peak:.16,attack:.01,sweep:[9000,5000,1.5],highpass:true},
-    ...bell(587.3,T+2.25,.16,1.7)
-  ]
+  // Breaking news: the ocean, fading as three urgent pairs of ship's bells ring.
+  full:[...OCEAN,...later(shipsBells(6,{wash:false}),BELLS_AT)]
 };
 const noiseBuffers=new WeakMap();
 function noiseBuffer(ctx){let buffer=noiseBuffers.get(ctx);if(!buffer){buffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;noiseBuffers.set(ctx,buffer);}return buffer;}
@@ -97,6 +95,7 @@ export function createBoardAlerts({setDuckGain,button,host=globalThis,onNewscast
     busy=true;let finished=false;const item=queue.shift(),version=generation;
     if(item.kind==='breaking')return breaking(item,version);
     if(item.kind==='newscast')return newscast(item,version);
+    if(item.kind==='bells'){const notes=shipsBells(item.count,{wash:false});duck();play(notes);timer=setTimeout(()=>{if(version!==generation)return;busy=false;restore();timer=setTimeout(next,250);},Math.max(...notes.map(n=>n.at+n.length))*1000);return;}
     const notes=tones[item.to]||tones.unknown;
     if(context?.state==='running')duck();
     if(context?.state==='running')notes.forEach((frequency,i)=>{const osc=context.createOscillator(),gain=context.createGain(),start=context.currentTime+i*.18;osc.type='sine';osc.frequency.value=frequency;gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(.12,start+.02);gain.gain.exponentialRampToValueAtTime(.001,start+.16);osc.connect(gain);gain.connect(context.destination);osc.start(start);osc.stop(start+.18);oscillators.push(osc);osc.onended=()=>{osc.disconnect();gain.disconnect();oscillators=oscillators.filter(x=>x!==osc);};});
@@ -141,5 +140,5 @@ export function createBoardAlerts({setDuckGain,button,host=globalThis,onNewscast
     },stingLength(item.style)*1000+150);
   }
   button.onclick=()=>{enabled=!enabled;try{host.localStorage.setItem('signal:board-audio',enabled?'on':'off');}catch{}if(enabled)unlock();else cancel();paint();};paint();
-  return {newscast(cast){if(!active||!enabled||!cast?.audio||playing||queue.some(x=>x.kind==='newscast'))return false;queue.push({kind:'newscast',cast});next();return true;},stopNewscast(){playing?.stop();},start(){active=true;host.speechSynthesis?.getVoices?.();unlock();},stop(){active=false;cancel();void context?.suspend().catch(()=>{});},breaking(story,style){if(!active||!enabled||!STINGS[style]||!story?.title)return;queue=queue.filter(x=>x.kind!=='breaking');queue.unshift({kind:'breaking',story,style});next();},announce(changes){if(!active||!enabled)return;for(const change of changes){const i=queue.findIndex(x=>x.name===change.name);if(i>=0)queue[i]=change;else queue.push(change);}queue=queue.slice(-32);next();}};
+  return {bells(count){if(!active||!enabled||!(count>0)||queue.some(x=>x.kind==='bells'))return;queue.push({kind:'bells',count});next();},newscast(cast){if(!active||!enabled||!cast?.audio||playing||queue.some(x=>x.kind==='newscast'))return false;queue.push({kind:'newscast',cast});next();return true;},stopNewscast(){playing?.stop();},start(){active=true;host.speechSynthesis?.getVoices?.();unlock();},stop(){active=false;cancel();void context?.suspend().catch(()=>{});},breaking(story,style){if(!active||!enabled||!STINGS[style]||!story?.title)return;queue=queue.filter(x=>x.kind!=='breaking');queue.unshift({kind:'breaking',story,style});next();},announce(changes){if(!active||!enabled)return;for(const change of changes){const i=queue.findIndex(x=>x.name===change.name);if(i>=0)queue[i]=change;else queue.push(change);}queue=queue.slice(-32);next();}};
 }

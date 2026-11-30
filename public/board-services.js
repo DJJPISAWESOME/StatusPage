@@ -77,3 +77,29 @@ export function until(value, now = Date.now(), timeZone) {
   // A bare weekday is ambiguous a week or more out, so add the date.
   return new Date(time).toLocaleString([], { weekday: 'short', ...(ms > 6 * 86400000 ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
 }
+
+// The Services channel's layer stack, top to bottom: what people use down to how traffic
+// leaves the building. A layer shows where trouble sits, not proven cause: Signal does not
+// know which apps run on which cloud or CDN.
+export const LAYERS = Object.freeze([
+  { id: 'apps', name: 'Classroom apps', detail: 'What students and teachers use', ids: ['i-ready', 'hmh', 'follett', 'incidentiq', 'clever', 'seesaw', 'imagine-learning', 'finalsite'] },
+  { id: 'identity', name: 'Identity, devices & productivity', detail: 'Sign-in, device management, mail and docs', ids: ['jamf', 'duo', 'adobe-cc', 'google-workspace', 'apple-services', 'apple-developer', 'openai', 'dexcom'] },
+  { id: 'cloud', name: 'Cloud, CDN & email', detail: 'Where apps are hosted and delivered from', ids: ['aws', 'azure', 'google-cloud', 'oracle-cloud', 'ibm-cloud', 'akamai', 'fastly', 'bunny-net', 'cachefly', 'mimecast', 'wasabi'] },
+  { id: 'network', name: 'Network & DNS', detail: 'How traffic leaves the building', ids: ['cloudflare', 'tailscale', 'quad9', 'dnsfilter', 'meraki'] }
+]);
+/** The layer a service belongs to; services not listed fall back by catalog category. */
+export function layerOf(service) {
+  return LAYERS.find(layer => layer.ids.includes(service.id)) || LAYERS[service.category === 'infrastructure' ? 2 : 1];
+}
+/** Services grouped by layer, in layer order, each layer keeping the catalog's order. */
+export function servicesByLayer(services) {
+  return LAYERS.map(layer => ({ layer, services: services.filter(service => layerOf(service) === layer) }));
+}
+/** "3h 12m" for an elapsed time, "45m" under an hour, "2d 4h" over a day. */
+export function elapsed(value, now = Date.now()) {
+  const minutes = Math.floor((now - Date.parse(value)) / 60000);
+  if (!Number.isFinite(minutes) || minutes < 0) return null;
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return `${Math.floor(minutes / 1440)}d ${Math.floor(minutes % 1440 / 60)}h`;
+}

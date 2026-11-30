@@ -1,10 +1,10 @@
-import { servicePageDuration, serviceSlot, boardSummary, issuePages, ago, until } from './board-services.js';
+import { servicePageDuration, serviceSlot, boardSummary, issuePages, ago, until, servicesByLayer, layerOf, elapsed } from './board-services.js';
 import { renderPowerMap } from './power-map.js';
 import { appendNetworkFeed, visibleNetworkASNs, asnLabel, launchTransitions } from './network-report.js';
 import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, restOfDay, modelDailyHighs, weekWatch, localParts } from './board-weather.js';
 import { renderNetworkWatch } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
-import { breakingMode, createBreakingGate } from './board-sound.js';
+import { breakingMode, createBreakingGate, hourBells } from './board-sound.js';
 import { newscastDue, createNewscastLog } from './board-newscast.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
@@ -78,7 +78,8 @@ export function initTV({ api, setAudioDuck }) {
   let servicePage = 0, serviceTimelineSlot = 0;
   // Each issue card needs room for its title, latest update and facts.
   const layoutHeight = () => window.innerHeight / (Number(screen.style.zoom) || 1);
-  const pageSize = () => window.innerWidth < 700 ? 3 : layoutHeight() < 850 ? 2 : 3;
+  // The spotlight shows one issue per page.
+  const pageSize = () => 1;
   const summary = () => boardSummary(snapshot?.services || []);
   const pagedServices = () => issuePages(summary().issues, pageSize());
   const pageCount = () => pagedServices().length;
@@ -165,66 +166,107 @@ export function initTV({ api, setAudioDuck }) {
     const view = summary(), list = snapshot?.services || [];
     servicePage %= pageCount();
     if(active&&sceneId==='services'&&document.querySelector('[data-tv-channel=services] .tv-channel-progress')?.childElementCount!==pageCount()*4){serviceTimelineSlot=serviceSlot(current().ms-(deadline-Date.now()),current().ms,pageCount());servicePage=serviceTimelineSlot%pageCount();buildChannelProgress();}
-    const wall = node('div', 'mc-services');
+    const wall = node('div', 'mc-services mc-stack-view');
 
-    // Left: what needs attention. Its header is the verdict, so page changes animate it.
-    const left = node('section', 'mc-attention tv-issues'); left.setAttribute('aria-label', 'Needs attention');
+    // Top: the verdict, with paging between spotlighted issues.
     const verdict = node('header', `tv-heading tv-verdict tv-tone-${view.verdict.tone}`);
     const icon = node('span', 'tv-verdict-icon', STATUS_ICON[view.verdict.tone]); icon.setAttribute('aria-hidden', 'true');
     const words = node('div', 'tv-verdict-words');
     const checked = list.map(s => Date.parse(s.lastSuccessAt)).filter(Number.isFinite);
     const freshest = checked.length ? new Date(Math.max(...checked)).toISOString() : null;
-    words.append(node('h1', 'tv-title', view.verdict.title), node('p', 'tv-subtitle', [view.verdict.detail, freshest ? `checked ${ago(freshest)}` : null, pageCount() > 1 ? `ISSUES PAGE ${servicePage + 1} OF ${pageCount()}` : null].filter(Boolean).join(' · ')));
+    words.append(node('h1', 'tv-title', view.verdict.title), node('p', 'tv-subtitle', [view.verdict.detail, freshest ? `checked ${ago(freshest)}` : null].filter(Boolean).join(' · ')));
     verdict.append(icon, words);
     if (pageCount() > 1) {
       const paging = node('div', 'tv-paging');
-      const previous = node('button', '', '←'); previous.type = 'button'; previous.setAttribute('aria-label', 'Previous issues page'); previous.onclick = () => turnPage(-1);
-      const nextPage = node('button', '', '→'); nextPage.type = 'button'; nextPage.setAttribute('aria-label', 'Next issues page'); nextPage.onclick = () => turnPage();
+      const previous = node('button', '', '←'); previous.type = 'button'; previous.setAttribute('aria-label', 'Previous issue'); previous.onclick = () => turnPage(-1);
+      const nextPage = node('button', '', '→'); nextPage.type = 'button'; nextPage.setAttribute('aria-label', 'Next issue'); nextPage.onclick = () => turnPage();
       paging.append(previous, nextPage); verdict.append(paging);
     }
-    left.append(verdict);
-    const pageIssues = pagedServices()[servicePage];
-    if (pageIssues.length) for (const issue of pageIssues) left.append(issueCard(issue));
-    else {
+
+    // Left: the layer stack. A layer lights up when anything in it is affected.
+    const issueOf = new Map(view.issues.map(issue => [issue.service.id, issue]));
+    const stack = node('section', 'mc-stack'); stack.setAttribute('aria-label', 'Services by layer');
+    const spotId = pagedServices()[servicePage]?.[0]?.service.id;
+    for (const { layer, services: members } of servicesByLayer(list)) {
+      const affected = members.filter(service => issueOf.has(service.id));
+      const unknown = members.filter(service => status(service) === 'unknown');
+      const worst = ['outage', 'degraded', 'maintenance'].find(state => affected.some(service => issueOf.get(service.id).state === state));
+      const row = node('section', `mc-layer${worst ? ` mc-layer-hot tv-${worst}` : ''}`); row.dataset.layer = layer.id;
+      const head = node('header', 'mc-layer-head'); head.append(node('h2', '', layer.name), node('small', '', layer.detail)); row.append(head);
+      const chips = node('ul', 'mc-chips-row');
+      for (const service of members) {
+        const state = status(service), chip = node('li', `tv-tile mc-chip-svc tv-${state}${service.id === spotId ? ' mc-spot' : ''}`);
+        const dot = node('i', 'mc-dot', STATUS_ICON[state]); dot.setAttribute('aria-hidden', 'true');
+        const history = weekBar(service.id);
+        chip.append(dot, node('span', 'tv-tile-name', service.name), history.bar);
+        chip.title = `${names[state]}${history.label ? ` · 7 days ${history.label}` : ''}${service.incidents?.[0]?.title ? ` · ${service.incidents[0].title}` : ''}`;
+        chips.append(chip);
+      }
+      row.append(chips);
+      const lead = service => { const issue = issueOf.get(service.id), incident = (service.incidents || []).find(i => i.impact === issue.state) || service.incidents?.[0]; return `${service.name}: ${incident?.title || names[issue.state]}`; };
+      const summaryText = affected.length ? affected.map(lead).join(' · ') : unknown.length ? `${unknown.map(s => s.name).join(', ')} unconfirmed · others operational` : `All ${members.length} operational`;
+      row.append(node('p', `mc-layer-why${affected.length ? '' : unknown.length ? ' mc-why-unknown' : ' mc-why-ok'}`, summaryText));
+      stack.append(row);
+    }
+    stack.append(node('p', 'mc-foot', week ? 'Layers show where trouble sits, not proven cause. Bars under each name: the last 7 days.' : 'Layers show where trouble sits, not proven cause. Loading 7-day history…'));
+
+    // Right: the spotlight on one issue at a time, with the queue of the others.
+    const spot = node('section', 'mc-spotlight tv-issues'); spot.setAttribute('aria-label', 'Issue in focus');
+    const focus = pagedServices()[servicePage]?.[0];
+    if (focus) {
+      const { service, state } = focus, incidents = service.incidents || [];
+      const lead = incidents.find(i => i.impact === state) || incidents.find(i => i.impact !== 'operational') || incidents[0];
+      const card = node('article', `tv-issue mc-focus tv-${state}`);
+      const top = node('header', 'mc-focus-top'); top.append(node('strong', 'tv-issue-service', service.name), node('span', 'tv-pill', names[state]));
+      card.append(top, node('p', 'mc-focus-layer', `${layerOf(service).name} layer`));
+      const affectedNames = (service.affected || []).map(c => c.name);
+      card.append(node('h3', 'tv-issue-title', lead?.title || (affectedNames.length ? `${affectedNames.slice(0, 3).join(', ')} ${state === 'maintenance' ? 'in maintenance' : 'affected'}` : `${names[state]} reported by the provider`)));
+      const body = lead?.body || (lead ? '' : affectedNames.length ? `The provider marks ${affectedNames.join(', ')} as ${names[state].toLowerCase()} but has not posted an incident.` : 'The provider has not posted details yet.');
+      if (body) card.append(node('blockquote', 'tv-issue-body mc-quote', body));
+      const facts = node('dl', 'mc-focus-facts');
+      const fact = (label, value) => { if (!value) return; const item = node('div', ''); item.append(node('dt', '', label), node('dd', '', value)); facts.append(item); };
+      fact(lead?.kind === 'maintenance' ? 'Window' : 'Open for', lead?.startedAt ? elapsed(lead.startedAt) : null);
+      fact('Stage', sentence(lead?.status));
+      const parts = lead?.components?.length ? lead.components : affectedNames;
+      const total = lead?.componentCount || service.affectedCount || parts.length;
+      fact('Affects', parts.length ? `${parts.slice(0, 3).join(', ')}${total > Math.min(3, parts.length) ? ` +${total - Math.min(3, parts.length)}` : ''}` : null);
+      fact('Updated', lead?.updatedAt ? ago(lead.updatedAt) : service.lastSuccessAt ? `checked ${ago(service.lastSuccessAt)}` : null);
+      if (service.held) fact('Check', `failed · status from ${ago(service.lastSuccessAt)}`);
+      card.append(facts);
+      spot.append(card);
+    } else {
       const calm = node('div', 'tv-calm');
       const blind = list.length && view.counts.unknown === list.length;
       calm.classList.toggle('tv-calm-unknown', !!blind || !list.length);
-      calm.append(node('strong', '', !list.length ? 'Waiting for the first status check' : blind ? 'No current status to show' : view.counts.unknown ? 'No active incidents among confirmed services' : 'No active incidents affecting US users'), node('span', '', !list.length ? 'Status appears here within a minute.' : blind ? 'Every check is too old or failing. Reasons are listed on the right; the board updates as soon as checks succeed.' : view.counts.unknown ? 'Services that can’t be confirmed are listed on the right with the reason.' : 'Providers are reporting normal service.'));
-      left.append(calm);
+      calm.append(node('strong', '', !list.length ? 'Waiting for the first status check' : blind ? 'No current status to show' : view.counts.unknown ? 'No active incidents among confirmed services' : 'No active incidents affecting US users'), node('span', '', !list.length ? 'Status appears here within a minute.' : blind ? 'Every check is failing or out of date.' : `All ${view.counts.operational} confirmed services are operational.`));
+      spot.append(calm);
+    }
+    if (view.issues.length > 1) {
+      const queue = node('ol', 'mc-queue'); queue.setAttribute('aria-label', `Issues · ${servicePage + 1} of ${pageCount()}`);
+      view.issues.forEach(({ service, state }, i) => {
+        const item = node('li', `tv-${state}${i === servicePage ? ' mc-queue-current' : ''}`);
+        const button = node('button', ''); button.type = 'button'; button.setAttribute('aria-label', `Show ${service.name}`);
+        button.append(node('i', 'mc-dot', STATUS_ICON[state]), node('span', '', service.name), node('small', '', names[state]));
+        button.onclick = () => { servicePage = i; changePage(services); };
+        item.append(button); queue.append(item);
+      });
+      spot.append(queue);
     }
 
-    // Middle: every service with its 7-day history.
-    const middle = node('section', 'mc-all tv-all'); middle.setAttribute('aria-label', 'All services');
-    const head = node('header', 'mc-panel-head'); head.append(node('h2', '', `All ${list.length} services`));
-    const legend = node('span', 'mc-legend', '7 days: '); for (const [state, label] of [['operational', 'up'], ['degraded', 'degraded'], ['outage', 'outage'], ['maintenance', 'maint.'], ['unknown', 'no data']]) { const key = node('span', ''); key.append(node('i', `mc-week-${state}`), document.createTextNode(label)); legend.append(key); }
-    head.append(legend); middle.append(head);
-    const order = ['outage', 'degraded', 'maintenance', 'unknown', 'operational'];
-    const rows = node('ul', 'tv-tiles mc-rows');
-    for (const service of [...list].sort((a, b) => order.indexOf(status(a)) - order.indexOf(status(b)) || a.name.localeCompare(b.name))) {
-      const state = status(service), row = node('li', `tv-tile tv-${state}`);
-      const dot = node('i', 'mc-dot', STATUS_ICON[state]); dot.setAttribute('aria-hidden', 'true');
-      const history = weekBar(service.id);
-      row.append(dot, node('span', 'tv-tile-name', service.name), node('small', '', state === 'operational' && !service.held ? '' : service.held && state !== 'unknown' ? `${names[state]} · retrying` : names[state]), history.bar, node('span', 'mc-pct', history.label));
-      row.title = service.error || service.incidents?.[0]?.title || names[state];
-      rows.append(row);
-    }
-    middle.append(rows, node('p', 'mc-foot', week ? '7-day share of time in each state since history began. Percent = time operational while confirmed.' : 'Loading 7-day history…'));
-
-    // Right: context that explains the picture.
-    const right = node('aside', 'mc-side tv-notes');
+    // Bottom: context that explains the picture.
+    const notes = node('aside', 'mc-context tv-notes');
     const more = (count, shown) => count > shown ? `+${count - shown} more` : '';
-    if (view.unconfirmed.length) right.append(noteBox(`Can't confirm · ${view.unconfirmed.length}`, 'unknown', view.unconfirmed.slice(0, 3).map(({ service }) => [service.name, `${service.error || 'Last check is too old to trust.'}${service.lastSuccessAt ? ` Last confirmed ${ago(service.lastSuccessAt)}.` : ''}`]), more(view.unconfirmed.length, 3)));
-    if (view.upcoming.length) right.append(noteBox('Coming up', 'maintenance', view.upcoming.slice(0, 3).map(({ service, item }) => [service.name, `${item.title} · ${until(item.scheduledFor || item.startedAt, Date.now(), WARREN.timezone) || 'time not given'}`]), more(view.upcoming.length, 3)));
+    if (view.upcoming.length) notes.append(noteBox('Coming up', 'maintenance', view.upcoming.slice(0, 2).map(({ service, item }) => [service.name, `${item.title} · ${until(item.scheduledFor || item.startedAt, Date.now(), WARREN.timezone) || 'time not given'}`]), more(view.upcoming.length, 2)));
+    if (view.unconfirmed.length) notes.append(noteBox(`Can't confirm · ${view.unconfirmed.length}`, 'unknown', view.unconfirmed.slice(0, 2).map(({ service }) => [service.name, `${service.error || 'Last check is too old to trust.'}${service.lastSuccessAt ? ` Last confirmed ${ago(service.lastSuccessAt)}.` : ''}`]), more(view.unconfirmed.length, 2)));
     const resolved = resolvedThisWeek(list);
-    if (resolved.length) right.append(noteBox('Resolved this week', 'resolved', resolved.slice(0, 5).map(({ service, state, ms }) => [service.name, `${names[state]} ${duration(ms)}`]), more(resolved.length, 5)));
-    if (view.notices.length) right.append(noteBox('Outside the US · not counted', 'abroad', view.notices.slice(0, 3).map(({ service, item }) => [service.name, item.title]), more(view.notices.length, 3)));
-    if (network) right.append(noteBox('This display', 'network', [['Edge', [network.colo ? `Cloudflare ${network.colo}` : null, network.protocol].filter(Boolean).join(' · ') || 'Not available'], ['Network', network.asn ? `AS${network.asn} · ${network.asOrganization || 'name unavailable'}` : 'Not available']]));
-    if (!right.childElementCount) right.append(noteBox('All quiet', 'resolved', [['Nothing scheduled', 'No maintenance, notices or failed checks right now.']]));
+    if (resolved.length) notes.append(noteBox('Resolved this week', 'resolved', resolved.slice(0, 2).map(({ service, state, ms }) => [service.name, `${names[state]} ${duration(ms)}`]), more(resolved.length, 2)));
+    if (view.notices.length) notes.append(noteBox('Outside the US · not counted', 'abroad', view.notices.slice(0, 2).map(({ service, item }) => [service.name, item.title]), more(view.notices.length, 2)));
+    if (!notes.childElementCount) notes.append(noteBox('All quiet', 'resolved', [['Nothing scheduled', 'No maintenance, notices or failed checks right now.']]));
 
-    wall.append(left, middle, right);
+    wall.append(verdict, stack, spot, notes);
     content.replaceChildren(wall);
-    // Displays differ in size and scaling: shorten incident text until the column fits.
-    for (const step of ['tv-tight', 'tv-tighter']) { if (!active || left.scrollHeight <= left.clientHeight + 1) break; left.classList.add(step); }
+    // Displays differ in size and scaling: shorten the quoted update until the spotlight fits.
+    for (const step of ['tv-tight', 'tv-tighter']) { if (!active || spot.scrollHeight <= spot.clientHeight + 1) break; spot.classList.add(step); }
   }
 
   // The Signal Desk: tech news from /api/news. Breaking stories come only from official and
@@ -653,7 +695,14 @@ export function initTV({ api, setAudioDuck }) {
     clearTimeout(timer); timer = setTimeout(next, scene.ms);
     tick();
   }
-  function tick() { if (!active) return; ribbon(); if(sceneId==='weather'){if(renderedWeatherHour!==Math.floor(Date.now()/3600000))weather();else updateWeatherTime();} if(sceneId==='network'&&Date.now()>=networkDeadline){rememberNextReport();networkPage=(networkPage+1)%networkPages.length;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;changePage(connection);} if(sceneId==='network'&&networkPage>=2&&Date.now()>=reportDeadline)turnReport(); if (sceneId === 'services') { const duration=current().ms,slot=serviceSlot(duration-(deadline-Date.now()),duration,pageCount());if(slot!==serviceTimelineSlot){servicePage=(servicePage+slot-serviceTimelineSlot+pageCount()*4)%pageCount();serviceTimelineSlot=slot;changePage(services);} } if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn(); if (sceneId === 'news' && Date.now() >= newsDeadline) { newsPage = (newsPage + 1) % newsPages.length; newsDeadline = Date.now() + channelStep('news'); changePage(newsDesk); } updatePageProgress(); const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('tv-next').textContent = $('tv-countdown').textContent = `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; $('tv-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone }); $('tv-clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone }); }
+  // Ship's bells at the top of each hour during sound hours, once per hour.
+  let bellsRungAt = 0;
+  function ringHour() {
+    const now = Date.now(), hour = Math.floor(now / 3600000), count = hourBells(now);
+    if (!count || bellsRungAt === hour || breakingMode(now) !== 'full') return;
+    bellsRungAt = hour; sound.bells(count);
+  }
+  function tick() { if (!active) return; ribbon(); ringHour(); if(sceneId==='weather'){if(renderedWeatherHour!==Math.floor(Date.now()/3600000))weather();else updateWeatherTime();} if(sceneId==='network'&&Date.now()>=networkDeadline){rememberNextReport();networkPage=(networkPage+1)%networkPages.length;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;changePage(connection);} if(sceneId==='network'&&networkPage>=2&&Date.now()>=reportDeadline)turnReport(); if (sceneId === 'services') { const duration=current().ms,slot=serviceSlot(duration-(deadline-Date.now()),duration,pageCount());if(slot!==serviceTimelineSlot){servicePage=(servicePage+slot-serviceTimelineSlot+pageCount()*4)%pageCount();serviceTimelineSlot=slot;changePage(services);} } if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn(); if (sceneId === 'news' && Date.now() >= newsDeadline) { newsPage = (newsPage + 1) % newsPages.length; newsDeadline = Date.now() + channelStep('news'); changePage(newsDesk); } updatePageProgress(); const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('tv-next').textContent = $('tv-countdown').textContent = `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; $('tv-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone }); $('tv-clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone }); }
   function next() { const wasTest=powerTest;if(sceneId==='network')rememberNextReport(); const scenes = available(), at = scenes.findIndex(s => s.id === sceneId); sceneId = scenes[(at + 1) % scenes.length].id;if(wasTest)powerTest=false; draw(); }
   async function refreshPower() {
     if (!active) return;

@@ -121,13 +121,14 @@ test('the newscast plays at :00/:30 only for a major ABC-covered national or tec
   assert.deepEqual(createNewscastLog({ getItem: k => data.get(k) ?? null }).played, [cast.audio]);
 });
 
-test('the spoken intro names the desk, and the sounder is a short cinematic open', () => {
+test('the spoken intro names the desk, and the sounder is a ringing bell buoy', () => {
   assert.match(spokenBreaking({ desk: 'local', title: 'T', source: 'WPRI 12' }), /^Breaking local news\. T\. Reported by WPRI 12\.$/);
   assert.match(spokenBreaking({ desk: 'national', title: 'T', source: 'NPR' }), /^Breaking news\./);
   assert.match(spokenBreaking({ title: 'T', source: 'X' }), /^Breaking from the Signal Desk\./);
   const length = stingLength('full');
-  assert.ok(length > 3 && length < 6.5, `length ${length}`);
-  assert.ok(STINGS.full.filter(n => n.type === 'sine' && Math.abs(n.frequency - 293.7) < .1 && n.at < 1).length >= 2, 'opens with the bell buoy tolling twice');
-  assert.ok(STINGS.full.some(n => n.frequency < 40), 'has a sub-bass impact');
-  assert.ok(STINGS.full.some(n => n.type === 'noise'), 'has a drum-like noise body');
+  assert.ok(length > 5 && length < 8, `length ${length}`);
+  const strikes = new Set(STINGS.full.filter(n => n.type === 'sine' && n.frequency === 392).map(n => n.at));
+  assert.ok(strikes.size >= 5, 'the bell buoy rings several times');
+  assert.ok(STINGS.full.filter(n => n.type === 'noise' && n.at < 2).length >= 3, 'the ocean comes first');
+  assert.ok(Math.min(...STINGS.full.filter(n => n.type === 'sine').map(n => n.at)) > 2, 'the bells follow the ocean');
 });

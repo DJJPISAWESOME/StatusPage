@@ -58,3 +58,20 @@ test('issue pages and relative times', () => {
   assert.equal(ago('2026-11-29T13:00:00Z', now), '3 h ago');
   assert.equal(ago('2026-11-26T16:00:00Z', now), '3 days ago');
 });
+
+test('services sit in one layer each, top to bottom, with a category fallback', async () => {
+  const { LAYERS, layerOf, servicesByLayer, elapsed } = await import('../public/board-services.js');
+  const { SERVICES } = await import('../src/catalog.js');
+  const ids = LAYERS.flatMap(layer => layer.ids);
+  assert.equal(new Set(ids).size, ids.length, 'no service in two layers');
+  assert.deepEqual([...ids].sort(), SERVICES.map(s => s.id).sort(), 'every catalog service has a layer');
+  assert.deepEqual(LAYERS.map(l => l.id), ['apps', 'identity', 'cloud', 'network']);
+  assert.equal(layerOf({ id: 'new-cdn', category: 'infrastructure' }).id, 'cloud');
+  assert.equal(layerOf({ id: 'new-app', category: 'applications' }).id, 'identity');
+  assert.equal(servicesByLayer(SERVICES).reduce((n, g) => n + g.services.length, 0), SERVICES.length);
+  const now = Date.parse('2026-11-30T15:00:00Z');
+  assert.equal(elapsed('2026-11-30T14:15:00Z', now), '45m');
+  assert.equal(elapsed('2026-11-30T11:48:00Z', now), '3h 12m');
+  assert.equal(elapsed('2026-11-28T11:00:00Z', now), '2d 4h');
+  assert.equal(elapsed('not a date', now), null);
+});

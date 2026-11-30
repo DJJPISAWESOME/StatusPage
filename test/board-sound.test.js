@@ -48,3 +48,23 @@ test('a breaking announcement mutes the radio for the sting and while speaking',
   assert.equal(gains.at(-1), 1);
   alerts.stop();
 });
+
+test("the top of the hour rings ship's bells in pairs on a four-hour cycle", async () => {
+  const { hourBells } = await import('../public/board-sound.js');
+  const at = (h, m) => Date.parse(`2026-12-01T${String(h + 5).padStart(2, '0')}:${String(m).padStart(2, '0')}:10Z`); // Eastern = UTC-5
+  assert.equal(hourBells(at(12, 0)), 8, '12:00 → four pairs');
+  assert.equal(hourBells(at(13, 0)), 2, '1:00 → one pair');
+  assert.equal(hourBells(at(16, 0)), 8, '4:00 → four pairs');
+  assert.equal(hourBells(at(17, 0)), 2, '5:00 → one pair');
+  assert.equal(hourBells(at(10, 0)), 4, '10:00 → two pairs');
+  assert.equal(hourBells(at(11, 0)), 6, '11:00 → three pairs');
+  assert.equal(hourBells(at(12, 1)), 0, 'only in the first minute');
+});
+
+test("ship's bells strike in pairs: short gap inside a pair, longer between pairs", async () => {
+  const { bellStrikes, shipsBells, STINGS } = await import('../public/board-alerts.js');
+  assert.deepEqual(bellStrikes(4).map(t => +t.toFixed(2)), [0, .42, 1.47, 1.89]);
+  assert.equal(bellStrikes(8).length, 8);
+  assert.ok(shipsBells(2, { wash: false }).every(n => !(n.type === 'noise' && n.length > 1)), 'no sea wash for the hourly bells');
+  assert.equal(new Set(STINGS.full.filter(n => n.type === 'sine' && n.frequency === 392).map(n => n.at)).size, 6, 'breaking news rings three pairs');
+});
