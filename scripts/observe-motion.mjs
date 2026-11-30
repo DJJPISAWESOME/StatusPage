@@ -18,11 +18,12 @@ export async function observeMotion(page, samples = []) {
             const r = range.getBoundingClientRect();
             return reading.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
           });
+          const matrix = new DOMMatrix(card.transform === 'none' ? undefined : card.transform);
           frames.push({
             text: reading.textContent,
             readable,
             opacity: Number(card.opacity) * Number(getComputedStyle(reading).opacity),
-            transform: card.transform,
+            tilt: Math.hypot(matrix.m13, matrix.m23, matrix.m31, matrix.m32),
             paint: card.boxShadow,
             scrollHeight: bounds.scrollHeight,
             overflow: bounds.scrollWidth - bounds.clientWidth

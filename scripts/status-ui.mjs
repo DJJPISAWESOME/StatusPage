@@ -1,4 +1,4 @@
-// Focused HTTP/WebSocket race regression. Uses only a fresh, isolated test browser.
+// Exercise live snapshot races, real animation frames and Board navigation in an isolated browser.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -62,24 +62,29 @@ async function verifyScrollingCards(page, pushUnchanged) {
   await page.setViewportSize({ width: 1440, height: 1100 });
 }
 
-async function verifyHourlyTurn(page) {
+async function verifyHourlyTurn(page, hourlyData) {
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
   await page.locator('.mc-local-now').waitFor();
   const hourly = page.getByRole('button', { name: '02 Hour by hour', exact: true });
   await hourly.press('Enter');
   await page.locator('.tv-hour').first().waitFor();
-  const frames = await boardFrames(page.locator('.tv-hour').first(), 'page-enter');
-  const turns = new Set(frames.map(frame => frame.transform).filter(value => value.startsWith('matrix3d(')));
+  const card = page.locator('.tv-hour').first();
+  const frames = await boardFrames(card, 'page-enter');
+  const stamp = Number(await card.getAttribute('data-hour'));
+  const index = hourlyData.time.indexOf(stamp);
+  assert.ok(index >= 0);
+  const expected = Math.round(hourlyData.temperature_2m[index]) + '°';
+  const turns = new Set(frames.map(frame => frame.tilt).filter(tilt => tilt > 0.01));
   assert.ok(
-    turns.size > 1 && frames.at(-1).transform === 'none',
+    turns.size > 1 && frames.at(-1).tilt < 0.001,
     'The weather card visibly turns, then rests face up'
   );
   assert.ok(
-    frames.every(frame => frame.readable && frame.opacity >= 0.65 && /^\d+°$/.test(frame.text)),
-    'The current hour stays readable throughout the turn'
+    frames.every(frame => frame.readable && frame.opacity >= 0.65 && frame.text === expected),
+    'The current forecast stays readable throughout the turn'
   );
-  assert.equal(new Set(frames.map(frame => frame.text)).size, 1, 'The turn preserves the forecast');
   assert.equal(await hourly.evaluate(el => el === document.activeElement), true);
+  return { card: await card.elementHandle(), index };
 }
 
 const port = process.env.SIGNAL_STATUS_PORT || '4174';
@@ -206,12 +211,8 @@ try {
     () => document.getElementById('last-updated').textContent === 'Checked Just now'
   );
   assert.equal(await starts('data-change', '.tv-tile'), 1, 'A later identical status does not replay');
-  await verifyHourlyTurn(page);
+  const { card: currentHour, index } = await verifyHourlyTurn(page, weather.conditions.hourly);
   const turns = await starts('page-enter', '.tv-hour');
-  const currentHour = await page.locator('.tv-hour').first().elementHandle();
-  const stamp = Number(await currentHour.getAttribute('data-hour'));
-  const index = weather.conditions.hourly.time.indexOf(stamp);
-  assert.ok(index >= 0);
   weather.conditions.hourly.temperature_2m[index] = 83;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.locator('.tv-hour-temp').filter({ hasText: /^83°$/ }).first().waitFor();
