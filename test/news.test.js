@@ -5,7 +5,13 @@ import { parseFeed } from '../src/providers.js';
 
 const now = Date.parse('2026-11-29T16:00:00Z');
 const feed = (id, category = 'industry') => ({ id, name: id, category });
-const entry = (title, hoursAgo, extra = {}) => ({ title, link: `https://example.test/${encodeURIComponent(title)}`, at: new Date(now - hoursAgo * 3600000).toISOString(), body: '', ...extra });
+const entry = (title, hoursAgo, extra = {}) => ({
+  title,
+  link: `https://example.test/${encodeURIComponent(title)}`,
+  at: new Date(now - hoursAgo * 3600000).toISOString(),
+  body: '',
+  ...extra
+});
 
 test('stories are sorted into AI, security, updates and industry', () => {
   assert.equal(categorize({ title: 'OpenAI ships a new model', summary: '' }, 'industry'), 'ai');
@@ -23,8 +29,23 @@ test('vendor matches use brand names, not ordinary words', () => {
 
 test('the desk picks a breaking lead, dedupes and skips stale, future or undated stories', () => {
   const results = [
-    { feed: feed('a', 'security'), entries: [entry('Chrome zero-day exploited in attacks', 3), entry('Old ransomware story', 24 * 20), entry('Future story', -5), { title: 'No date', link: 'https://example.test/x', at: null }] },
-    { feed: feed('b'), entries: [entry('Chrome zero-day exploited in attacks', 2), entry('Gemini 4 launches for schools', 5), entry('Big Tech earnings', 8)] }
+    {
+      feed: feed('a', 'security'),
+      entries: [
+        entry('Chrome zero-day exploited in attacks', 3),
+        entry('Old ransomware story', 24 * 20),
+        entry('Future story', -5),
+        { title: 'No date', link: 'https://example.test/x', at: null }
+      ]
+    },
+    {
+      feed: feed('b'),
+      entries: [
+        entry('Chrome zero-day exploited in attacks', 2),
+        entry('Gemini 4 launches for schools', 5),
+        entry('Big Tech earnings', 8)
+      ]
+    }
   ];
   const desk = buildDesk(results, now);
   assert.equal(desk.lead.title, 'Chrome zero-day exploited in attacks');
@@ -52,7 +73,11 @@ test('next Patch Tuesday is the second Tuesday of the month', () => {
 
 test('one failing feed does not break the desk, and failures are reported', async () => {
   const rss = `<rss><channel><item><title>Apple releases iOS 26.2</title><link>https://example.test/ios</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
-  const desk = await techNews({}, async url => url.includes('apple') ? new Response(rss) : new Response('nope', { status: 503 }), null);
+  const desk = await techNews(
+    {},
+    async url => (url.includes('apple') ? new Response(rss) : new Response('nope', { status: 503 })),
+    null
+  );
   assert.equal(desk.sources.length, FEEDS.length);
   assert.equal(desk.sources.filter(s => s.ok).length, 1);
   assert.equal(desk.sources.find(s => !s.ok).error, 'HTTP 503');
@@ -62,11 +87,29 @@ test('one failing feed does not break the desk, and failures are reported', asyn
 
 import { tides, weather } from '../src/weather.js';
 test('tides come back as UTC times with high/low types, and air quality is optional', async () => {
-  const fetcher = async url => url.includes('tidesandcurrents') ? Response.json({ predictions: [{ t: '2026-11-29 18:41', v: '4.512', type: 'H' }, { t: '2026-11-30 00:58', v: '-0.20', type: 'L' }] }) : new Response('down', { status: 503 });
+  const fetcher = async url =>
+    url.includes('tidesandcurrents')
+      ? Response.json({
+          predictions: [
+            { t: '2026-11-29 18:41', v: '4.512', type: 'H' },
+            { t: '2026-11-30 00:58', v: '-0.20', type: 'L' }
+          ]
+        })
+      : new Response('down', { status: 503 });
   const result = await tides(Date.parse('2026-11-29T16:00:00Z'), fetcher, null);
   assert.deepEqual(result.predictions[0], { at: '2026-11-29T18:41:00.000Z', height: 4.512, type: 'high' });
   assert.equal(result.predictions[1].type, 'low');
-  const forecast = await weather({ latitude: 41.73, longitude: -71.28 }, {}, async url => url.includes('air-quality') ? new Response('down', { status: 503 }) : url.includes('weather.gov') ? Response.json({ features: [] }) : Response.json({ current: { temperature_2m: 50 }, hourly: { time: [1], temperature_2m: [50] } }), null);
+  const forecast = await weather(
+    { latitude: 41.73, longitude: -71.28 },
+    {},
+    async url =>
+      url.includes('air-quality')
+        ? new Response('down', { status: 503 })
+        : url.includes('weather.gov')
+          ? Response.json({ features: [] })
+          : Response.json({ current: { temperature_2m: 50 }, hourly: { time: [1], temperature_2m: [50] } }),
+    null
+  );
   assert.equal(forecast.air.available, false);
   assert.equal(forecast.conditions.current.temperature_2m, 50);
 });

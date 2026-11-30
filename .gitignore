@@ -4,3 +4,5 @@ node_modules/
 .env*
 !.env.example
 artifacts/
+# Written by npm run build; connected pages reload when it changes.
+public/version.json

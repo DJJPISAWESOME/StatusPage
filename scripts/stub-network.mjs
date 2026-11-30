@@ -6,8 +6,14 @@ import { RESOLVERS, ENDPOINTS } from '../public/diagnostics.js';
 const hosts = new Set([...RESOLVERS, ...ENDPOINTS].map(target => new URL(target.url).host));
 
 export async function stubExternalProbes(context) {
-  await context.route(url => hosts.has(url.host), route => route.fulfill({
-    status: 200, contentType: 'application/json',
-    headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"Status":0,"Answer":[]}'
-  }));
+  await context.route(
+    url => hosts.has(url.host),
+    route =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: '{"Status":0,"Answer":[]}'
+      })
+  );
 }
