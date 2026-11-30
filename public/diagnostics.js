@@ -6,7 +6,9 @@
 export const RESOLVERS = Object.freeze([
   { name: 'Cloudflare', url: 'https://cloudflare-dns.com/dns-query?name=example.com&type=A', headers: { Accept: 'application/dns-json' }, cors: true },
   { name: 'Google', url: 'https://dns.google/resolve?name=example.com&type=A', cors: true },
-  { name: 'Quad9', url: 'https://dns.quad9.net:5053/dns-query?name=example.com&type=A', cors: false }
+  // Quad9's standard RFC 8484 endpoint on port 443: a base64url DNS query for example.com A.
+  // (Its JSON API listens on port 5053, which many school and office networks block.)
+  { name: 'Quad9', url: 'https://dns.quad9.net/dns-query?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE', cors: false }
 ]);
 export const ENDPOINTS = Object.freeze([
   { name: 'Google', url: 'https://www.google.com/generate_204' },

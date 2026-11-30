@@ -56,3 +56,4 @@
 @keyframes train-spin{to{transform:rotate(-360deg)}}
 .train-still .train{left:50%;transform:translateX(-50%)}.train-still .train-steam i,.train-still .train-wheel{animation:none}
 @media(prefers-reduced-motion:reduce){.train-egg *{animation:none!important}}
+#network-watch.lower-grid{align-items:start}
