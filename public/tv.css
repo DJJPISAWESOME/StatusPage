@@ -317,22 +317,47 @@
   height: clamp(61px, 7vw, 122px);
   margin: 8px auto;
 }
-.tv-sun-rays {
+.tv-sun-rays,
+.tv-sun-halo,
+.tv-night-star,
+.tv-snow-flakes path {
   transform-box: fill-box;
   transform-origin: center;
-  animation: tv-rays 24s linear infinite;
 }
-.tv-cloud-shape {
-  animation: tv-cloud 7s ease-in-out infinite;
-}
-.tv-rain-drops {
-  animation: tv-rain 1.5s ease-in-out infinite;
-}
-.tv-snow-flakes {
-  animation: tv-snow 4s ease-in-out infinite;
-}
-.tv-fog-lines {
-  animation: tv-fog 6s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the rest of an hourly or daily strip still as the eye scans it. */
+  :is(.mc-local-symbol, .tv-hour[aria-current='time'], .mc-day[aria-current='date']) {
+    & .tv-sun-rays {
+      animation: tv-rays 19s linear infinite;
+    }
+    & .tv-sun-halo {
+      animation: tv-corona 4.6s ease-out infinite;
+    }
+    & .tv-night-star {
+      animation: tv-starlight 4s ease-in-out infinite;
+    }
+    & .tv-drifting-cloud {
+      animation: tv-cloud 8s ease-in-out infinite alternate;
+    }
+    & .tv-rain-drops line {
+      animation: tv-rain 1.55s linear infinite;
+    }
+    & .tv-snow-flakes path {
+      animation: tv-snow 3.6s ease-in-out infinite;
+    }
+    & .tv-fog-lines line {
+      animation: tv-fog 5s ease-in-out infinite alternate;
+    }
+    & :is(.tv-rain-drops, .tv-snow-flakes, .tv-fog-lines) > :nth-child(2) {
+      animation-delay: -0.93s;
+    }
+    & :is(.tv-rain-drops, .tv-snow-flakes) > :nth-child(3) {
+      animation-delay: -1.85s;
+    }
+  }
+  .mc-spark .mc-sample-latest {
+    animation: tv-sample-ping 1.3s ease-out both;
+  }
 }
 .tv-hourly {
   display: grid;
@@ -482,7 +507,6 @@
 }
 .tv-route-line {
   color: var(--tv-gold);
-  animation: tv-flow 3s ease-in-out infinite;
 }
 .tv-probe {
   padding: 14px 20px;
@@ -560,31 +584,82 @@
     transform: rotate(360deg);
   }
 }
+@keyframes tv-corona {
+  from {
+    transform: scale(0.95);
+    opacity: 0.95;
+  }
+  80%,
+  to {
+    transform: scale(1.23);
+    opacity: 0;
+  }
+}
+@keyframes tv-starlight {
+  0%,
+  100% {
+    transform: scale(0.75);
+    opacity: 0.55;
+  }
+  55% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+}
 @keyframes tv-cloud {
-  50% {
-    transform: translateX(3px);
+  from {
+    transform: translateX(-5px);
+  }
+  to {
+    transform: translateX(4px);
   }
 }
 @keyframes tv-rain {
-  50% {
-    transform: translateY(4px);
-    opacity: 0.65;
+  from {
+    transform: translate(3px, -7px);
+    opacity: 0;
+  }
+  22%,
+  72% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-3px, 8px);
+    opacity: 0;
   }
 }
 @keyframes tv-snow {
+  from {
+    transform: translate(-2px, -6px) rotate(-15deg);
+    opacity: 0.35;
+  }
   50% {
-    transform: translate(2px, 3px);
+    transform: translate(3px, 1px) rotate(13deg);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-1px, 7px) rotate(27deg);
+    opacity: 0.35;
   }
 }
 @keyframes tv-fog {
-  50% {
+  from {
     transform: translateX(-4px);
   }
+  to {
+    transform: translateX(5px);
+  }
 }
-@keyframes tv-flow {
-  50% {
-    opacity: 0.5;
-    transform: translateX(4px);
+@keyframes tv-sample-ping {
+  from {
+    stroke: var(--mc-accent);
+    stroke-width: 2px;
+    stroke-opacity: 0.8;
+  }
+  to {
+    stroke: var(--mc-accent);
+    stroke-width: 11px;
+    stroke-opacity: 0;
   }
 }
 @keyframes tv-chart-draw {

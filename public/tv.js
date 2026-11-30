@@ -74,6 +74,74 @@ export function initTV({ api, setAudioDuck }) {
     viewport = $('tv-content');
   let content = viewport;
   const pageMotion = createPageMotion(viewport);
+  let displayedPage,
+    displayedGroups = new Set(),
+    tuningEffects = [];
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  const rail = node('div', 'tv-tune-rail'),
+    sweep = node('i', 'tv-tune-sweep'),
+    field = node('div', 'tv-channel-wipe'),
+    blade = node('i', 'tv-channel-blade');
+  rail.setAttribute('aria-hidden', 'true');
+  rail.append(sweep);
+  screen.querySelector('.tv-header').append(rail);
+  field.setAttribute('aria-hidden', 'true');
+  field.append(blade);
+  viewport.after(field);
+  function stopTuningCue() {
+    for (const effect of tuningEffects) effect.cancel();
+    tuningEffects = [];
+  }
+  motionPreference.addEventListener('change', () => {
+    if (motionPreference.matches) stopTuningCue();
+  });
+  function playTuningCue(channelChanged) {
+    stopTuningCue();
+    if (motionPreference.matches || document.hidden || !sweep.animate) return;
+    if (channelChanged) {
+      // Both elements use the Board as offset parent, including its zoom on larger TVs.
+      Object.assign(field.style, {
+        left: `${viewport.offsetLeft}px`,
+        top: `${viewport.offsetTop}px`,
+        width: `${viewport.offsetWidth}px`,
+        height: `${viewport.offsetHeight}px`
+      });
+      tuningEffects.push(
+        blade.animate(
+          [
+            { transform: 'translateX(-101%)', opacity: 0 },
+            { opacity: 0.95, offset: 0.15 },
+            { opacity: 0.95, offset: 0.7 },
+            { transform: 'translateX(295%)', opacity: 0 }
+          ],
+          { id: 'board-channel-wipe', duration: 610, easing: 'cubic-bezier(.34,.12,.32,1)' }
+        )
+      );
+    }
+    tuningEffects.push(
+      sweep.animate(
+        [
+          { transform: 'translateX(-101%)', opacity: 0 },
+          { opacity: 1, offset: 0.16 },
+          { opacity: 1, offset: 0.78 },
+          { transform: 'translateX(265%)', opacity: 0 }
+        ],
+        { id: 'board-tune', duration: 760, easing: 'cubic-bezier(.32,.15,.25,1)' }
+      )
+    );
+    const heading = viewport.querySelector('.tv-title');
+    if (heading) {
+      tuningEffects.push(
+        heading.animate(
+          [
+            { clipPath: 'inset(-20% 60% -20% -4%)', opacity: 0.54 },
+            { clipPath: 'inset(-20% -4% -20% -4%)', opacity: 1 }
+          ],
+          { id: 'board-title', duration: 540, easing: 'cubic-bezier(.2,.65,.25,1)' }
+        )
+      );
+    }
+  }
   const radio = document.querySelector('.radio-bar'),
     radioHome = radio.parentNode;
   const radioAnchor = document.createComment('radio home');
@@ -411,6 +479,7 @@ export function initTV({ api, setAudioDuck }) {
     for (const { layer, services: members } of servicesByLayer(list)) {
       const row = node('section', 'mc-layer');
       row.dataset.layer = layer.id;
+      row.dataset.motionContent = layer.id + (list.length ? '/populated' : '/waiting');
       const head = node('header', 'mc-layer-head');
       const title = node('h2', '', layer.name);
       title.title = layer.detail;
@@ -459,6 +528,7 @@ export function initTV({ api, setAudioDuck }) {
     const spot = node('section', 'mc-spotlight tv-issues');
     spot.setAttribute('aria-label', 'Issue in focus');
     const focus = pagedServices()[servicePage]?.[0];
+    spot.dataset.motionContent = focus?.service.id || (list.length ? 'calm' : 'waiting');
     if (focus) {
       const { service, state } = focus,
         incidents = service.incidents || [];
@@ -892,6 +962,7 @@ export function initTV({ api, setAudioDuck }) {
     }
     const top = node('div', 'mc-front');
     const lead = node('article', 'mc-lead');
+    lead.dataset.motionContent = news.lead.url || news.lead.title;
     lead.append(
       node('span', `mc-kicker mc-kicker-${news.lead.category}`, `${DESK[news.lead.category]} · Lead story`),
       node('h2', '', news.lead.title)
@@ -1086,14 +1157,14 @@ export function initTV({ api, setAudioDuck }) {
   // see; clocks, "checked ago" labels, sparkline sampling and progress fills update separately.
   const motionTargets = {
     services: {
-      groups: '.tv-verdict, .mc-stack, .mc-spotlight, .mc-context',
+      groups: '.tv-verdict, .mc-layer, .mc-spotlight, .mc-context',
       values: '.tv-verdict .tv-title, .mc-chip-svc, .tv-issue-title'
     },
     weather: {
       groups:
-        '.tv-heading, .mc-local > section, .tv-hour, .tv-model-chart, .mc-model-table, .mc-day, .mc-week-watch, .mc-coast > section, .tv-empty',
+        '.tv-heading, .mc-local > section, .tv-hour, .tv-model-legend, .tv-model-chart, .mc-model-table, .mc-day, .mc-week-watch, .mc-coast > section, .tv-empty',
       values:
-        '.mc-local-temp, .mc-local-condition, .mc-local-stat strong, .mc-local-facts dd, .mc-wind-from, .tv-hour-temp, .tv-hour-condition, .tv-hour-rain, .tv-hour-wind, .mc-day-sky > span, .mc-day-high strong, .mc-day-low strong, .mc-day-rain > strong, .mc-day-rain > small, .mc-day-wind > strong, .mc-model-row:not(.mc-model-head), .mc-tide, .mc-alerts .mc-alert, .tv-weather-alert'
+        '.mc-local-temp, .mc-local-condition, .mc-local-stat strong, .mc-local-facts dd, .mc-wind-from, .tv-hour-temp, .tv-hour-condition, .tv-hour-rain, .tv-hour-wind, .mc-day-sky > span, .mc-day-high strong, .mc-day-low strong, .mc-day-rain > strong, .mc-day-rain > small, .mc-day-wind > strong, .tv-model-line, .mc-model-row:not(.mc-model-head), .mc-tide, .mc-alerts .mc-alert, .tv-weather-alert'
     },
     power: {
       groups: '.tv-heading, .tv-power-details, .tv-map-panel',
@@ -1106,19 +1177,20 @@ export function initTV({ api, setAudioDuck }) {
         '.mc-stats b, .mc-check b, .tv-probe-metrics strong, .tv-asn-status, .tv-asn-card > p:first-of-type, .tv-watch-path > strong, .tv-watch-route, .tv-watch-event, .tv-watch-empty h2'
     },
     news: {
-      groups: '.mc-masthead, .mc-breaking, .mc-lead, .mc-watch, .mc-section, .mc-paper-empty',
+      groups: '.mc-masthead, .mc-breaking, .mc-related, .mc-lead, .mc-watch, .mc-section, .mc-paper-empty',
       values: '.mc-breaking > span, .mc-lead h2, .mc-story strong, .mc-related > span'
     }
   };
   const channelRenderers = { services, weather, power: outage, network: connection, news: newsDesk };
-  function applyPageMotion(entering) {
+  function pageKey() {
     const page =
       { weather: weatherPage, network: networkPage, news: newsPage, services: servicePage }[sceneId] ?? 0;
-    const key =
-      sceneId +
-      '/' +
-      page +
-      (sceneId === 'network' && networkPage >= 2 ? '/' + reportPages[networkPage] : '');
+    return (
+      sceneId + '/' + page + (sceneId === 'network' && networkPage >= 2 ? '/' + reportPages[networkPage] : '')
+    );
+  }
+  function applyPageMotion(navigated) {
+    const key = pageKey();
     const targets = motionTargets[sceneId],
       fields = targets.values.split(', '),
       values = new Map(),
@@ -1147,9 +1219,31 @@ export function initTV({ api, setAudioDuck }) {
         element.dataset.motionValue === undefined ? element : { element, value: element.dataset.motionValue }
       );
     }
-    if (entering)
-      pageMotion.enter(key, { groups: Array.from(content.querySelectorAll(targets.groups)), values });
-    else pageMotion.refresh(key, { groups: [], values });
+    const groups = Array.from(content.querySelectorAll(targets.groups));
+    const groupSelectors = targets.groups.split(', ');
+    const nextGroups = new Set();
+    const arrivals = [];
+    for (const element of groups) {
+      const selector = groupSelectors.find(candidate => element.matches(candidate));
+      const identity = JSON.stringify([selector, element.dataset.motionContent, element.dataset.state]);
+      nextGroups.add(identity);
+      if (!displayedGroups.has(identity)) arrivals.push(element);
+    }
+    if (displayedPage !== key) {
+      pageMotion.enter(key, { groups, values });
+      if (navigated) playTuningCue(displayedPage?.split('/')[0] !== sceneId);
+    } else if (arrivals.length) {
+      // Feeds can finish after the channel is already on air. Introduce the arriving
+      // sections or a new lead story. Readings inside them start at their baseline.
+      const existing = new Map(values);
+      for (const [id, reading] of values)
+        if (arrivals.some(section => section.contains(reading.element ?? reading))) existing.delete(id);
+      pageMotion.refresh(key, { values: existing });
+      pageMotion.seed(key, { values });
+      pageMotion.reveal(arrivals);
+    } else pageMotion.refresh(key, { values });
+    displayedPage = key;
+    displayedGroups = nextGroups;
   }
   function fitSpotlight() {
     const spot = viewport.querySelector('.mc-spotlight');
@@ -1161,6 +1255,10 @@ export function initTV({ api, setAudioDuck }) {
     }
   }
   function changePage(render = channelRenderers[sceneId]) {
+    if (displayedPage === pageKey()) {
+      refreshPage();
+      return;
+    }
     render();
     if (sceneId === 'services') fitSpotlight();
     content.scrollTop = 0;
@@ -1168,7 +1266,7 @@ export function initTV({ api, setAudioDuck }) {
   }
   // Stage a refresh offscreen. Identical sections and their animations, focus and
   // scroll positions stay attached, while a changed section keeps its new handlers.
-  function keepPageSections(parent, next, depth = 0) {
+  function keepPageSections(parent, next) {
     const old = Array.from(parent.children),
       nextCount = next.childElementCount;
     for (const [index, fresh] of Array.from(next.children).entries()) {
@@ -1199,8 +1297,10 @@ export function initTV({ api, setAudioDuck }) {
       const wrapper =
         previous.localName === fresh.localName &&
         previous.className === fresh.className &&
-        fresh.matches('.mc-stack-view, .mc-paper, .mc-local, .mc-week-layout, .mc-coast, .tv-power-layout');
-      if (!depth && wrapper) keepPageSections(previous, fresh, depth + 1);
+        fresh.matches(
+          '.mc-stack-view, .mc-paper, .mc-local, .mc-week-layout, .mc-coast, .tv-power-layout, .mc-diag, .mc-diag-center'
+        );
+      if (wrapper) keepPageSections(previous, fresh);
       else previous.replaceWith(fresh);
     }
     for (const extra of old.slice(nextCount)) extra.remove();
@@ -1433,7 +1533,11 @@ export function initTV({ api, setAudioDuck }) {
       card.append(node('span', 'tv-hour-label', isNow ? 'NOW' : 'FORECAST'));
       card.append(
         node('h2', '', localTime(t)),
-        weatherIcon(hourly.weather_code?.[i] ?? hourly.weathercode?.[i]),
+        weatherIcon(
+          hourly.weather_code?.[i] ?? hourly.weathercode?.[i],
+          'tv-forecast-symbol',
+          hourly.is_day?.[i]
+        ),
         node('strong', 'tv-hour-temp', number(hourly.temperature_2m?.[i], '°')),
         node('p', 'tv-hour-condition', condition(hourly.weather_code?.[i] ?? hourly.weathercode?.[i])),
         node('span', 'tv-hour-rain', `${number(hourly.precipitation_probability?.[i], '%')} precip.`),
@@ -1604,7 +1708,15 @@ export function initTV({ api, setAudioDuck }) {
         pen = true;
         last = t;
       }
-      chart.append(svg('path', { d: path, class: `tv-model-line tv-model-${i}`, pathLength: 1 }));
+      chart.append(
+        svg('path', {
+          d: path,
+          class: `tv-model-line tv-model-${i}`,
+          pathLength: 1,
+          'data-motion-key': m.name,
+          'data-motion-value': JSON.stringify(m.points)
+        })
+      );
     });
     chart.dataset.start = String(start);
     chart.dataset.end = String(end);
@@ -1783,6 +1895,7 @@ export function initTV({ api, setAudioDuck }) {
     );
     const layout = node('div', 'tv-power-layout'),
       details = node('aside', 'tv-power-details');
+    details.dataset.motionContent = report.available ? 'report' : 'unavailable';
     details.append(
       node('span', 'tv-power-label', powerTest ? 'POWER CHANNEL PREVIEW' : 'LOCAL OUTAGE REPORT'),
       node(
@@ -1906,15 +2019,17 @@ export function initTV({ api, setAudioDuck }) {
         : null
     );
     let run = [];
-    const flush = () => {
+    const flush = (latest = false) => {
       if (run.length > 1) {
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
         line.setAttribute('points', run.join(' '));
         svg.append(line);
-      } else if (run.length === 1) {
+      }
+      if (run.length === 1 || (latest && run.length)) {
         const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        const [x, y] = run[0].split(',');
+        const [x, y] = run.at(-1).split(',');
         dot.classList.add('mc-sample-ok');
+        if (latest) dot.classList.add('mc-sample-latest');
         dot.setAttribute('cx', x);
         dot.setAttribute('cy', y);
         dot.setAttribute('r', '3');
@@ -1933,7 +2048,7 @@ export function initTV({ api, setAudioDuck }) {
         svg.append(mark);
       }
     });
-    flush();
+    flush(true);
     latency.append(svg);
     const row = node('div', 'mc-stats');
     for (const [label, value] of [
@@ -2299,12 +2414,12 @@ export function initTV({ api, setAudioDuck }) {
     },
     { passive: true }
   );
-  function start() {
+  function start({ silent = false } = {}) {
     if (active) return;
     fitDisplay();
     active = true;
     diag.start();
-    sound.start();
+    sound.start({ silent });
     sceneId = 'services';
     screen.hidden = false;
     $('tv-radio-dock').append(radio);
@@ -2346,6 +2461,9 @@ export function initTV({ api, setAudioDuck }) {
     screen.classList.remove('tv-idle');
     $('tv-notifications').replaceChildren();
     pageMotion.reset();
+    displayedPage = undefined;
+    displayedGroups.clear();
+    stopTuningCue();
     radioHome.insertBefore(radio, radioAnchor.nextSibling);
     active = false;
     ++probeVersion;

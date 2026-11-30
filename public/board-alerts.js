@@ -516,6 +516,7 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
   try {
     enabled = host.localStorage.getItem('signal:board-audio') !== 'off';
   } catch {}
+  let preferred = enabled;
   function paint() {
     button.textContent = enabled ? 'Sound alerts on' : 'Sound alerts off';
     button.setAttribute('aria-pressed', String(enabled));
@@ -736,6 +737,7 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
   }
   button.onclick = () => {
     enabled = !enabled;
+    preferred = enabled;
     try {
       host.localStorage.setItem('signal:board-audio', enabled ? 'on' : 'off');
     } catch {}
@@ -755,8 +757,10 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
     stopNewscast() {
       playing?.stop();
     },
-    start() {
+    start({ silent = false } = {}) {
       active = true;
+      enabled = preferred && !silent;
+      paint();
       host.speechSynthesis?.getVoices?.();
       unlock();
     },

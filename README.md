@@ -40,7 +40,7 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status
 
 ## Dashboard
 
-Dashboard sections, Board pages and Song Requests use a short entrance when opened. Live readings briefly highlight when their displayed values change. Routine checks keep unchanged readings steady. The interface follows the device’s reduced-motion preference, including changes made while it is open.
+Dashboard sections, Board pages and Song Requests slide into view in staggered groups. Open `/?view=board` to start directly on the silent Board. A diagonal navy-and-gold wipe marks a channel change. Within a channel, a traveling rule and title reveal introduce each page. Forecast icons show the current condition in motion, and newly reported readings get a brief accent under the value. Routine checks keep unchanged readings steady. The interface follows the device’s reduced-motion preference, including changes made while it is open.
 
 - **Services.** Every service with its state, incidents (title, latest update, stage, affected components), scheduled maintenance and notices outside the US. You can search, filter and mark favorites.
 - **Settings (gear).** Show or hide services, pick exact components or regions, reorder panels, set the density and choose notifications. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.

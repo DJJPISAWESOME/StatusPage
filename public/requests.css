@@ -486,6 +486,7 @@ h2 {
   inset: 0;
 }
 .record {
+  position: relative;
   width: 76%;
   aspect-ratio: 1;
   border-radius: 50%;
@@ -494,6 +495,40 @@ h2 {
   place-items: center;
   box-shadow: 8px 15px 22px #0005;
   transform: rotate(-15deg);
+}
+.record::before {
+  content: '';
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 50deg,
+    transparent 8%,
+    #cce4ed55 13%,
+    transparent 20% 57%,
+    #cce4ed38 63%,
+    transparent 70%
+  );
+  mask-image: radial-gradient(circle, transparent 35%, #000 37%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .request-now[data-on-air='true'] .now-art:not(:has(> img)) .record::before {
+    animation: vinyl-turn 7s linear infinite;
+  }
+  .now-art > img {
+    animation: sleeve-in 450ms ease-out;
+  }
+}
+@keyframes vinyl-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes sleeve-in {
+  from {
+    opacity: 0;
+    scale: 1.045;
+  }
 }
 .record span {
   background: var(--gold);

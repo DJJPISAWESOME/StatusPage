@@ -36,11 +36,69 @@
 
 /* Header: wordmark, channel tabs with progress, status pill, weather, clock. */
 .tv-board .tv-header {
+  position: relative;
   z-index: 5;
   background: var(--mc-bar);
   border-bottom: 1px solid var(--mc-line-soft);
   padding: 12px 32px;
   gap: 26px;
+}
+/* A short traveling rule marks a channel cut without covering the report or controls. */
+.tv-tune-rail {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 5px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tv-tune-sweep {
+  display: block;
+  width: 38%;
+  height: 100%;
+  opacity: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    #83b1a5 38%,
+    #bdd7b5 61%,
+    #dab56c 79%,
+    #ffda85 88%,
+    transparent 88% 90%,
+    #fff0c7 90% 92%,
+    transparent 92% 94%,
+    #ffda85 94% 100%
+  );
+  clip-path: polygon(0 45%, 65% 45%, 66% 0, 100% 0, 99% 100%, 0 100%);
+}
+/* Full channel cuts carry a diagonal blade across the report field, beneath the chrome. */
+.tv-channel-wipe {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+.tv-channel-blade {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  opacity: 0;
+  clip-path: polygon(26% 0, 100% 0, 74% 100%, 0 100%);
+  background: linear-gradient(105deg, #102d4255 10%, #153951cc 42%, #0a2233 77%);
+}
+.tv-channel-blade::before,
+.tv-channel-blade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.tv-channel-blade::before {
+  clip-path: polygon(86% 0, 92% 0, 66% 100%, 60% 100%);
+  background: #88a796;
+}
+.tv-channel-blade::after {
+  clip-path: polygon(98% 0, 100% 0, 74% 100%, 72% 100%);
+  background: var(--mc-accent);
 }
 .tv-board .tv-header .tv-brand strong {
   font-size: 34px;

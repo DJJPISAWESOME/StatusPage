@@ -16,10 +16,12 @@ const mobileLayout = matchMedia('(max-width:650px)'),
   resultMotion = createPageMotion(results);
 function showSearchResults(rows = []) {
   results.replaceChildren(...rows);
-  resultMotion.refresh('results', { values: new Map(rows.map(row => [row.dataset.video, row])) });
+  resultMotion.reveal(rows);
 }
-let activeView;
+let activeView,
+  presentedQueue = false;
 function syncPortalMotion() {
+  if (document.hidden) return;
   const view = mobileLayout.matches ? document.body.dataset.mobileTab : 'desktop';
   // Start the live comparison when the first queue response arrives.
   const values = latest ? new Map() : undefined;
@@ -40,9 +42,23 @@ function syncPortalMotion() {
       ...document.querySelectorAll('.request-heading, .request-compose, .request-up-next, .request-now')
     ];
     portalMotion.enter(view, { groups, values });
+  } else if (latest && !presentedQueue) {
+    // A slow first poll may outlast the shell entrance. Reveal the actual track,
+    // allowance and queue when they arrive without flagging them as live changes.
+    portalMotion.seed(view, { values });
+    const groups = document.querySelectorAll(
+      '#request-current, #mini-title, .request-limits, #request-queue > li, #queue-empty'
+    );
+    portalMotion.reveal(
+      [...groups].filter(group => {
+        const { top, bottom, height } = group.getBoundingClientRect();
+        return height > 0 && top < innerHeight && bottom > 0;
+      })
+    );
   } else {
     portalMotion.refresh(view, { values });
   }
+  if (latest) presentedQueue = true;
 }
 let quota = null,
   quotaClockOffset = 0,
@@ -184,6 +200,7 @@ function render(data, expectQuota = false) {
     else playerStatus = paused ? 'PAUSED' : 'CONNECTED';
   }
   $('player-badge').textContent = playerStatus;
+  fullPlayer.dataset.onAir = String(playerStatus === 'RADIO' || playerStatus === 'CONNECTED');
   document.querySelector('.request-now').dataset.paused = String(
     data.playerOnline && !!data.current && paused
   );
@@ -282,7 +299,8 @@ async function refresh() {
     if (revision !== queueRevision) return;
     connected = false;
     quotaUnavailable('Connection interrupted · retrying automatically…');
-    document.querySelector('.request-now').dataset.online = 'false';
+    fullPlayer.dataset.online = 'false';
+    fullPlayer.dataset.onAir = 'false';
     $('player-badge').textContent = 'RECONNECTING';
     for (const id of [
       'request-rewind',
@@ -500,7 +518,10 @@ setInterval(() => {
   if (!document.hidden) void refresh();
 }, 5000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) void refresh();
+  if (!document.hidden) {
+    syncPortalMotion();
+    void refresh();
+  }
 });
 
 function mobileTab(tab) {

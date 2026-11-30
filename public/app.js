@@ -16,17 +16,28 @@ const $ = id => document.getElementById(id);
 // the reading map is independent of DOM nodes replaced by the next data refresh.
 const dashboardSections = {
   overview: '.page-heading, .hero-grid > .panel',
-  services: '.section-heading, .filter-row, .service-grid',
-  forecast: '.section-heading, .forecast-grid > *',
-  news: '.section-heading, #news-desk',
+  services: '.section-heading, .filter-row, .service-card',
+  forecast: '.section-heading, .forecast-grid > *, .sky-panel',
+  news: '.section-heading, .news-lead, .news-watch, .news-column',
   'connection-panels': ':scope > .panel',
   'network-watch': ':scope > .panel',
-  'integration-health': ':scope > h2, #health-controls, #health-results',
-  'incident-history': ':scope > h2, #history-controls, #history-results'
+  'integration-health': ':scope > h2, #health-controls, #health-results tr',
+  'incident-history': ':scope > h2, #history-controls, .history-actions, #history-results tr'
 };
 const dashboardMotion = new Map(Object.keys(dashboardSections).map(id => [id, createPageMotion($(id))]));
 const visitedSections = new Set(),
-  visibleSections = new Set();
+  visibleSections = new Set(),
+  populatedGroups = new Set();
+let anchorDestination, pinnedAnchor, anchorTop, anchorTimer;
+function onDashboard() {
+  return !document.hidden && !document.body.classList.contains('board-mode');
+}
+function visibleGroups(section, selector) {
+  return [...section.querySelectorAll(selector)].filter(element => {
+    const { top, bottom, height } = element.getBoundingClientRect();
+    return height > 0 && bottom > 0 && top < innerHeight;
+  });
+}
 function motionValues(section) {
   const values = new Map();
   for (const field of section.querySelectorAll('[data-reading]')) {
@@ -38,25 +49,36 @@ function motionValues(section) {
   return values;
 }
 function refreshDashboard(...ids) {
-  if (document.hidden || document.body.classList.contains('board-mode')) return;
+  if (!onDashboard()) return;
   for (const id of ids) {
     if (visibleSections.has(id)) dashboardMotion.get(id).refresh(id, { values: motionValues($(id)) });
   }
 }
-function baselineDashboard(...ids) {
-  for (const id of ids) {
-    if (!visibleSections.has(id)) continue;
-    dashboardMotion.get(id).reset();
-    refreshDashboard(id);
+function baselineDashboard(id) {
+  if (onDashboard() && visibleSections.has(id))
+    dashboardMotion.get(id).seed(id, { values: motionValues($(id)) });
+}
+// The shell can arrive a few frames or several seconds before its readings. Reveal the
+// first populated group once, leaving any heading or neighboring animation in flight.
+function presentDashboard(id, selector) {
+  if (populatedGroups.has(selector)) return refreshDashboard(id);
+  const section = $(id);
+  if (!section.querySelector(selector)) return;
+  populatedGroups.add(selector);
+  baselineDashboard(id);
+  if (onDashboard() && !anchorDestination && visitedSections.has(id) && visibleSections.has(id)) {
+    dashboardMotion.get(id).reveal(visibleGroups(section, selector));
   }
 }
 function enterDashboard(id) {
-  if (document.hidden || document.body.classList.contains('board-mode')) return;
+  if (!onDashboard() || anchorDestination || visitedSections.has(id)) return;
   const section = $(id);
   if (section.hidden) return;
+  const groups = visibleGroups(section, dashboardSections[id]);
+  if (!groups.length) return;
   visitedSections.add(id);
   dashboardMotion.get(id).enter(id, {
-    groups: [...section.querySelectorAll(dashboardSections[id])],
+    groups,
     values: motionValues(section)
   });
 }
@@ -65,11 +87,12 @@ const sectionObserver = new IntersectionObserver(
     for (const { target, isIntersecting } of entries) {
       if (isIntersecting) {
         visibleSections.add(target.id);
-        if (!visitedSections.has(target.id)) enterDashboard(target.id);
+        if (visitedSections.has(target.id)) baselineDashboard(target.id);
+        else enterDashboard(target.id);
       } else visibleSections.delete(target.id);
     }
   },
-  { rootMargin: '0px 0px -8% 0px' }
+  { rootMargin: '0px 0px -90px 0px' }
 );
 for (const id of Object.keys(dashboardSections)) sectionObserver.observe($(id));
 const store = {
@@ -263,7 +286,11 @@ function renderServices() {
   else if (state.filter === 'favorites')
     emptyText = 'No starred services. Select a star beside a service to add it here.';
   else if (state.filter === 'attention') emptyText = 'No services currently need attention.';
-  replace('service-grid', ...(cards.length ? cards : [el('p', 'empty', emptyText)]));
+  const next = cards.length ? cards : [el('p', 'empty', emptyText)];
+  const grid = $('service-grid');
+  if (next.length === grid.children.length && next.every((card, i) => card.isEqualNode(grid.children[i])))
+    return;
+  grid.replaceChildren(...next);
   if (focus) document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 function showService(id) {
@@ -382,7 +409,6 @@ function receive(snapshot) {
   if (!acceptsSnapshot(state.rawSnapshot, snapshot)) return;
   if (snapshot.demo)
     notify('DESIGN PREVIEW · Synthetic service and weather data. Run with Cloudflare for live data.');
-  const firstSnapshot = !state.rawSnapshot;
   state.rawSnapshot = snapshot;
   snapshot = enhancements.processSnapshot(snapshot);
   state.services = snapshot.services;
@@ -400,8 +426,10 @@ function receive(snapshot) {
   renderServices();
   renderActivity();
   extras.servicesChanged();
-  const updateReadings = firstSnapshot ? baselineDashboard : refreshDashboard;
-  updateReadings('overview', 'services', 'connection-panels', 'integration-health');
+  presentDashboard('overview', '.health-copy, .health-stats');
+  presentDashboard('services', '.service-card');
+  presentDashboard('connection-panels', '#activity > *');
+  presentDashboard('integration-health', '#health-results tbody tr');
   $('last-updated').textContent = snapshot.updatedAt
     ? `Checked ${age(snapshot.updatedAt)}`
     : 'First collection in progress';
@@ -468,7 +496,7 @@ function condition(code) {
   if (Number.isFinite(code)) return ['Rain or showers', '☂'];
   return ['Conditions unavailable', '—'];
 }
-function renderWeather(firstForecast) {
+function renderWeather() {
   const w = state.forecast;
   if (!w) return;
   const c = w.conditions.current || {};
@@ -530,8 +558,8 @@ function renderWeather(firstForecast) {
   renderChart();
   enhancements.weatherDetails(w, state.place);
   extras.weather(w, state.place);
-  const updateReadings = firstForecast ? baselineDashboard : refreshDashboard;
-  updateReadings('overview', 'forecast');
+  presentDashboard('overview', '.temperature, .weather-metrics');
+  presentDashboard('forecast', '#forecast-chart, #daily-forecast, .sky-grid');
 }
 function svgElement(tag, attrs, text) {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -692,10 +720,9 @@ async function loadWeather() {
   try {
     const data = await api(`/api/weather?lat=${latitude}&lon=${longitude}`);
     if (version !== state.weatherVersion) return;
-    const firstForecast = !state.forecast;
     state.forecast = data;
     tv?.update({ forecast: data });
-    renderWeather(firstForecast);
+    renderWeather();
   } catch {
     if (version !== state.weatherVersion) return;
     state.forecast = null;
@@ -829,8 +856,8 @@ mobileTheme.textContent = '◐';
 mobileTheme.setAttribute('aria-label', 'Switch theme');
 mobileTheme.addEventListener('click', () => $('theme').click());
 document.querySelector('.top-actions').prepend(mobileTheme);
-function setBoard(on) {
-  const resumeRadio = on && recovery.active;
+function setBoard(on, { silent = false } = {}) {
+  const resumeRadio = on && !silent && recovery.active;
   if (resumeRadio) recovery.stop();
   document.dispatchEvent(new Event('request-radio-layout'));
   document.body.classList.toggle('board-mode', on);
@@ -838,11 +865,17 @@ function setBoard(on) {
   $('board').setAttribute('aria-pressed', String(on));
   $('board').textContent = on ? '↙ Exit board' : '↗ Board view';
   if (on) {
-    tv.start();
+    tv.start({ silent });
     requestRadio.select(true);
     requestRadio.setVolume(Number($('volume').value));
     if (resumeRadio) requestRadio.toggle();
   } else {
+    const url = new URL(location.href);
+    if (url.searchParams.get('view') === 'board') {
+      url.searchParams.delete('view', 'board');
+      history.replaceState(history.state, '', url);
+      if (location.hash) navigateToSection();
+    }
     requestRadio.select(false);
     tv.stop();
     radioOut.reset();
@@ -884,18 +917,83 @@ function selectSection() {
     else link.removeAttribute('aria-current');
   }
 }
+// Native fragment scrolling may travel through several sections. Play the entrance
+// at the destination once scrolling settles, including fragments loaded directly.
+function alignAnchor() {
+  if (!pinnedAnchor || !onDashboard()) return;
+  const top = Math.round(pinnedAnchor.getBoundingClientRect().top + scrollY);
+  if (top === anchorTop) return;
+  anchorTop = top;
+  pinnedAnchor.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+function settleAnchor() {
+  clearTimeout(anchorTimer);
+  const destination = anchorDestination;
+  alignAnchor();
+  anchorDestination = null;
+  if (destination) enterDashboard(destination.id);
+  for (const id of visibleSections) enterDashboard(id);
+}
+function awaitAnchor() {
+  if (!anchorDestination) return;
+  clearTimeout(anchorTimer);
+  anchorTimer = setTimeout(settleAnchor, 140);
+}
+function releaseAnchor(event) {
+  if (anchorDestination && event?.target?.closest?.('main > section') === anchorDestination) {
+    visitedSections.add(anchorDestination.id);
+    baselineDashboard(anchorDestination.id);
+  }
+  pinnedAnchor = null;
+  anchorTop = undefined;
+  if (anchorDestination) {
+    anchorDestination = null;
+    settleAnchor();
+  }
+}
+function navigateToSection() {
+  const target = $(location.hash.slice(1));
+  const panel = target?.closest('main > section');
+  if (!panel || !dashboardMotion.has(panel.id)) return releaseAnchor();
+  pinnedAnchor = target;
+  anchorTop = undefined;
+  anchorDestination = panel;
+  visitedSections.delete(panel.id);
+  dashboardMotion.get(panel.id).reset();
+  awaitAnchor();
+}
+// Loading services and forecasts above a deep link can move its target by entire
+// screenfuls after the browser has restored the fragment. Yield as soon as the
+// visitor scrolls or interacts; live updates must never wrest away their position.
+const anchorLayout = new ResizeObserver(() => {
+  if (!anchorDestination) alignAnchor();
+});
+for (const id of Object.keys(dashboardSections)) anchorLayout.observe($(id));
+for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'input'])
+  addEventListener(event, releaseAnchor, { passive: true });
+document.addEventListener('click', event => {
+  if (
+    event.defaultPrevented ||
+    event.button ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  const link = event.target.closest('a[href^="#"]');
+  if (link?.hash && link.hash === location.hash) navigateToSection();
+});
+addEventListener('scroll', awaitAnchor, { passive: true });
+document.addEventListener('scrollend', () => {
+  if (anchorDestination) settleAnchor();
+});
 addEventListener('hashchange', () => {
   selectSection();
-  const panel = $(location.hash.slice(1))?.closest('main > section');
-  if (panel && dashboardMotion.has(panel.id)) {
-    // Native smooth scrolling determines when the destination is actually visible.
-    visitedSections.delete(panel.id);
-    dashboardMotion.get(panel.id).reset();
-    sectionObserver.unobserve(panel);
-    sectionObserver.observe(panel);
-  }
+  navigateToSection();
 });
 selectSection();
+if (location.hash) navigateToSection();
 async function loadNetwork() {
   try {
     const d = await api('/api/network');
@@ -918,7 +1016,7 @@ async function loadNetwork() {
   } catch {
     replace('network-details', el('p', 'muted', 'Connection information unavailable.'));
   }
-  refreshDashboard('connection-panels');
+  presentDashboard('connection-panels', '.network-detail');
 }
 $('test-connection').addEventListener('click', async () => {
   const b = $('test-connection');
@@ -1147,6 +1245,7 @@ document.addEventListener('visibilitychange', () => {
     state.fallback = null;
     state.socket?.close(1000, 'Background');
   } else {
+    for (const id of visibleSections) enterDashboard(id);
     loadStatus();
     connect();
     loadWeather();
@@ -1161,7 +1260,10 @@ window.addEventListener('online', () => {
 });
 const enhancements = initEnhancements({
   api,
-  onHistory: reset => (reset ? baselineDashboard : refreshDashboard)('incident-history'),
+  onHistory: reset => {
+    if (reset) baselineDashboard('incident-history');
+    presentDashboard('incident-history', '#history-results tbody tr');
+  },
   onHealthFilter: () => baselineDashboard('integration-health'),
   onChange: () => {
     if (state.rawSnapshot) receive(state.rawSnapshot);
@@ -1171,7 +1273,7 @@ const enhancements = initEnhancements({
 const tv = initTV({ api, setAudioDuck: value => requestRadio.setDuckGain(value) });
 const extras = initDashboardExtras({
   api,
-  refreshDashboard,
+  presentDashboard,
   services: () => state.services,
   stateOf: effective,
   labels,
@@ -1190,6 +1292,7 @@ installTrain({
     $('announcer').textContent = text;
   }
 });
+if (new URLSearchParams(location.search).get('view') === 'board') setBoard(true, { silent: true });
 loadStatus();
 connect();
 loadNetwork();

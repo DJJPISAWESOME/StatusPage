@@ -6,6 +6,50 @@ import { chromium } from 'playwright';
 import { fixtureStatus } from '../test/fixtures.mjs';
 import { observeMotion } from './observe-motion.mjs';
 
+// Sample the browser's rendered geometry and paint after layout, at consistent points in the real effect.
+function boardMotionFrames(locator, id) {
+  return locator.evaluate((element, id) => {
+    const { animation } = window.motionStarts.findLast(
+      start => start.element === element && start.animation.id === id
+    );
+    const { delay, duration } = animation.effect.getTiming();
+    const boardContent = document.getElementById('tv-content');
+    animation.pause();
+    const frames = [0, 120, duration].map(elapsed => {
+      animation.currentTime = delay + elapsed;
+      const style = getComputedStyle(element);
+      const bounds = element.getBoundingClientRect();
+      return {
+        left: bounds.left,
+        trailingEdgeVisible: element.contains(
+          document.elementFromPoint(bounds.left + bounds.width * 0.85, bounds.top + bounds.height / 2)
+        ),
+        shadow: style.boxShadow,
+        horizontalOverflow: boardContent.scrollWidth - boardContent.clientWidth,
+        height: boardContent.scrollHeight
+      };
+    });
+    animation.finish();
+    return frames;
+  }, id);
+}
+
+async function verifyBoardReveal(page) {
+  const [opening, moving, settled] = await boardMotionFrames(page.locator('.tv-verdict'), 'page-enter');
+  assert.ok(settled.left - opening.left >= 8, 'The incoming panel visibly slides into place');
+  assert.ok(
+    moving.left > opening.left && moving.left < settled.left - 1,
+    'The reveal is still visible at 120ms'
+  );
+  assert.ok(
+    !opening.trailingEdgeVisible && settled.trailingEdgeVisible,
+    'The reveal exposes the trailing part of the panel'
+  );
+  for (const frame of [opening, moving, settled]) {
+    assert.ok(frame.horizontalOverflow <= 1 && frame.height <= settled.height + 1, 'Motion fits the Board');
+  }
+}
+
 const port = '4174';
 const preview = spawn(process.execPath, ['scripts/preview.mjs'], { env: { ...process.env, PORT: port } });
 let browser;
@@ -95,6 +139,7 @@ try {
   await mkdir('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/status-race.png' });
   assert.ok(await starts('page-enter', '.tv-verdict'), 'Opening the Board introduces its Services view');
+  await verifyBoardReveal(page);
   const chip = '.tv-tile[data-service-id="openai"]';
   const changed = snapshot(3000, 'unknown');
   changed.services.find(service => service.id === 'openai').status = 'operational';
@@ -102,6 +147,10 @@ try {
   await page.waitForSelector(chip + '.tv-operational');
   assert.equal(await starts('data-change', chip), 1, 'A changed service highlights its own Board tile');
   assert.equal(await starts('data-change', '.tv-tile'), 1, 'Other service tiles stay still');
+  const [highlight, holding, restored] = await boardMotionFrames(page.locator(chip), 'data-change');
+  assert.match(highlight.shadow, /inset/, 'The changed reading has a painted inset accent');
+  assert.equal(highlight.shadow, holding.shadow, 'The accent holds at full strength before fading');
+  assert.notEqual(holding.shadow, restored.shadow, 'The accent remains visible long enough to read');
   changed.updatedAt = new Date(base + 120000).toISOString();
   socket.send(JSON.stringify(changed));
   await page.waitForFunction(
@@ -116,6 +165,34 @@ try {
     0,
     'Reduced motion applies on the next Board view'
   );
+  assert.equal(
+    await page.locator('.mc-local-now').evaluate(el => getComputedStyle(el).clipPath),
+    'none',
+    'Reduced motion shows the full conditions panel immediately'
+  );
+  await page.locator('#tv-exit').click();
+  await page.waitForFunction(() => !document.fullscreenElement);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.locator('#board').click();
+  assert.equal(await page.evaluate(() => innerWidth), 390);
+  await verifyBoardReveal(page);
+  const direct = await browser.newPage();
+  await direct.goto(`http://127.0.0.1:${port}/?source=preview&view=board#services`);
+  await direct.locator('#tv-board').waitFor();
+  assert.deepEqual(
+    await direct.evaluate(() => ({
+      fullscreen: !!document.fullscreenElement,
+      playingRadio: !document.getElementById('audio').paused,
+      alerts: document.getElementById('tv-audio').getAttribute('aria-pressed'),
+      savedAlerts: localStorage.getItem('signal:board-audio')
+    })),
+    { fullscreen: false, playingRadio: false, alerts: 'false', savedAlerts: null }
+  );
+  await direct.locator('#tv-exit').click();
+  await direct.locator('#board').waitFor();
+  assert.equal(direct.url(), `http://127.0.0.1:${port}/?source=preview#services`);
+  await direct.close();
   assert.deepEqual(errors, []);
   console.log(
     'Status browser regression passed: delayed HTTP and older live snapshots rejected; new outage and unknown accepted in dashboard and Board.'

@@ -86,7 +86,7 @@ export function initDashboardExtras({
   stateOf = s => s.status,
   labels = {},
   notify = () => {},
-  refreshDashboard = () => {}
+  presentDashboard = () => {}
 }) {
   let news = null,
     watch = null,
@@ -232,7 +232,7 @@ export function initDashboardExtras({
       news = news && !news.error ? news : { error: true };
     }
     renderNews();
-    refreshDashboard('news');
+    presentDashboard('news', '.news-lead, .news-watch, .news-column');
   }
 
   // ---- Weather ---------------------------------------------------------------------
@@ -320,7 +320,7 @@ export function initDashboardExtras({
         )
         .then(() => {
           paint();
-          if (sky.isConnected) refreshDashboard('forecast');
+          if (sky.isConnected) presentDashboard('forecast', '.tide-row');
         });
   }
 
@@ -385,7 +385,7 @@ export function initDashboardExtras({
         )
       );
     $('diagnostics').replaceChildren(facts, spark, checks, log);
-    refreshDashboard('network-watch');
+    presentDashboard('network-watch', '#diagnostics > *');
   }
   function syncDiagnostics() {
     const want = panelVisible && visible();
@@ -529,7 +529,7 @@ export function initDashboardExtras({
     );
     box.replaceChildren(...parts);
     $('watch-state').textContent = r.checkedAt ? `Checked ${ago(r.checkedAt)}` : 'Checked';
-    refreshDashboard('network-watch');
+    presentDashboard('network-watch', '#watch > *');
   }
   async function loadNames() {
     const r = report();

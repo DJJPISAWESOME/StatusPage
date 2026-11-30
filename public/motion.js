@@ -25,20 +25,26 @@ export function createPageMotion(root) {
     playing.get(element)?.cancel();
     const entering = id === 'page-enter';
     const tint = 'var(--mc-accent, var(--gold, var(--accent, currentColor)))';
-    let from;
-    // Stay inside the final bounds even when the last row meets a scroll container's edge.
-    if (entering) from = { scale: '0.985' };
-    else if (element instanceof SVGGeometryElement) {
+    let frames;
+    // The moving left inset keeps the slide inside its own panel, including on a narrow Board.
+    if (entering) {
+      frames = [
+        { translate: '-20px 0', clipPath: 'inset(0 38% 0 20px)' },
+        { translate: '0 0', clipPath: 'inset(0)', offset: 0.94 },
+        {}
+      ];
+    } else if (element instanceof SVGGeometryElement) {
       // Emphasize the actual curve, preserving its shape and solid or dashed stroke.
-      from = { strokeWidth: `${Number.parseFloat(getComputedStyle(element).strokeWidth) + 1.5}px` };
+      frames = [{ strokeWidth: `${Number.parseFloat(getComputedStyle(element).strokeWidth) + 2}px` }, {}];
     } else {
-      from = { boxShadow: `inset 0 -2px 0 ${tint}` };
+      const highlight = { boxShadow: `inset 0 -3px 0 ${tint}` };
+      frames = [highlight, { ...highlight, offset: 0.35 }, {}];
     }
-    const effect = element.animate([from, {}], {
+    const effect = element.animate(frames, {
       id,
-      duration: entering ? 260 : 520,
-      delay: entering ? Math.min(index, 4) * 30 : 0,
-      easing: 'cubic-bezier(0.2, 0.72, 0.28, 1)',
+      duration: entering ? 510 : 950,
+      delay: entering ? Math.min(index, 5) * 48 : 0,
+      easing: entering ? 'cubic-bezier(0.24, 0.65, 0.3, 1)' : 'ease-out',
       fill: 'backwards'
     });
     playing.set(element, effect);
@@ -51,18 +57,21 @@ export function createPageMotion(root) {
     effect.oncancel = release;
   }
 
-  function update(key, { groups = [], values } = {}, enter) {
+  function reveal(groups) {
+    if (preference.matches || document.hidden) return;
+    let index = 0;
+    for (const group of new Set(groups)) if (group) animate(group, 'page-enter', index++);
+  }
+
+  function update(key, { groups = [], values } = {}, action) {
     if (key !== page) {
       reset();
       page = key;
     }
-    const entrance = enter && !entered;
-    if (enter) entered = true;
+    const entrance = action === 'enter' && !entered;
+    if (entrance) entered = true;
     const canAnimate = !preference.matches && !document.hidden;
-    if (entrance && canAnimate) {
-      let index = 0;
-      for (const group of new Set(groups)) if (group) animate(group, 'page-enter', index++);
-    }
+    if (entrance) reveal(groups);
     if (!values) return;
     const next = new Map();
     const changed = new Set();
@@ -71,7 +80,12 @@ export function createPageMotion(root) {
       const element = reading.element ?? reading;
       const value = reading.element ? reading.value : element.textContent;
       next.set(name, value);
-      if (!entrance && snapshot && (!snapshot.has(name) || !Object.is(snapshot.get(name), value))) {
+      if (
+        action !== 'seed' &&
+        !entrance &&
+        snapshot &&
+        (!snapshot.has(name) || !Object.is(snapshot.get(name), value))
+      ) {
         changed.add(element);
       }
     }
@@ -80,8 +94,10 @@ export function createPageMotion(root) {
   }
 
   return {
-    enter: (key, view) => update(key, view, true),
-    refresh: (key, view) => update(key, view, false),
+    enter: (key, view) => update(key, view, 'enter'),
+    refresh: (key, view) => update(key, view, 'refresh'),
+    seed: (key, view) => update(key, view, 'seed'),
+    reveal,
     reset
   };
 }
