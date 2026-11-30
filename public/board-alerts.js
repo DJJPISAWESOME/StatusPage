@@ -15,7 +15,7 @@ export function preferredAlertVoice(voices=[]){
 // progression in the low brass, timpani on the strong beats, a roll and reverse cymbal into a
 // full D-major final chord. Brass and strings are doubled, detuned saw waves through filters.
 const BEAT=60/132;
-const NOTE={G1:49,A1:55,D2:73.4,G2:98,A2:110,B2:123.5,D3:146.8,E3:164.8,Fs3:185,G3:196,A3:220,B3:246.9,Cs4:277.2,D4:293.7,E4:329.6,Fs4:370,G4:392,A4:440,D5:587.3};
+const NOTE={G1:49,A1:55,D2:73.4,G2:98,A2:110,B2:123.5,D3:146.8,E3:164.8,Fs3:185,G3:196,A3:220,B3:246.9,Cs4:277.2,D4:293.7,E4:329.6,Fs4:370,G4:392,A4:440,D5:587.3,E5:659.3};
 // Brass: three detuned saws whose filter blooms open on the attack and settles, like a real
 // section, plus a soft sub-octave for body. `bright` is the filter peak; `pan` places it.
 const brass=(frequency,at,length,peak,{bright=3400,pan=0,vibrato=0,attack=.025}={})=>[
@@ -46,9 +46,24 @@ const snare=(at,peak=.13)=>[{type:'noise',at,length:.16,peak,attack:.001,sweep:[
 const SNARE=[...[1,3,5].flatMap(beat=>snare(beat*BEAT)),...[6.5,6.75,7,7.25,7.5,7.625,7.75,7.875].flatMap((beat,i)=>snare(beat*BEAT,.06+i*.012))];
 // French horns: a warm countermelody under the trumpets, slightly left.
 const HORNS=[['Fs3',0,2],['A3',2,2],['B3',4,2],['Cs4',6,1],['D4',7,1]].flatMap(([n,beat,beats])=>brass(NOTE[n],beat*BEAT,beats*BEAT+.1,.034,{bright:1300,pan:-.3,vibrato:8,attack:.07}));
+// The Signal motif: D5, A4, E5 (a falling fourth, then a rising fifth), short-short-long, like a
+// pulse and its echo. It opens the sounder alone, played by a bright chime doubled by a muted
+// trumpet over a quiet open fifth, and returns softly over the final chord as a signature.
+export const MOTIF=Object.freeze([['D5',0,.5],['A4',.5,.5],['E5',1,1.6]]);
+const chime=(frequency,at,peak=.16,length=1.4,pan=0)=>[
+  {frequency,at,length,type:'sine',peak,attack:.002,pan},
+  {frequency:frequency*2.756,at,length:length*.4,type:'sine',peak:peak*.3,attack:.002,pan},
+  {frequency:frequency*5.404,at,length:length*.18,type:'sine',peak:peak*.12,attack:.001,pan},
+  {frequency,at,length:length*.6,type:'triangle',peak:peak*.35,attack:.002,pan}
+];
+const INTRO=2.6*BEAT;
+const SIGNATURE=[
+  ...MOTIF.flatMap(([n,beat,beats])=>[...chime(NOTE[n],beat*BEAT,.17,beats*BEAT+1),...brass(NOTE[n],beat*BEAT,beats*BEAT+.05,.03,{bright:2200,attack:.015,vibrato:beats>1?10:0})]),
+  ...['D3','A3'].flatMap((n,i)=>[-6,6].map(detune=>({frequency:NOTE[n],detune,at:0,length:INTRO+.4,type:'sawtooth',peak:.016,attack:.25,sweep:[400,1200,.6],q:.7,pan:i?.3:-.3})))
+];
+const later=(notes,by)=>notes.map(note=>({...note,at:note.at+by}));
 const END=8*BEAT;
-export const STINGS={
-  full:[
+const THEME=[
     // The trumpets carry the fanfare, slightly right of center, with vibrato on held notes.
     ...MELODY.flatMap(([n,beat,beats])=>[...brass(NOTE[n],beat*BEAT,beats*BEAT+.06,.075,{bright:4200,pan:.15,vibrato:beats>=1?14:0,attack:.02}),{frequency:NOTE[n]*2,at:beat*BEAT,length:beats*BEAT+.05,type:'triangle',peak:.022,attack:.02,pan:.15}]),
     ...HARMONY.flatMap(([beat,beats,notes])=>pad(notes,beat,beats)),
@@ -62,8 +77,13 @@ export const STINGS={
     ...['Fs3','Fs4'].flatMap((n,i)=>brass(NOTE[n],END+.3,2.1,.047,{bright:3800,pan:i?.45:-.45,vibrato:10,attack:.05})),
     ...timpani(NOTE.D2,END,.75,1.9),
     {type:'noise',at:END,length:1.8,peak:.15,attack:.005,sweep:[9000,5000,1.3],highpass:true,pan:.3},
-    {frequency:NOTE.D5*2,at:END,length:1.7,type:'triangle',peak:.035,attack:.01,pan:.2}
-  ]
+    {frequency:NOTE.D5*2,at:END,length:1.7,type:'triangle',peak:.035,attack:.01,pan:.2},
+    // The motif again, softly and a little slower, ringing over the resolved chord.
+    ...MOTIF.flatMap(([n,beat])=>chime(NOTE[n],END+.75+beat*BEAT*1.2,.1,1.6,.2))
+];
+export const STINGS={
+  // The Signal motif alone, then the theme.
+  full:[...SIGNATURE,...later(THEME,INTRO)]
 };
 const noiseBuffers=new WeakMap();
 function noiseBuffer(ctx){let buffer=noiseBuffers.get(ctx);if(!buffer){buffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;noiseBuffers.set(ctx,buffer);}return buffer;}
@@ -83,7 +103,7 @@ export function sounderBus(ctx,destination=ctx.destination){
   const comp=ctx.createDynamicsCompressor(),gain=ctx.createGain(),limiter=ctx.createDynamicsCompressor(),out=ctx.createGain(),input=ctx.createGain();
   comp.threshold.value=-20;comp.knee.value=6;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.25;gain.gain.value=2.2;
   // A fast limiter catches the transients; the output sits just under full scale.
-  limiter.threshold.value=-8;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.08;out.gain.value=.78;
+  limiter.threshold.value=-8;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.08;out.gain.value=.66;
   input.connect(comp);
   // Hall reverb on a send, so the theme sounds like an orchestra in a room rather than dry synthesis.
   if(ctx.createConvolver){try{const hall=ctx.createConvolver(),wet=ctx.createGain(),tone=ctx.createBiquadFilter();hall.buffer=hallImpulse(ctx);tone.type='lowpass';tone.frequency.value=5200;wet.gain.value=.32;input.connect(hall);hall.connect(tone);tone.connect(wet);wet.connect(comp);}catch{}}
