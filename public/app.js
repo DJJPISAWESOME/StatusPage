@@ -1,4 +1,6 @@
 import { createRadioControl } from './radio-control.js';
+import { lifetime, retire, never } from './lifetime.js';
+import { hotSwap } from './hot-swap.js';
 import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
@@ -91,11 +93,23 @@ function notify(text) {
   $('notice').textContent = text;
   $('notice').hidden = !text;
 }
-async function api(path, { signal } = {}) {
+async function request(path, { signal } = {}) {
   const r = await fetch(path, { signal: signal || AbortSignal.timeout(25000), cache: 'no-store' });
   const d = await r.json();
   if (!r.ok) throw new Error(d.error || 'Request failed');
   return d;
+}
+// Once this copy of Signal is retired by a hot swap, its requests never settle, so late replies
+// cannot write into the new version's page.
+async function api(path, options) {
+  if (lifetime.aborted) return never();
+  try {
+    const data = await request(path, options);
+    return lifetime.aborted ? never() : data;
+  } catch (error) {
+    if (lifetime.aborted) return never();
+    throw error;
+  }
 }
 function effective(s) {
   return s.checkedAt && Date.now() - Date.parse(s.checkedAt) > s.staleAfterMs ? 'unknown' : s.status;
@@ -774,9 +788,13 @@ $('tv-exit').addEventListener('click', async () => {
     } catch {}
   }
 });
-document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && document.body.classList.contains('board-mode')) setBoard(false);
-});
+document.addEventListener(
+  'fullscreenchange',
+  () => {
+    if (!document.fullscreenElement && document.body.classList.contains('board-mode')) setBoard(false);
+  },
+  { signal: lifetime }
+);
 for (const a of document.querySelectorAll('.nav-link'))
   a.addEventListener('click', () => {
     document.querySelector('.nav-link.selected')?.classList.remove('selected');
@@ -860,7 +878,7 @@ const recovery = new RadioRecovery(
     document.querySelector('.radio-bar').dataset.playing = String(recovery.active);
     paintPlay();
   },
-  { onConnecting: () => radioOut.connecting(), onPlaying: () => radioOut.playing() }
+  { onConnecting: () => radioOut.connecting(), onPlaying: () => radioOut.playing(), signal: lifetime }
 );
 $('radio-play').addEventListener('click', () => {
   if (recovery.active) {
@@ -904,9 +922,13 @@ async function nowPlaying() {
   }
 }
 setInterval(nowPlaying, 60000);
-audio.addEventListener('playing', () => {
-  void nowPlaying();
-});
+audio.addEventListener(
+  'playing',
+  () => {
+    void nowPlaying();
+  },
+  { signal: lifetime }
+);
 setStation();
 
 function tick() {
@@ -929,25 +951,35 @@ setInterval(() => {
 setInterval(() => {
   if (!document.hidden) loadWeather();
 }, 15 * 60000);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !enhancements.backgroundAlerts()) {
-    clearTimeout(state.reconnect);
-    clearInterval(state.fallback);
-    state.fallback = null;
-    state.socket?.close(1000, 'Background');
-  } else {
+document.addEventListener(
+  'visibilitychange',
+  () => {
+    if (document.hidden && !enhancements.backgroundAlerts()) {
+      clearTimeout(state.reconnect);
+      clearInterval(state.fallback);
+      state.fallback = null;
+      state.socket?.close(1000, 'Background');
+    } else {
+      loadStatus();
+      connect();
+      loadWeather();
+    }
+  },
+  { signal: lifetime }
+);
+window.addEventListener('offline', () => notify('You are offline. Displayed data may be out of date.'), {
+  signal: lifetime
+});
+window.addEventListener(
+  'online',
+  () => {
+    notify('');
     loadStatus();
     connect();
     loadWeather();
-  }
-});
-window.addEventListener('offline', () => notify('You are offline. Displayed data may be out of date.'));
-window.addEventListener('online', () => {
-  notify('');
-  loadStatus();
-  connect();
-  loadWeather();
-});
+  },
+  { signal: lifetime }
+);
 const enhancements = initEnhancements({
   api,
   onChange: () => {
@@ -983,26 +1015,53 @@ const savedPlace = store.get('place');
 if (validPlace(savedPlace) && savedPlace.source === 'manual') choosePlace(savedPlace);
 else useIP();
 
-// After a deploy, reload into the new version. A hidden page reloads at once; a visible one says
+// After a deploy, update into the new version. A hidden page updates at once; a visible one says
 // so and waits 30 seconds, and longer while the Board is playing a sounder or newscast.
-// A Board comes back as a Board (fullscreen needs a click, so it resumes in the window).
-function applyUpdate() {
-  const reload = () => {
+// While the radio plays, the page is hot-swapped (hot-swap.js) so the music never stops;
+// otherwise it reloads. A Board comes back as a Board either way.
+function retireApp() {
+  retire();
+  const socket = state.socket;
+  state.socket = null;
+  socket?.close(1000, 'Update');
+  tv.stop();
+}
+async function applyUpdate(version) {
+  const reload = async () => {
+    const board = document.body.classList.contains('board-mode');
+    if (recovery.active && !audio.paused) {
+      try {
+        await hotSwap({ version, retire: retireApp, handoff: { radio: true, board } });
+        return;
+      } catch {
+        // Fall through to a reload; the radio resumes after it.
+      }
+    }
     try {
-      if (document.body.classList.contains('board-mode')) sessionStorage.setItem('signal:resume-board', '1');
+      if (board) sessionStorage.setItem('signal:resume-board', '1');
       if (recovery.active) sessionStorage.setItem('signal:resume-radio', '1');
     } catch {}
     location.reload();
   };
   if (document.hidden) return reload();
-  $('update-notice').textContent = 'A new version of Signal is ready. This page will update in 30 seconds.';
+  $('update-notice').textContent = `A new version of Signal is ready. This page will update in 30 seconds${
+    recovery.active ? '; the radio keeps playing' : ''
+  }.`;
   $('update-notice').hidden = false;
   // Wait for a sounder or newscast to finish, but never more than five minutes.
   const deadline = Date.now() + 5 * 60000;
-  const whenQuiet = () => (tv.busy() && Date.now() < deadline ? setTimeout(whenQuiet, 10000) : reload());
+  const whenQuiet = () => (tv.busy() && Date.now() < deadline ? setTimeout(whenQuiet, 10000) : void reload());
   setTimeout(whenQuiet, 30000);
 }
 createUpdateCheck({ onUpdate: applyUpdate }).start();
+// Picking up from a hot swap: the stream is still playing, so the radio adopts it.
+const handoff = globalThis.__signalHandoff;
+delete globalThis.__signalHandoff;
+if (handoff?.board) setBoard(true);
+if (handoff?.radio) {
+  recovery.adopt(selectedStation());
+  paintPlay();
+}
 try {
   if (sessionStorage.getItem('signal:resume-board')) {
     sessionStorage.removeItem('signal:resume-board');

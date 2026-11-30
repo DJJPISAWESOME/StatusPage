@@ -112,7 +112,10 @@ createServer(async (req, res) => {
     return;
   }
   try {
-    const file = resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    // Like the Worker: /v/<version>/<module>.js is the current module, for hot swaps.
+    const versioned = url.pathname.match(/^\/v\/[\w.-]{1,40}\/([a-z0-9-]+\.js)$/);
+    const pathname = versioned ? `/${versioned[1]}` : url.pathname;
+    const file = resolve(root, '.' + decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
     if (!file.startsWith(root + sep)) throw Error();
     const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': types[extname(file)] || 'text/plain' });

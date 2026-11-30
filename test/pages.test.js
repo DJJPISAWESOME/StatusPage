@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { onRequest } from '../functions/api/[[path]].js';
 
-test('Pages routes only API traffic through the Worker binding', () => {
+test('Pages runs Functions only for the API and hot-swap modules', () => {
   const routes = JSON.parse(readFileSync(new URL('../public/_routes.json', import.meta.url)));
-  assert.deepEqual(routes, { version: 1, include: ['/api/*'], exclude: [] });
+  assert.deepEqual(routes, { version: 1, include: ['/api/*', '/v/*'], exclude: [] });
 });
 
 test('Pages forwards the original API request and Worker response', async () => {

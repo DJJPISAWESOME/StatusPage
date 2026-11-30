@@ -9,9 +9,9 @@ import { stubExternalProbes } from './stub-network.mjs';
 let preview;
 const suiteDeadline = setTimeout(() => {
   preview?.kill();
-  console.error('Browser suite exceeded 120 seconds');
+  console.error('Browser suite exceeded 180 seconds');
   process.exit(1);
-}, 120000);
+}, 180000);
 if (process.env.SIGNAL_START_PREVIEW) {
   preview = spawn(process.execPath, ['scripts/preview.mjs']);
   await new Promise((resolve, reject) => {
@@ -674,6 +674,90 @@ try {
     await updating.waitForFunction(() => document.body.classList.contains('board-mode'));
     assert.equal(await updating.locator('#tv-board').isVisible(), true, 'the Board resumes after an update');
     await updating.close();
+  }
+  // While the radio plays, an update swaps the page in place instead of reloading it:
+  // the same <audio> element keeps playing and the new version takes it over.
+  {
+    const swapping = await context.newPage();
+    let served = 'deploy-a';
+    await swapping.route('**/version.json*', route => route.fulfill({ json: { version: served } }));
+    // Two minutes of quiet 8 kHz audio stands in for the station's stream.
+    const rate = 8000,
+      samples = rate * 120,
+      wav = Buffer.alloc(44 + samples * 2);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(36 + samples * 2, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(rate, 24);
+    wav.writeUInt32LE(rate * 2, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(samples * 2, 40);
+    for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(200 * Math.sin(i / 9)), 44 + i * 2);
+    await swapping.route('https://stream.aiir.com/**', route =>
+      route.fulfill({ status: 200, contentType: 'audio/wav', body: wav })
+    );
+    await swapping.clock.install();
+    await swapping.goto('http://127.0.0.1:4173');
+    await swapping.waitForSelector('.service-card');
+    await swapping.locator('#station').selectOption('river');
+    await swapping.locator('#radio-play').click();
+    await swapping.waitForFunction(() => !document.getElementById('audio').paused);
+    await swapping.locator('#board').click();
+    await swapping.waitForFunction(() => document.body.classList.contains('board-mode'));
+    await swapping.evaluate(() => {
+      window.signalNotReloaded = true;
+      document.getElementById('audio').dataset.original = 'yes';
+    });
+    served = 'deploy-b';
+    let reloads = 0;
+    swapping.on('load', () => reloads++);
+    const swapped = swapping.waitForRequest(
+      r => r.method() === 'GET' && r.url().endsWith('/v/deploy-b/app.js'),
+      { timeout: 60000 }
+    );
+    await swapping.clock.fastForward(5 * 60000 + 1000);
+    if (!(await swapping.evaluate(() => document.hidden))) {
+      await swapping.waitForFunction(() =>
+        /the radio keeps playing/.test(document.getElementById('update-notice').textContent)
+      );
+      await swapping.clock.fastForward(31000);
+    }
+    // The new version's modules come from /v/deploy-b/, and its page is fully rendered.
+    await swapped;
+    await swapping.waitForFunction(() => document.querySelector('.service-card'));
+    await swapping.waitForFunction(() => document.body.classList.contains('board-mode'));
+    const after = await swapping.evaluate(() => ({
+      notReloaded: window.signalNotReloaded === true,
+      sameAudio: document.getElementById('audio').dataset.original === 'yes',
+      audios: document.querySelectorAll('audio').length,
+      playing: !document.getElementById('audio').paused,
+      control: document.getElementById('radio-play').getAttribute('aria-label'),
+      notice: document.getElementById('update-notice').hidden
+    }));
+    assert.deepEqual(after, {
+      notReloaded: true,
+      sameAudio: true,
+      audios: 1,
+      playing: true,
+      control: 'Stop radio',
+      notice: true
+    });
+    assert.equal(reloads, 0, 'the page must not reload while the radio plays');
+    assert.equal(
+      await swapping.locator('#tv-board').isVisible(),
+      true,
+      'the Board stays on after a hot swap'
+    );
+    // The new version works: stopping the radio from the new controls stops the same element.
+    await swapping.keyboard.press('Shift');
+    await swapping.locator('#radio-play').click();
+    await swapping.waitForFunction(() => document.getElementById('audio').paused);
+    await swapping.close();
   }
   await context.close();
   const isolated = await browserType.launch({

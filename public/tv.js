@@ -1,3 +1,4 @@
+import { lifetime } from './lifetime.js';
 import {
   servicePageDuration,
   SERVICE_ROUNDS,
@@ -107,7 +108,7 @@ export function initTV({ api, setAudioDuck }) {
     idleTimer = setTimeout(() => screen.classList.add('tv-idle'), 4000);
   }
   for (const event of ['pointermove', 'pointerdown', 'keydown', 'focusin'])
-    document.addEventListener(event, wake, { passive: true });
+    document.addEventListener(event, wake, { passive: true, signal: lifetime });
   const audio = $('audio');
   const sound = createBoardAlerts({
     setDuckGain: setAudioDuck,
@@ -118,7 +119,7 @@ export function initTV({ api, setAudioDuck }) {
     radio.dataset.playing = String(!audio.paused && !audio.ended && audio.readyState >= 3);
   }
   for (const event of ['playing', 'pause', 'waiting', 'ended', 'emptied', 'error'])
-    audio.addEventListener(event, radioState);
+    audio.addEventListener(event, radioState, { signal: lifetime });
   const equalizer = node('div', 'tv-equalizer');
   equalizer.setAttribute('aria-hidden', 'true');
   for (let i = 0; i < 5; i++) equalizer.append(node('i', ''));
@@ -1942,7 +1943,7 @@ export function initTV({ api, setAudioDuck }) {
       fitDisplay();
       if (active && sceneId === 'services') services();
     },
-    { passive: true }
+    { passive: true, signal: lifetime }
   );
   function start() {
     if (active) return;

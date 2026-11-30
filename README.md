@@ -154,7 +154,7 @@ Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──S
                                                                               └─ Cache API, rate limiter
 ```
 
-- **Pages** serves `public/`. `public/_routes.json` sends only `/api/*` to the Pages Function, which forwards the original request to the Worker through the `STATUS_API` service binding. The Worker can also serve the UI by itself on `workers.dev`.
+- **Pages** serves `public/`. `public/_routes.json` sends only `/api/*` (and `/v/*`, for hot swaps) to Pages Functions, which forwards the original request to the Worker through the `STATUS_API` service binding. The Worker can also serve the UI by itself on `workers.dev`.
 - **The Worker** (`src/worker.js`) validates same-origin API requests, rate-limits them and routes them.
 - **StatusHub** (`src/hub.js`) is one shared collector. It stores the latest snapshot, observation history as SQL intervals (closed intervals are pruned after 30 days) and webhook receipts. It pushes snapshots to browsers over hibernating WebSockets, with a cap of 10 connections per IP and 200 in total. Browsers fall back to polling once a minute.
 - **Jobs** (`src/jobs.js`) is a second Durable Object for routes that fetch and parse large upstream responses: news, network watch, the BGP route lookup, power, weather, marine and tides. A Worker request gets 10 ms of CPU on the Free plan; a Durable Object request gets 30 seconds. One Jobs instance per job keeps each answer in memory for its time to live and shares one in-flight fetch between simultaneous callers.
@@ -169,9 +169,18 @@ Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──S
 
 Every open dashboard and board checks `version.json` every 5 minutes and whenever the tab becomes visible again. Static files are free and don't count against the Workers request allowance. When the version changes:
 
-- **A hidden tab** reloads at once.
-- **A visible page** shows "A new version of Signal is ready" and reloads 30 seconds later. If the Board is playing the breaking-news sounder or a newscast, it waits for that to finish, up to 5 minutes.
-- **A board** comes back in board mode. Fullscreen needs a click, so a kiosk browser that is already fullscreen is best.
+- **A hidden tab** updates at once.
+- **A visible page** shows "A new version of Signal is ready" and updates 30 seconds later. If the Board is playing the breaking-news sounder or a newscast, it waits for that to finish, up to 5 minutes.
+- **While the radio plays**, the page is not reloaded at all. It is updated in place (`public/hot-swap.js`) and the music keeps playing:
+  1. The new page and its styles are fetched and loaded beside the old ones.
+  2. The old copy of the app is retired (`public/lifetime.js`): its timers are cleared, its listeners removed and its API calls stop settling.
+  3. The new markup replaces the old around the same `<audio>` element, which never leaves the page.
+  4. The new code loads from `/v/<version>/`, a fresh address so the browser can't reuse old modules. The Worker, the Pages Function in `functions/v/` and the local preview all serve the current `/<module>.js` there. That costs about 30 requests per open page per deploy.
+  5. The new radio takes over the playing stream, and a board stays fullscreen in board mode.
+
+  If anything fails along the way, the page reloads instead and the radio resumes after it.
+
+- **A board** that reloads comes back in board mode. Fullscreen needs a click, so a kiosk browser that is already fullscreen is best.
 - **The radio** starts again if it was playing. If the browser blocks playback without a click, it shows "Press play to resume the radio".
 
 ## Free plan budget
@@ -330,6 +339,8 @@ CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backen
 | `src/bgp.js`                                                      | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                            |
 | `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`      | Weather, tides and marine data; utility outages; radio metadata; RIPE and Radar                     |
 | `functions/api/[[path]].js`                                       | Pages-to-Worker forwarding                                                                          |
+| `functions/v/[[path]].js`                                         | Versioned modules for hot swaps                                                                     |
+| `public/hot-swap.js`, `public/lifetime.js`                        | In-place updates that keep the radio playing                                                        |
 | `public/app.js`, `enhancements.js`, `preferences.js`, `policy.js` | Dashboard UI, settings and notification policy                                                      |
 | `public/dashboard-extras.js`, `news-desk.js`                      | Dashboard breaking news, News, weather extras, diagnostics and network watch; shared vendor mapping |
 | `public/easter-train.js`                                          | The train Easter egg                                                                                |
