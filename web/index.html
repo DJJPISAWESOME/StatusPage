@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090b11" />
+    <meta
+      name="description"
+      content="Your services, local weather, AI forecasts, and radio in one calm dashboard."
+    />
+    <title>Signal — Your day, in view</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <!-- The app mounts here. A hot swap unmounts it and mounts the new version in its place. -->
+    <div id="app"></div>
+    <!-- The radio's audio element lives outside the app, so an update never re-creates it and the
+         stream keeps playing through a hot swap. -->
+    <audio id="audio" preload="none"></audio>
+  </body>
+</html>

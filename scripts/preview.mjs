@@ -8,7 +8,8 @@ import {
   fixtureNetworkRoute,
   fixtureNews,
   fixtureTides,
-  fixtureClosings
+  fixtureClosings,
+  fixtureHistory
 } from '../test/fixtures.mjs';
 const root = resolve('public');
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
@@ -25,30 +26,14 @@ createServer(async (req, res) => {
       timezone: 'America/New_York'
     };
   else if (url.pathname === '/api/weather') data = fixtureWeather();
-  else if (url.pathname === '/api/history') {
-    const now = Date.now(),
-      days = Number(url.searchParams.get('days') || 7),
-      service = url.searchParams.get('service') || 'openai',
-      status = url.searchParams.get('status') || 'degraded';
-    data = {
-      rows: [
-        {
-          id: 1,
-          service_id: service,
-          status,
-          reason: 'observed',
-          start_ms: now - 3600000,
-          effectiveEndMs: now,
-          ongoing: true
-        }
-      ],
-      totals: [{ service_id: service, status, duration_ms: 3600000 }],
-      since: now - days * 86400000,
-      until: now,
-      nextCursor: null,
-      retentionDays: 30
-    };
-  } else if (url.pathname === '/api/marine')
+  else if (url.pathname === '/api/history')
+    data = fixtureHistory({
+      days: Number(url.searchParams.get('days') || 7),
+      service: url.searchParams.get('service') || '',
+      status: url.searchParams.get('status') || '',
+      before: Number(url.searchParams.get('before') || 0)
+    });
+  else if (url.pathname === '/api/marine')
     data = {
       latitude: 41.4,
       longitude: -71.3,

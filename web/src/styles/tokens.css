@@ -1,0 +1,133 @@
+/*
+  Design tokens: the single place the look is defined. Pages and components use only these
+  custom properties, so a redesign changes this file (and component markup), not page logic.
+  Roles, not raw colors: surface/text/border/accent plus one role per status.
+  The dashboard follows the viewer's theme (data-theme on <html>); the Board is always dark.
+*/
+:root {
+  /* Type */
+  --font-sans: Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.6rem;
+  --text-2xl: 2.2rem;
+  --text-3xl: 3rem;
+  --weight-regular: 400;
+  --weight-medium: 560;
+  --weight-bold: 700;
+  --leading: 1.5;
+  --tracking-label: 0.12em;
+
+  /* Space (4px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Shape and depth */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.25);
+  --elevation-2: 0 8px 28px rgb(0 0 0 / 0.35);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-fast: 160ms;
+  --duration-page: 600ms;
+
+  /* Layout */
+  --sidebar-width: 232px;
+  --content-max: 1280px;
+}
+
+/* Dark (default): graphite with a cyan accent. */
+:root,
+:root[data-theme='dark'],
+.theme-dark {
+  color-scheme: dark;
+  --bg: #090b11;
+  --surface: #11151d;
+  --surface-2: #171c26;
+  --surface-3: #1f2632;
+  --border: #283142;
+  --border-strong: #3a4558;
+  --text: #eef3f8;
+  --text-muted: #a3b0c2;
+  --text-faint: #7b889b;
+  --accent: #3fd6e8;
+  --accent-strong: #79e7f3;
+  --on-accent: #041014;
+  --focus: #79e7f3;
+  --status-operational: #34d399;
+  --status-degraded: #fbbf24;
+  --status-outage: #f87171;
+  --status-maintenance: #60a5fa;
+  --status-unknown: #a3aec0;
+  --status-wait: #c4b5fd;
+  --tint-operational: rgb(52 211 153 / 0.12);
+  --tint-degraded: rgb(251 191 36 / 0.13);
+  --tint-outage: rgb(248 113 113 / 0.14);
+  --tint-maintenance: rgb(96 165 250 / 0.14);
+  --tint-unknown: rgb(163 174 192 / 0.12);
+  --chart-a: #3fd6e8;
+  --chart-b: #a78bfa;
+  --chart-grid: #283142;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #f0f3f7;
+  --surface-3: #e5eaf1;
+  --border: #d5dce6;
+  --border-strong: #b5c0cf;
+  --text: #121823;
+  --text-muted: #4b5768;
+  --text-faint: #5f6b7d;
+  --accent: #0a7f8f;
+  --accent-strong: #06606c;
+  --on-accent: #ffffff;
+  --focus: #0a7f8f;
+  --status-operational: #067a52;
+  --status-degraded: #8a5a00;
+  --status-outage: #b42318;
+  --status-maintenance: #1d5fc4;
+  --status-unknown: #556070;
+  --status-wait: #5b3fb8;
+  --tint-operational: rgb(6 122 82 / 0.1);
+  --tint-degraded: rgb(180 120 0 / 0.12);
+  --tint-outage: rgb(180 35 24 / 0.1);
+  --tint-maintenance: rgb(29 95 196 / 0.1);
+  --tint-unknown: rgb(85 96 112 / 0.1);
+  --chart-a: #0a7f8f;
+  --chart-b: #6d4ad6;
+  --chart-grid: #d5dce6;
+}
+
+/* The Board is a TV: always dark, larger type, more contrast. */
+.board-scale {
+  --text-xs: 0.95rem;
+  --text-sm: 1.05rem;
+  --text-md: 1.25rem;
+  --text-lg: 1.55rem;
+  --text-xl: 2.1rem;
+  --text-2xl: 2.9rem;
+  --text-3xl: 4.6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-page: 0ms;
+  }
+}

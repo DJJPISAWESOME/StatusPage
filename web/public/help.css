@@ -1,0 +1,37 @@
+/* The static About & privacy page. Same palette as the app; follows the system theme. */
+:root {
+  color-scheme: dark light;
+  --bg: #090b11;
+  --text: #eef3f8;
+  --muted: #a3b0c2;
+  --accent: #3fd6e8;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f6f9;
+    --text: #121823;
+    --muted: #4b5768;
+    --accent: #0a7f8f;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 Inter, 'Segoe UI', system-ui, sans-serif;
+}
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+}
+a {
+  color: var(--accent);
+}
+.section {
+  margin-top: 32px;
+}
+.fine-print {
+  color: var(--muted);
+  font-size: 14px;
+}
