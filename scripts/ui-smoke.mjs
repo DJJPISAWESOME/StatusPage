@@ -357,7 +357,7 @@ try {
   );
   assert.equal(
     await page.locator('[data-tv-channel=services] .tv-channel-segment').count(),
-    servicePagesTotal * 4
+    servicePagesTotal
   );
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length); // Every service appears once; unconfirmed ones are marked, never shown as healthy.
   assert.deepEqual(await page.locator('#tv-content .tv-tile.tv-unknown .tv-tile-name').allTextContents(), [

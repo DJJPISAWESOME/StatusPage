@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { servicePages, servicePageDuration, serviceSlot } from '../public/board-services.js';
+import { servicePages, servicePageDuration, serviceSlot, SERVICE_ROUNDS } from '../public/board-services.js';
 
 test('includes every service, keeping unknown and stale services on final pages', () => {
   const services = [
@@ -17,18 +17,18 @@ test('includes every service, keeping unknown and stale services on final pages'
   );
   assert.equal(pages.flat().length, services.length);
 });
-test('four complete passes fit five minutes without accumulated timer rounding', () => {
+test('every issue gets its turns within the channel time, without accumulated timer rounding', () => {
   for (const count of [1, 4, 6, 7, 8, 9, 12]) {
     const duration = 300000,
       step = servicePageDuration(duration, count),
       slots = new Set();
-    assert.equal(step * count * 4, duration);
+    assert.equal(step * count * SERVICE_ROUNDS, duration);
     for (let elapsed = 0; elapsed < duration; elapsed += 1000)
       slots.add(serviceSlot(elapsed, duration, count));
     const visits = Array(count).fill(0);
     for (const slot of slots) visits[slot % count]++;
-    assert.deepEqual(visits, Array(count).fill(4));
-    assert.equal(serviceSlot(duration, duration, count), count * 4 - 1);
+    assert.deepEqual(visits, Array(count).fill(SERVICE_ROUNDS));
+    assert.equal(serviceSlot(duration, duration, count), count * SERVICE_ROUNDS - 1);
   }
 });
 test('empty feed retains a usable page', () => assert.deepEqual(servicePages([], 6), [[]]));

@@ -15,10 +15,13 @@ export function servicePages(services, size, now = Date.now()) {
     for (let i = 0; i < group.length; i += size) pages.push(group.slice(i, i + size));
   return pages.length ? pages : [[]];
 }
-export const servicePageDuration = (duration, pages) => duration / (Math.max(1, pages) * 4);
+// How many times the Services channel cycles through its issues in one airing. The spotlight shows
+// one issue per page, so each issue gets one longer turn (and one progress segment) per airing.
+export const SERVICE_ROUNDS = 1;
+export const servicePageDuration = (duration, pages) => duration / (Math.max(1, pages) * SERVICE_ROUNDS);
 export const serviceSlot = (elapsed, duration, pages) =>
   Math.min(
-    Math.max(1, pages) * 4 - 1,
+    Math.max(1, pages) * SERVICE_ROUNDS - 1,
     Math.max(0, Math.floor(elapsed / servicePageDuration(duration, pages)))
   );
 

@@ -1,5 +1,6 @@
 import {
   servicePageDuration,
+  SERVICE_ROUNDS,
   serviceSlot,
   boardSummary,
   issuePages,
@@ -362,7 +363,7 @@ export function initTV({ api, setAudioDuck }) {
       active &&
       sceneId === 'services' &&
       document.querySelector('[data-tv-channel=services] .tv-channel-progress')?.childElementCount !==
-        pageCount() * 4
+        pageCount() * SERVICE_ROUNDS
     ) {
       serviceTimelineSlot = serviceSlot(current().ms - (deadline - Date.now()), current().ms, pageCount());
       servicePage = serviceTimelineSlot % pageCount();
@@ -983,7 +984,7 @@ export function initTV({ api, setAudioDuck }) {
       track.dataset.duration = String(scene.ms);
       for (
         let i = 0;
-        i < (id === 'services' ? pages.length * 4 : Math.ceil(scene.ms / channelStep(id)));
+        i < (id === 'services' ? pages.length * SERVICE_ROUNDS : Math.ceil(scene.ms / channelStep(id)));
         i++
       ) {
         const segment = node('button', 'tv-channel-segment');
@@ -2020,7 +2021,7 @@ export function initTV({ api, setAudioDuck }) {
       const duration = current().ms,
         slot = serviceSlot(duration - (deadline - Date.now()), duration, pageCount());
       if (slot !== serviceTimelineSlot) {
-        servicePage = (servicePage + slot - serviceTimelineSlot + pageCount() * 4) % pageCount();
+        servicePage = (servicePage + slot - serviceTimelineSlot + pageCount() * SERVICE_ROUNDS) % pageCount();
         serviceTimelineSlot = slot;
         changePage(services);
       }
