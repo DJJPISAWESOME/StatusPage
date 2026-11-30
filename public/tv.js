@@ -4,10 +4,11 @@ import {
   SERVICE_ROUNDS,
   serviceSlot,
   boardSummary,
-  issuePages,
+  leadIncident,
   ago,
   until,
   servicesByLayer,
+  layerCondition,
   layerOf,
   elapsed
 } from './board-services.js';
@@ -246,36 +247,24 @@ export function initTV({ api, setAudioDuck }) {
     announce([{ name: 'Test service', from: to === 'operational' ? 'outage' : 'operational', to }], true);
   });
   let servicePage = 0,
-    serviceTimelineSlot = 0;
-  const issueView = $('tv-issue-view');
-  let showIssues = false;
+    serviceTimelineSlot = 0,
+    cardPage = 0,
+    cardTimelineSlot = 0,
+    lastCardCount = 0;
+  let showLayerMap = false,
+    mobileUpdateOpen = false;
   try {
-    showIssues = localStorage.getItem('signal:board-service-view') === 'issues';
+    showLayerMap = localStorage.getItem('signal:board-service-view') === 'layers';
   } catch {}
-  issueView.setAttribute('aria-pressed', String(showIssues));
   const summary = () => boardSummary(snapshot?.services || []);
-  const pagedServices = () =>
-    showIssues
-      ? issuePages(summary().issues, 1)
-      : servicePages(
-          snapshot?.services || [],
-          window.innerWidth < 700 ? 4 : window.innerHeight < 850 ? 6 : 8
-        );
-  const pageCount = () => pagedServices().length;
-  issueView.addEventListener('click', () => {
-    showIssues = !showIssues;
-    issueView.setAttribute('aria-pressed', String(showIssues));
-    try {
-      localStorage.setItem('signal:board-service-view', showIssues ? 'issues' : 'report');
-    } catch {}
-    servicePage = 0;
-    serviceTimelineSlot = serviceSlot(current().ms - (deadline - Date.now()), current().ms, pageCount());
-    buildChannelProgress();
-    changePage(services);
-  });
-  function turnPage(direction = 1) {
-    servicePage = (servicePage + direction + pageCount()) % pageCount();
-    changePage(services);
+  const directoryPages = () =>
+    servicePages(snapshot?.services || [], innerWidth < 700 ? 4 : innerHeight < 850 ? 6 : 8);
+  const pageCount = () => summary().issues.length || (showLayerMap ? 1 : directoryPages().length);
+  const airingSlot = count => serviceSlot(current().ms - (deadline - Date.now()), current().ms, count);
+  function showIssue(index) {
+    servicePage = index;
+    services();
+    updatePageProgress();
   }
   function ribbon() {
     const list = snapshot?.services || [],
@@ -375,8 +364,9 @@ export function initTV({ api, setAudioDuck }) {
       .filter(item => item.ms >= 5 * 60000)
       .sort((a, b) => b.ms - a.ms);
   }
-  function servicePager(label) {
+  function servicePager(label, index, total, selectPage) {
     const paging = node('div', 'tv-paging');
+    paging.append(node('span', 'service-position', `${index + 1} / ${total}`));
     for (const [step, symbol, direction] of [
       [-1, '←', 'Previous'],
       [1, '→', 'Next']
@@ -384,75 +374,87 @@ export function initTV({ api, setAudioDuck }) {
       const button = node('button', '', symbol);
       button.type = 'button';
       button.setAttribute('aria-label', direction + ' ' + label);
-      button.onclick = () => turnPage(step);
+      button.dataset.serviceControl = direction + label;
+      button.onclick = () => selectPage((index + step + total) % total);
       paging.append(button);
     }
     return paging;
   }
-  function serviceReport(view) {
-    title(
-      'Service report',
-      `${view.total} services · ${view.issues.length} needing attention · ${view.counts.unknown} unconfirmed · Page ${servicePage + 1} of ${pageCount()}`
-    );
-    if (pageCount() > 1) content.querySelector('.tv-heading').append(servicePager('service page'));
+  function serviceDirectory(list, view, pages, focus) {
+    const section = node('section', 'service-directory');
+    section.setAttribute('aria-label', 'Service directory');
+    const head = node('header', 'service-panel-head');
+    const heading = node('h2', '', 'Service directory');
+    heading.append(node('span', 'service-total', String(view.total)));
+    const toggle = node('button', 'service-map-toggle', 'Layer map');
+    toggle.type = 'button';
+    toggle.dataset.serviceControl = 'layer-map';
+    toggle.setAttribute('aria-pressed', String(showLayerMap));
+    toggle.onclick = () => {
+      showLayerMap = !showLayerMap;
+      try {
+        localStorage.setItem('signal:board-service-view', showLayerMap ? 'layers' : 'cards');
+      } catch {}
+      services();
+    };
+    head.append(heading, toggle);
+    if (!showLayerMap && pages.length > 1)
+      head.append(
+        servicePager('service page', cardPage, pages.length, i => {
+          cardPage = i;
+          services();
+          updatePageProgress();
+        })
+      );
+    section.append(head);
+    if (!list.length) {
+      section.append(node('p', 'tv-empty', 'Waiting for the first service check.'));
+      return section;
+    }
+    if (showLayerMap) {
+      section.append(layerMap(view, list, focus?.service.id));
+      return section;
+    }
     const grid = node('div', 'tv-services');
-    for (const service of pagedServices()[servicePage]) {
+    for (const service of pages[cardPage]) {
       const state = status(service),
-        card = node('article', 'tv-service tv-' + state);
+        index = view.issues.findIndex(item => item.service.id === service.id);
       const label = names[state] + (service.held && state !== 'unknown' ? ' · last known' : '');
-      card.append(node('strong', '', service.name), node('span', '', label));
-      const detail = service.incidents?.[0]?.title || service.error || service.scope || service.note;
-      if (detail) card.append(node('small', '', detail));
+      const card = node(index < 0 ? 'article' : 'button', 'tv-service tv-' + state);
+      card.dataset.serviceId = service.id;
+      if (index >= 0) {
+        card.type = 'button';
+        card.dataset.serviceControl = 'focus-' + service.id;
+        card.setAttribute('aria-label', 'Show incident for ' + service.name);
+        card.setAttribute('aria-pressed', String(service.id === focus?.service.id));
+        card.setAttribute('aria-controls', 'tv-service-spotlight');
+        card.setAttribute('aria-description', label + ' · ' + layerOf(service).name);
+        card.onclick = () => showIssue(index);
+      }
+      const history = weekBar(service.id);
+      const foot = node('div', 'service-card-meta');
+      const trend = node('span', 'service-week-label');
+      trend.append(node('small', '', '7d ' + history.label));
+      if (history.label !== '—') trend.append(history.bar);
+      foot.append(node('small', '', layerOf(service).name), trend);
+      const historyText =
+        history.label === '—' ? 'No confirmed 7-day history' : `7-day uptime ${history.label}`;
+      trend.title = historyText;
+      trend.setAttribute('role', 'img');
+      trend.setAttribute('aria-label', historyText);
+      card.append(node('strong', '', service.name), node('span', 'service-card-state', label), foot);
       grid.append(card);
     }
-    content.append(grid);
-    if (!view.total) content.append(node('p', 'tv-empty', 'Connecting to the shared status feed…'));
+    section.append(grid);
+    return section;
   }
-  function services() {
-    delete screen.dataset.conditions;
-    const view = summary(),
-      list = snapshot?.services || [];
-    servicePage %= pageCount();
-    if (
-      active &&
-      sceneId === 'services' &&
-      document.querySelector('[data-tv-channel=services] .tv-channel-progress')?.childElementCount !==
-        pageCount() * SERVICE_ROUNDS
-    ) {
-      serviceTimelineSlot = serviceSlot(current().ms - (deadline - Date.now()), current().ms, pageCount());
-      servicePage = serviceTimelineSlot % pageCount();
-      buildChannelProgress();
-    }
-    if (!showIssues) {
-      serviceReport(view);
-      return;
-    }
-    const wall = node('div', 'mc-services mc-stack-view');
-
-    // Top: the verdict, with paging between spotlighted issues.
-    const verdict = node('header', `tv-heading tv-verdict tv-tone-${view.verdict.tone}`);
-    const icon = node('span', 'tv-verdict-icon', STATUS_ICON[view.verdict.tone]);
-    icon.setAttribute('aria-hidden', 'true');
-    const words = node('div', 'tv-verdict-words');
-    const checked = list.map(s => Date.parse(s.lastSuccessAt)).filter(Number.isFinite);
-    const freshest = checked.length ? new Date(Math.max(...checked)).toISOString() : null;
-    words.append(
-      node('h1', 'tv-title', view.verdict.title),
-      node(
-        'p',
-        'tv-subtitle',
-        [view.verdict.detail, freshest ? `checked ${ago(freshest)}` : null].filter(Boolean).join(' · ')
-      )
-    );
-    verdict.append(icon, words);
-    if (pageCount() > 1) verdict.append(servicePager('issue'));
-
+  function layerMap(view, list, spotId) {
     // Left: the layer stack. A layer lights up when anything in it is affected.
     const issueOf = new Map(view.issues.map(issue => [issue.service.id, issue]));
     const stack = node('section', 'mc-stack');
     stack.setAttribute('aria-label', 'Services by layer');
-    const spotId = pagedServices()[servicePage]?.[0]?.service.id;
     for (const { layer, services: members } of servicesByLayer(list)) {
+      if (!members.length) continue;
       const affected = members.filter(service => issueOf.has(service.id));
       const unknown = members.filter(service => status(service) === 'unknown');
       const worst = ['outage', 'degraded', 'maintenance'].find(state =>
@@ -477,14 +479,16 @@ export function initTV({ api, setAudioDuck }) {
       row.append(chips);
       const lead = service => {
         const issue = issueOf.get(service.id),
-          incident = (service.incidents || []).find(i => i.impact === issue.state) || service.incidents?.[0];
+          incident = leadIncident(service, issue.state);
         return `${service.name}: ${incident?.title || names[issue.state]}`;
       };
       const summaryText = affected.length
         ? affected.map(lead).join(' · ')
-        : unknown.length
-          ? `${unknown.map(s => s.name).join(', ')} unconfirmed · others operational`
-          : `All ${members.length} operational`;
+        : unknown.length === members.length
+          ? `All ${members.length} unconfirmed`
+          : unknown.length
+            ? `${unknown.map(s => s.name).join(', ')} unconfirmed · others operational`
+            : `All ${members.length} operational`;
       row.append(
         node(
           'p',
@@ -504,17 +508,60 @@ export function initTV({ api, setAudioDuck }) {
       )
     );
 
-    // Right: the spotlight on one issue at a time, with the queue of the others.
+    return stack;
+  }
+  function services() {
+    delete screen.dataset.conditions;
+    const activeControl = content.contains(document.activeElement)
+      ? document.activeElement.dataset.serviceControl
+      : null;
+    const view = summary(),
+      list = snapshot?.services || [],
+      pages = directoryPages();
+    const turns = view.issues.length || (showLayerMap ? 1 : pages.length);
+    if (pages.length !== lastCardCount) {
+      cardTimelineSlot = airingSlot(pages.length);
+      lastCardCount = pages.length;
+    }
+    cardPage %= pages.length;
+    servicePage %= turns;
+    if (
+      document.querySelector('[data-tv-channel=services] .tv-channel-progress')?.childElementCount !==
+      turns * SERVICE_ROUNDS
+    ) {
+      serviceTimelineSlot = airingSlot(turns);
+      cardTimelineSlot = airingSlot(pages.length);
+      buildChannelProgress();
+    }
+    const focus = view.issues[servicePage];
+    const wall = node('div', 'mc-services mc-stack-view service-report');
+    const verdict = node('header', `tv-heading tv-verdict tv-tone-${view.verdict.tone}`);
+    const icon = node('span', 'tv-verdict-icon', STATUS_ICON[view.verdict.tone]);
+    icon.setAttribute('aria-hidden', 'true');
+    const words = node('div', 'tv-verdict-words');
+    const checked = list.map(s => Date.parse(s.lastSuccessAt)).filter(Number.isFinite);
+    const freshest = checked.length ? new Date(Math.max(...checked)).toISOString() : null;
+    words.append(
+      node('h1', 'tv-title', view.verdict.title),
+      node(
+        'p',
+        'tv-subtitle',
+        [view.verdict.detail, freshest ? `checked ${ago(freshest)}` : null].filter(Boolean).join(' · ')
+      )
+    );
+    verdict.append(icon, words);
+    const directory = serviceDirectory(list, view, pages, focus);
     const spot = node('section', 'mc-spotlight tv-issues');
-    spot.setAttribute('aria-label', 'Issue in focus');
-    const focus = pagedServices()[servicePage]?.[0];
+    spot.id = 'tv-service-spotlight';
+    const spotHead = node('header', 'service-panel-head');
+    spotHead.append(node('h2', '', focus ? 'Incident spotlight' : 'Layer health'));
+    if (view.issues.length > 1)
+      spotHead.append(servicePager('issue', servicePage, view.issues.length, showIssue));
+    spot.append(spotHead);
+    spot.setAttribute('aria-label', focus ? 'Incident spotlight' : 'Layer health');
     if (focus) {
       const { service, state } = focus,
-        incidents = service.incidents || [];
-      const lead =
-        incidents.find(i => i.impact === state) ||
-        incidents.find(i => i.impact !== 'operational') ||
-        incidents[0];
+        lead = leadIncident(service, state);
       const card = node('article', `tv-issue mc-focus tv-${state}`);
       const top = node('header', 'mc-focus-top');
       top.append(node('strong', 'tv-issue-service', service.name), node('span', 'tv-pill', names[state]));
@@ -537,7 +584,6 @@ export function initTV({ api, setAudioDuck }) {
           : affectedNames.length
             ? `The provider marks ${affectedNames.join(', ')} as ${names[state].toLowerCase()} but has not posted an incident.`
             : 'The provider has not posted details yet.');
-      if (body) card.append(node('blockquote', 'tv-issue-body mc-quote', body));
       const facts = node('dl', 'mc-focus-facts');
       const fact = (label, value) => {
         if (!value) return;
@@ -567,53 +613,50 @@ export function initTV({ api, setAudioDuck }) {
             : null
       );
       if (service.held) fact('Check', `failed · status from ${ago(service.lastSuccessAt)}`);
-      card.append(facts);
+      if (body || facts.childElementCount) {
+        const compact = innerWidth < 700;
+        const detail = node(compact ? 'details' : 'div', 'spot-update');
+        if (compact) {
+          const summary = node('summary', '', 'Provider update');
+          summary.dataset.serviceControl = 'provider-update';
+          detail.append(summary);
+          detail.open = mobileUpdateOpen;
+          detail.ontoggle = () => {
+            if (detail.isConnected) mobileUpdateOpen = detail.open;
+          };
+        }
+        if (body) detail.append(node('blockquote', 'tv-issue-body mc-quote', body));
+        if (facts.childElementCount) detail.append(facts);
+        card.append(detail);
+      }
       spot.append(card);
     } else {
-      const calm = node('div', 'tv-calm');
-      const blind = list.length && view.counts.unknown === list.length;
-      calm.classList.toggle('tv-calm-unknown', !!blind || !list.length);
-      calm.append(
-        node(
-          'strong',
-          '',
-          !list.length
-            ? 'Waiting for the first status check'
-            : blind
-              ? 'No current status to show'
-              : view.counts.unknown
-                ? 'No active incidents among confirmed services'
-                : 'No active incidents affecting US users'
-        ),
-        node(
-          'span',
-          '',
-          !list.length
-            ? 'Status appears here within a minute.'
-            : blind
-              ? 'Every check is failing or out of date.'
-              : `All ${view.counts.operational} confirmed services are operational.`
-        )
-      );
-      spot.append(calm);
+      if (list.length) {
+        const health = node('ul', 'board-layer-health');
+        for (const { layer, services: members } of servicesByLayer(list)) {
+          if (!members.length) continue;
+          const { tone, label } = layerCondition(members);
+          const row = node('li', 'tv-' + tone);
+          row.append(node('strong', '', layer.name), node('span', '', label));
+          health.append(row);
+        }
+        spot.append(health);
+      } else {
+        spot.append(node('p', 'tv-empty', 'Layer health appears after the first service check.'));
+      }
     }
     if (view.issues.length > 1) {
       const queue = node('ol', 'mc-queue');
-      queue.setAttribute('aria-label', `Issues · ${servicePage + 1} of ${pageCount()}`);
+      queue.setAttribute('aria-label', `Issues · ${servicePage + 1} of ${view.issues.length}`);
       view.issues.forEach(({ service, state }, i) => {
         const item = node('li', `tv-${state}${i === servicePage ? ' mc-queue-current' : ''}`);
         const button = node('button', '');
         button.type = 'button';
-        button.setAttribute('aria-label', `Show ${service.name}`);
-        button.append(
-          node('i', 'mc-dot', STATUS_ICON[state]),
-          node('span', '', service.name),
-          node('small', '', names[state])
-        );
-        button.onclick = () => {
-          servicePage = i;
-          changePage(services);
-        };
+        button.setAttribute('aria-label', `Show ${service.name}, ${names[state]}`);
+        button.append(node('i', 'mc-dot', STATUS_ICON[state]), node('span', '', service.name));
+        button.dataset.serviceControl = 'queue-' + service.id;
+        button.setAttribute('aria-pressed', String(i === servicePage));
+        button.onclick = () => showIssue(i);
         item.append(button);
         queue.append(item);
       });
@@ -672,15 +715,13 @@ export function initTV({ api, setAudioDuck }) {
           more(view.notices.length, 2)
         )
       );
-    if (!notes.childElementCount)
-      notes.append(
-        noteBox('All quiet', 'resolved', [
-          ['Nothing scheduled', 'No maintenance, notices or failed checks right now.']
-        ])
-      );
-
-    wall.append(verdict, stack, spot, notes);
+    wall.append(verdict, directory, spot);
+    if (notes.childElementCount) wall.append(notes);
     content.replaceChildren(wall);
+    if (activeControl)
+      content
+        .querySelector(`[data-service-control="${CSS.escape(activeControl)}"]`)
+        ?.focus({ preventScroll: true });
     // Displays differ in size and scaling: shorten the quoted update until the spotlight fits.
     for (const step of ['tv-tight', 'tv-tighter']) {
       if (!active || spot.scrollHeight <= spot.clientHeight + 1) break;
@@ -983,27 +1024,21 @@ export function initTV({ api, setAudioDuck }) {
   const reportSize = () =>
     window.innerWidth < 700 || networkPage === 2 ? 2 : window.innerHeight < 850 ? 2 : 4;
   const networkPages = ['Your connection', 'Your ASNs', 'Upstream watch', 'North America'];
-  const channelStep = id =>
-    ({
-      services: servicePageDuration(SCENES.find(scene => scene.id === 'services').ms, pageCount()),
-      weather: SCENES.find(scene => scene.id === 'weather').ms / weatherPages.length,
-      network: 45000,
-      power: SCENES.find(scene => scene.id === 'power').ms,
-      news: SCENES.find(scene => scene.id === 'news').ms / newsPages.length
-    })[id];
+  function channelStep(id) {
+    const duration = SCENES.find(scene => scene.id === id).ms;
+    if (id === 'services') return servicePageDuration(duration, pageCount());
+    return duration / channelPages(id).length;
+  }
   function channelPages(id) {
-    return id === 'weather'
-      ? weatherPages
-      : id === 'network'
-        ? networkPages
-        : id === 'services'
-          ? Array.from(
-              { length: pageCount() },
-              (_, i) => `${showIssues ? 'Issues' : 'Service'} page ${i + 1}`
-            )
-          : id === 'news'
-            ? newsPages
-            : ['Local outages'];
+    if (id === 'services') {
+      const { issues } = summary();
+      if (issues.length) return issues.map(({ service }) => service.name);
+      return Array.from(
+        { length: showLayerMap ? 1 : directoryPages().length },
+        (_, i) => `Service page ${i + 1}`
+      );
+    }
+    return { weather: weatherPages, network: networkPages, news: newsPages, power: ['Local outages'] }[id];
   }
   function buildChannelProgress() {
     document.querySelectorAll('[data-tv-channel]').forEach(channel => {
@@ -1063,6 +1098,8 @@ export function initTV({ api, setAudioDuck }) {
           if (id === 'services') {
             servicePage = i % pages.length;
             serviceTimelineSlot = i;
+            cardTimelineSlot = airingSlot(directoryPages().length);
+            cardPage = cardTimelineSlot;
             changePage(services);
           }
           if (id === 'news') {
@@ -1082,8 +1119,14 @@ export function initTV({ api, setAudioDuck }) {
     document.querySelectorAll('[data-tv-channel]').forEach(channel => {
       const id = channel.dataset.tvChannel,
         scene = SCENES.find(s => s.id === id),
-        elapsed = id === sceneId ? Math.max(0, scene.ms - (deadline - now)) : 0,
+        airingElapsed = id === sceneId ? Math.max(0, scene.ms - (deadline - now)) : 0,
         step = channelStep(id);
+      // Manual directory paging and incident selection keep the channel's scheduled end.
+      let elapsed = airingElapsed;
+      if (id === 'services' && sceneId === id) {
+        const selected = summary().issues.length ? servicePage : showLayerMap ? 0 : cardPage;
+        elapsed = selected * step + (airingElapsed % step);
+      }
       channel.querySelectorAll('.tv-channel-segment').forEach((segment, i) => {
         const fill = Math.max(0, Math.min(1, (elapsed - i * step) / step));
         segment.firstChild.style.transform = `scaleX(${fill})`;
@@ -2039,8 +2082,7 @@ export function initTV({ api, setAudioDuck }) {
       el.classList.toggle('selected', el.dataset.tvChannel === scene.id);
       el.hidden = el.dataset.tvChannel === 'power' && !powerTest && !power?.active;
     });
-    servicePage = 0;
-    serviceTimelineSlot = 0;
+    servicePage = serviceTimelineSlot = cardPage = cardTimelineSlot = 0;
     ribbon();
     deadline = Date.now() + scene.ms;
     buildChannelProgress();
@@ -2067,12 +2109,16 @@ export function initTV({ api, setAudioDuck }) {
     }
     if (sceneId === 'network' && networkPage >= 2 && Date.now() >= reportDeadline) turnReport();
     if (sceneId === 'services') {
-      const duration = current().ms,
-        slot = serviceSlot(duration - (deadline - Date.now()), duration, pageCount());
-      if (slot !== serviceTimelineSlot) {
-        servicePage = (servicePage + slot - serviceTimelineSlot + pageCount() * SERVICE_ROUNDS) % pageCount();
+      const turns = pageCount(),
+        cards = directoryPages().length;
+      const slot = airingSlot(turns),
+        directorySlot = airingSlot(cards);
+      if (slot !== serviceTimelineSlot || directorySlot !== cardTimelineSlot) {
+        servicePage = (servicePage + slot - serviceTimelineSlot + turns) % turns;
+        cardPage = (cardPage + directorySlot - cardTimelineSlot + cards) % cards;
         serviceTimelineSlot = slot;
-        changePage(services);
+        cardTimelineSlot = directorySlot;
+        services();
       }
     }
     if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn();
@@ -2226,7 +2272,14 @@ export function initTV({ api, setAudioDuck }) {
   }
   function update(data) {
     if ('snapshot' in data) {
+      const previousFocus =
+        active && sceneId === 'services' ? summary().issues[servicePage]?.service.id : null;
       snapshot = data.snapshot;
+      if (previousFocus)
+        servicePage = Math.max(
+          0,
+          summary().issues.findIndex(item => item.service.id === previousFocus)
+        );
       const result = boardChanges(previousStates, snapshot?.services || []);
       previousStates = result.next;
       announce(result.changes);

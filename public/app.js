@@ -5,6 +5,14 @@ import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
 import { initTV } from './tv.js';
+import {
+  boardSummary,
+  servicesByLayer,
+  layerOf,
+  layerCondition,
+  leadIncident,
+  ago
+} from './board-services.js';
 import { initDashboardExtras } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
@@ -36,6 +44,8 @@ const state = {
   services: [],
   history: [],
   filter: 'all',
+  layer: null,
+  spotlight: null,
   expanded: false,
   search: '',
   favorites: new Set(Array.isArray(store.get('favorites', [])) ? store.get('favorites', []) : []),
@@ -139,6 +149,84 @@ function renderSummary() {
   $('nav-count').textContent = state.services.length;
   $('service-total').textContent = state.services.length;
 }
+function renderServiceBrief(rows) {
+  const brief = $('service-brief'),
+    spot = $('service-spotlight');
+  brief.hidden = !state.services.length;
+  if (brief.hidden) return;
+  const layers = servicesByLayer(state.services).filter(group => group.services.length);
+  const buttons = layers.map(({ layer, services }) => {
+    const { tone, label } = layerCondition(services);
+    const button = el('button', 'layer-button');
+    button.type = 'button';
+    button.dataset.focus = 'layer-' + layer.id;
+    button.setAttribute('aria-controls', 'service-grid');
+    button.setAttribute('aria-pressed', String(state.layer === layer.id));
+    const detail = el('span', 'layer-condition');
+    detail.append(el('i', 'dot status-' + tone), document.createTextNode(label));
+    button.append(el('strong', '', layer.name), detail);
+    button.onclick = () => {
+      state.layer = state.layer === layer.id ? null : layer.id;
+      renderServices();
+    };
+    return button;
+  });
+  $('service-layers').replaceChildren(...buttons);
+  $('clear-service-layer').hidden = !state.layer;
+  spot.hidden = !rows.length;
+  if (spot.hidden) return;
+  const view = boardSummary(rows);
+  const issue = view.issues.find(item => item.service.id === state.spotlight) || view.issues[0];
+  const selection = issue || view.unconfirmed[0];
+  const top = el('div', 'brief-head');
+  top.append(el('h3', '', issue ? 'Incident spotlight' : 'Service status'));
+  if (view.issues.length > 1) {
+    const index = view.issues.indexOf(issue),
+      next = el('button', 'brief-next', `${index + 1} / ${view.issues.length}  →`);
+    next.type = 'button';
+    next.setAttribute('aria-label', 'Next incident in spotlight');
+    next.dataset.focus = 'next-incident';
+    next.onclick = () => {
+      state.spotlight = view.issues[(index + 1) % view.issues.length].service.id;
+      renderServices();
+    };
+    top.append(next);
+  }
+  spot.replaceChildren(top);
+  spot.dataset.tone = selection?.state || 'operational';
+  if (!selection) {
+    spot.append(el('strong', 'brief-name', view.verdict.title), el('p', 'brief-update', view.verdict.detail));
+    return;
+  }
+  const { service, state: tone } = selection,
+    lead = issue ? leadIncident(service, tone) : null;
+  const row = el('div', 'brief-service');
+  row.append(
+    el('strong', 'brief-name', service.name),
+    el(
+      'span',
+      'brief-status status-' + tone,
+      service.held && tone !== 'unknown' ? labels[tone] + ' · last known' : labels[tone]
+    )
+  );
+  spot.append(
+    row,
+    el('p', 'brief-title', lead?.title || service.error || service.note || layerOf(service).name)
+  );
+  const foot = el('div', 'brief-foot');
+  const checked = service.held ? service.lastSuccessAt : lead?.updatedAt || service.lastSuccessAt;
+  if (checked)
+    foot.append(
+      el('span', '', (service.held || !lead?.updatedAt ? 'Last confirmed ' : 'Updated ') + ago(checked))
+    );
+  const details = el('button', 'brief-link', 'View details ↗');
+  details.type = 'button';
+  details.dataset.focus = 'spotlight-details';
+  details.setAttribute('aria-label', `View ${issue ? 'incident' : 'service'} details for ${service.name}`);
+  details.onclick = () => showService(service.id);
+  foot.append(details);
+  spot.append(foot);
+}
 function renderServices() {
   const focus = document.activeElement?.dataset?.focus;
   const rows = state.services
@@ -149,17 +237,21 @@ function renderServices() {
           (f === 'attention' && effective(s) !== 'operational') ||
           (f === 'favorites' && state.favorites.has(s.id)) ||
           f === s.category) &&
+        (!state.layer || layerOf(s).id === state.layer) &&
         `${s.name} ${statusLabel(s)}`.toLowerCase().includes(state.search)
       );
     })
     .sort((a, b) => rank[effective(a)] - rank[effective(b)] || a.name.localeCompare(b.name));
+  renderServiceBrief(rows);
   const limited =
     state.filter === 'all' &&
+    !state.layer &&
     !state.search &&
     !state.expanded &&
     !document.body.classList.contains('board-mode');
   $('services-more').hidden =
     state.filter !== 'all' ||
+    !!state.layer ||
     !!state.search ||
     rows.length <= 12 ||
     document.body.classList.contains('board-mode');
@@ -712,6 +804,15 @@ $('place-form').addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
+$('clear-service-layer').addEventListener('click', () => {
+  const former = state.layer;
+  state.layer = null;
+  renderServices();
+  if (former)
+    $('service-layers')
+      .querySelector(`[data-focus="layer-${CSS.escape(former)}"]`)
+      ?.focus();
+});
 $('services-more').addEventListener('click', () => {
   state.expanded = !state.expanded;
   renderServices();
@@ -723,6 +824,7 @@ $('service-search').addEventListener('input', e => {
 for (const b of document.querySelectorAll('[data-filter]'))
   b.addEventListener('click', () => {
     state.filter = b.dataset.filter;
+    if (state.filter === 'all') state.layer = null;
     for (const other of document.querySelectorAll('[data-filter]'))
       other.setAttribute('aria-pressed', String(other === b));
     renderServices();
@@ -792,11 +894,17 @@ $('tv-exit').addEventListener('click', async () => {
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && inBoard() && !document.body.dataset.audioCapturePrompt) setBoard(false);
 });
-for (const a of document.querySelectorAll('.nav-link'))
-  a.addEventListener('click', () => {
-    document.querySelector('.nav-link.selected')?.classList.remove('selected');
-    a.classList.add('selected');
-  });
+function selectSection() {
+  const section = location.hash || '#overview';
+  for (const link of document.querySelectorAll('.nav-link[href^="#"]')) {
+    const selected = link.hash === section;
+    link.classList.toggle('selected', selected);
+    if (selected) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+addEventListener('hashchange', selectSection);
+selectSection();
 async function loadNetwork() {
   try {
     const d = await api('/api/network');

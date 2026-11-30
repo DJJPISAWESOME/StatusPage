@@ -33,7 +33,7 @@ test('every issue gets its turns within the channel time, without accumulated ti
 });
 test('empty feed retains a usable page', () => assert.deepEqual(servicePages([], 6), [[]]));
 
-import { boardSummary, issuePages, ago } from '../public/board-services.js';
+import { boardSummary, issuePages, ago, leadIncident, layerCondition } from '../public/board-services.js';
 test('board summary orders issues, separates unconfirmed, and gathers notices and scheduled work', () => {
   const now = Date.parse('2026-11-29T16:00:00Z');
   const fresh = { checkedAt: '2026-11-29T15:59:00Z', staleAfterMs: 720000 };
@@ -108,4 +108,28 @@ test('services sit in one layer each, top to bottom, with a category fallback', 
   assert.equal(elapsed('2026-11-30T11:48:00Z', now), '3h 12m');
   assert.equal(elapsed('2026-11-28T11:00:00Z', now), '2d 4h');
   assert.equal(elapsed('not a date', now), null);
+});
+
+test('layer summaries retain unknown checks alongside an outage and the spotlight uses the matching incident', () => {
+  const provider = {
+    id: 'primary',
+    name: 'Primary',
+    status: 'outage',
+    incidents: [
+      { impact: 'maintenance', title: 'Later maintenance' },
+      { impact: 'outage', title: 'Service interruption' }
+    ]
+  };
+  const stale = {
+    id: 'stale',
+    name: 'Stale',
+    status: 'operational',
+    checkedAt: '2026-01-01',
+    staleAfterMs: 1000
+  };
+  assert.deepEqual(layerCondition([provider, stale], Date.parse('2026-01-02')), {
+    tone: 'outage',
+    label: '1 needs attention · 1 unconfirmed'
+  });
+  assert.equal(leadIncident(provider).title, 'Service interruption');
 });

@@ -50,13 +50,6 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.tv-board:not([data-scene='services']) #tv-issue-view {
-  display: none;
-}
-#tv-issue-view[aria-pressed='true'] {
-  color: var(--tv-gold);
-  border-color: currentColor;
-}
 /* Status pill: visible on every channel. */
 .tv-top-summary #tv-overview {
   display: inline-flex;
@@ -1925,5 +1918,343 @@
   }
   .mc-stack-view > .mc-context .tv-note li:nth-child(n + 2) {
     display: none;
+  }
+}
+
+/* The service directory and the incident in focus share one broadcast screen. */
+.tv-board .service-report {
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: clamp(10px, 1vw, 20px);
+}
+.service-report .tv-verdict {
+  border-radius: 10px;
+}
+.service-directory {
+  grid-area: stack;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+.service-panel-head {
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--mc-line-soft);
+}
+.service-panel-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 0 0;
+  color: var(--tv-ink);
+  font-size: clamp(17px, 1.35vw, 25px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.service-total {
+  color: var(--tv-muted);
+  font-size: 0.67em;
+  font-variant-numeric: tabular-nums;
+}
+.service-report .tv-paging {
+  margin: 0;
+  gap: 5px;
+}
+.service-report .tv-paging span {
+  color: var(--tv-muted);
+  font-size: 13px;
+}
+.service-report .tv-paging button,
+.service-report .service-map-toggle {
+  min-height: 30px;
+  padding: 2px 9px;
+  border: 1px solid var(--mc-line);
+  border-radius: 4px;
+  background: var(--mc-panel);
+  color: var(--tv-ink);
+  line-height: 1.2;
+}
+.service-report .service-map-toggle {
+  font-size: 14px;
+}
+.service-report .service-map-toggle[aria-pressed='true'] {
+  border-color: var(--tv-gold);
+  color: var(--tv-gold);
+}
+.service-report .tv-services {
+  align-content: start;
+  grid-template-rows: repeat(4, minmax(56px, 1fr));
+  gap: 8px 10px;
+}
+.service-report .tv-service {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 4px;
+  padding: clamp(8px, 0.72vw, 16px) clamp(12px, 0.92vw, 20px);
+  background: var(--mc-panel);
+  color: var(--tv-ink);
+  text-align: left;
+  border: 1px solid var(--mc-line-soft);
+  border-left: 4px solid var(--status);
+  border-radius: 4px;
+}
+.service-report button.tv-service:hover,
+.service-report button.tv-service[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--status) 8%, var(--mc-panel));
+  border-color: color-mix(in srgb, var(--status) 55%, var(--mc-panel));
+  border-left-color: var(--status);
+}
+.service-report .tv-service strong {
+  font-size: clamp(17px, 1.44vw, 28px);
+  line-height: 1.1;
+}
+.service-report .service-card-state {
+  align-self: start;
+  font-size: clamp(12px, 0.93vw, 17px);
+  line-height: 1.15;
+}
+.service-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.service-report .service-card-meta small {
+  color: var(--tv-muted);
+  font-size: clamp(11px, 0.83vw, 15px);
+  line-height: 1.15;
+}
+.service-card-meta .mc-week {
+  width: clamp(28px, 3.8vw, 74px);
+  height: 4px;
+  flex: none;
+}
+.service-report .mc-spotlight {
+  gap: 10px;
+  overflow-y: auto;
+}
+.service-report .mc-focus {
+  flex: 1 0 auto;
+  padding: clamp(14px, 1.4vw, 28px);
+  border-radius: 8px;
+  gap: clamp(6px, 0.75vw, 13px);
+}
+.service-report .mc-stack {
+  flex: 1;
+}
+.service-report .mc-queue {
+  max-height: 88px;
+  overflow-y: auto;
+}
+.service-report .mc-queue button {
+  min-height: 28px;
+}
+.service-report .mc-context {
+  align-self: end;
+}
+.board-layer-health {
+  flex: 1;
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.board-layer-health li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--mc-line-soft);
+  border-radius: 5px;
+  background: var(--mc-panel);
+}
+.board-layer-health strong {
+  font-size: clamp(15px, 1.12vw, 22px);
+}
+.board-layer-health span {
+  color: var(--status);
+  font-size: clamp(13px, 1vw, 18px);
+}
+.tv-idle .service-report .tv-paging:not(:focus-within) button {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .tv-board .service-report {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'verdict' 'spot' 'stack' 'notes';
+    flex: none;
+  }
+  .service-report .mc-spotlight {
+    overflow: visible;
+  }
+  .service-report .mc-focus {
+    flex: none;
+  }
+  .service-report .mc-stack {
+    grid-template-rows: none;
+  }
+  .service-report .service-card-meta small {
+    font-size: 12px;
+  }
+  .service-report .tv-service {
+    min-height: 74px;
+  }
+}
+@media (max-width: 699px) {
+  .service-panel-head {
+    gap: 7px;
+  }
+  .service-report .tv-paging button,
+  .service-report .service-map-toggle {
+    min-height: 40px;
+  }
+  .service-report .tv-services {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .service-card-meta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .service-report .tv-service {
+    min-height: 88px;
+  }
+}
+@media (max-height: 799px) and (min-width: 1101px) {
+  .service-report .tv-verdict {
+    padding: 8px 14px;
+  }
+  .service-report .tv-services {
+    gap: 5px 8px;
+  }
+  .service-report .mc-focus {
+    gap: 5px;
+    padding: 12px 16px;
+  }
+  .service-report .mc-quote {
+    -webkit-line-clamp: 2;
+  }
+}
+
+.service-card-meta .service-week-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.service-report .service-week-label small {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.spot-update {
+  min-width: 0;
+}
+.spot-update summary {
+  color: var(--tv-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+.spot-update summary:focus-visible {
+  outline: 2px solid var(--tv-gold);
+  outline-offset: 2px;
+}
+@media (max-width: 699px) {
+  .tv-board[data-scene='services'] .tv-header .tv-program {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tv-board[data-scene='services'] .tv-header .tv-program > [data-tv-channel] {
+    padding: 0;
+  }
+  .tv-board[data-scene='services'] .tv-header button.tv-channel-name {
+    font-size: 14px;
+    min-height: 32px;
+  }
+  .service-report .tv-verdict {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .service-report .tv-verdict-icon {
+    width: 30px;
+    font-size: 17px;
+  }
+  .service-report .tv-verdict .tv-title {
+    font-size: 20px;
+  }
+  .service-report .mc-focus {
+    padding: 12px 14px;
+    gap: 6px;
+  }
+  .service-report .mc-focus .tv-issue-service {
+    font-size: 24px;
+  }
+  .service-report .mc-focus .tv-issue-title {
+    font-size: 17px;
+  }
+  .service-report .mc-focus-layer {
+    font-size: 11px;
+  }
+  .service-report .mc-queue {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px;
+  }
+  .service-report .mc-queue li {
+    flex: none;
+  }
+  .service-report .mc-queue button {
+    min-height: 34px;
+  }
+  .spot-update summary {
+    padding: 5px 0;
+  }
+  .spot-update[open] .mc-quote {
+    margin-top: 5px;
+  }
+}
+
+@media (max-height: 849px) and (min-width: 700px) {
+  .service-report .tv-services {
+    grid-template-rows: repeat(3, minmax(56px, 1fr));
+  }
+}
+@media (max-width: 699px) {
+  .service-report .tv-services {
+    grid-template-rows: repeat(2, auto);
+  }
+  .service-panel-head {
+    flex-wrap: wrap;
+    gap: 5px 7px;
+  }
+  .service-panel-head h2 {
+    white-space: nowrap;
+    font-size: 16px;
+  }
+  .service-report .service-map-toggle {
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .service-report .tv-paging button {
+    min-width: 30px;
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 1101px) {
+  .tv-board:has(.request-panel:not([hidden])) .service-report {
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
+    min-height: min-content;
   }
 }

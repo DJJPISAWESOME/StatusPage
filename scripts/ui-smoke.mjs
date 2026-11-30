@@ -104,6 +104,17 @@ try {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
   await page.screenshot({ path: 'artifacts/desktop.png', fullPage: true });
+  assert.equal(await page.locator('#service-spotlight .brief-name').innerText(), 'Cloudflare');
+  await page.getByRole('button', { name: 'Next incident in spotlight' }).click();
+  assert.equal(await page.locator('#service-spotlight .brief-name').innerText(), 'Akamai');
+  await page.getByRole('button', { name: 'View incident details for Akamai' }).click();
+  assert.equal(await page.locator('#service-dialog-title').innerText(), 'Akamai');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-focus="layer-apps"]').click();
+  assert.equal(await page.locator('.service-card').count(), 8);
+  assert.match(await page.locator('#service-spotlight').innerText(), /All services operational/);
+  await page.getByRole('button', { name: 'Show all layers' }).click();
+  assert.equal(await page.locator('.service-card').count(), 12);
   await page.locator('#service-search').fill('OpenAI');
   assert.equal(await page.locator('.service-card').count(), 1);
   await page.locator('.service-open').click();
@@ -209,8 +220,30 @@ try {
   assert.notDeepEqual(await serviceCards.allTextContents(), firstServices);
   await page.getByRole('button', { name: 'Previous service page' }).click();
   assert.deepEqual(await serviceCards.allTextContents(), firstServices);
+  const directory = page.locator('#tv-content .service-directory');
+  const totalPages = Number((await directory.locator('.service-position').innerText()).split('/')[1]);
+  const namesSeen = [...firstServices];
+  for (let i = 1; i < totalPages; i++) {
+    await directory.getByRole('button', { name: 'Next service page' }).click();
+    namesSeen.push(...(await serviceCards.allTextContents()));
+  }
+  assert.deepEqual(
+    namesSeen.sort(),
+    fixtureStatus()
+      .services.map(s => s.name)
+      .sort()
+  );
+  await directory.getByRole('button', { name: 'Next service page' }).click();
   assert.equal(await page.locator('.board-request-qr').isVisible(), true);
-  await page.locator('#tv-issue-view').click();
+  assert.equal(await page.locator('#tv-content .tv-issue-service').innerText(), 'Cloudflare');
+  await page.getByRole('button', { name: 'Show incident for OpenAI', exact: true }).click();
+  assert.equal(await page.locator('#tv-content .tv-issue-service').innerText(), 'OpenAI');
+  assert.deepEqual(await serviceCards.allTextContents(), firstServices);
+  await page.getByRole('button', { name: 'Show incident for Cloudflare', exact: true }).click();
+  await page.getByRole('button', { name: 'Layer map', exact: true }).click();
+  assert.equal(await page.locator('#tv-content .tv-issue-service').innerText(), 'Cloudflare');
+  const updateSummary = page.locator('#tv-content .spot-update summary');
+  if (await updateSummary.isVisible()) await updateSummary.click();
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length);
   assert.equal(await page.locator('#tv-content .tv-issue').count(), 1);
   assert.equal(await page.locator('#tv-content .mc-layer').count(), 4);
@@ -245,7 +278,7 @@ try {
   await page.clock.fastForward(5000);
   assert.equal(await page.locator('#tv-board').evaluate(el => el.classList.contains('tv-idle')), true);
   assert.equal(
-    await page.locator('#tv-content .tv-paging').evaluate(el => getComputedStyle(el).display),
+    await page.locator('#tv-content [aria-label="Next issue"]').evaluate(el => getComputedStyle(el).display),
     'none'
   );
   assert.match(await page.locator('#tv-content .mc-queue').getAttribute('aria-label'), /^Issues · 1 of 4$/);
