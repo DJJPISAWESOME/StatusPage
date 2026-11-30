@@ -126,7 +126,10 @@ export async function verifyNetworkStates(browser) {
   await page.clock.runFor(500);
   await activate(page, page.getByRole('button', { name: '01 At a glance', exact: true }));
   await page.clock.runFor(100);
-  assert.match(await page.locator('#tv-content .net-group').nth(1).textContent(), /i3 Broadband[\s\S]*7 neighbours/);
+  assert.match(
+    await page.locator('#tv-content .net-group').nth(1).textContent(),
+    /i3 Broadband[\s\S]*7 neighbours/
+  );
   assert.equal(
     await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
     true
