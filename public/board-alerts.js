@@ -10,44 +10,27 @@ export function preferredAlertVoice(voices=[]){
   };
   return voices.filter(voice=>/^en(?:[-_]|$)/i.test(voice.lang)).sort((a,b)=>score(b)-score(a))[0]||null;
 }
-// Original sounder, synthesized in the browser: a bell rung as ship's bells. The bell is built
-// from inharmonic partials (hum, prime, minor third, fifth, octave and upper partials), each
-// decaying at its own rate, plus the click of the clapper. Breaking news rings three urgent
-// pairs over a soft sea wash; the top of the hour rings the hour's ship's bells. Everything
-// runs through a compressor and limiter so it is loud without clipping.
-const BELL=[[.5,.3,1.1],[1,1,1],[1.19,.42,.8],[1.5,.3,.7],[2,.45,.55],[2.51,.22,.45],[2.99,.18,.38],[4.18,.1,.28],[5.43,.06,.2]];
-const bell=(fundamental,at,peak,decay)=>[
-  ...BELL.map(([ratio,amp,fade])=>({frequency:fundamental*ratio,at,length:decay*fade,type:'sine',peak:peak*amp,attack:.002})),
-  {type:'noise',at,length:.04,peak:peak*.45,attack:.001,sweep:[2500,6000,.03],highpass:true}
-];
-// Ship's bells: strikes rung in pairs (ding-ding), a short gap inside a pair and a longer one
-// between pairs, with an odd final single when the count is odd.
-export function bellStrikes(count){
-  const times=[];let at=0;
-  for(let i=0;i<count;i++){times.push(at);at+=i%2===0?.42:1.05;}
-  return times;
-}
-/** Bell notes for `count` strikes over a soft sea wash. */
-export function shipsBells(count,{wash=true,force=1}={}){
-  const times=bellStrikes(count),end=times.at(-1)||0;
-  return [
-    ...(wash?[{type:'noise',at:0,length:end+2.2,peak:.09,attack:1,sweep:[260,700,2]}]:[]),
-    ...times.flatMap((at,i)=>bell(392,at,.34*force*(i%2?.82:1),2))
-  ];
-}
-// The ocean before the bells: a low rumble, two waves rolling in and breaking (noise swelling
-// as its filter opens), and surf hiss. Each fades away as the bells begin.
-const OCEAN=[
-  {type:'noise',at:0,length:3.4,peak:.2,attack:.8,sweep:[110,220,1]},
-  {type:'noise',at:0,length:2.6,peak:.32,attack:1.1,sweep:[250,1100,1]},
-  {type:'noise',at:1.15,length:2.5,peak:.24,attack:.85,sweep:[300,1300,.8]},
-  {type:'noise',at:.6,length:2.7,peak:.06,attack:.9,sweep:[3000,5200,1.4],highpass:true}
-];
-const BELLS_AT=2.3;
-const later=(notes,by)=>notes.map(note=>({...note,at:note.at+by}));
+// Breaking news: a network-news open. A 440 Hz time tone, then a B-flat brass hit and a bright D
+// accent, then a brass bed that swells from G (suspended) through F to a full D major over a
+// timpani roll. Brass voices are doubled, detuned saw waves through a filter that opens.
+const brass=(frequency,at,length,peak,sweep=[300,2600,.35])=>[-6,6].map(detune=>({frequency,detune,at,length,type:'sawtooth',peak,attack:.05,sweep}));
+const chord=(notes,at,length,peak,sweep)=>notes.flatMap(frequency=>brass(frequency,at,length,peak,sweep));
+const TONE=[{frequency:440,at:0,length:.9,type:'sine',peak:.5,attack:.01,hold:true},{frequency:880,at:0,length:.9,type:'sine',peak:.12,attack:.01,hold:true},{frequency:1320,at:0,length:.9,type:'sine',peak:.06,attack:.01,hold:true}];
 export const STINGS={
-  // Breaking news: the ocean, fading as three urgent pairs of ship's bells ring.
-  full:[...OCEAN,...later(shipsBells(6,{wash:false}),BELLS_AT)]
+  full:[
+    ...TONE,
+    // B-flat hit (Bb2 F3 Bb3 D4) and the bright D accent (D5, D6).
+    ...chord([116.5,174.6,233.1,293.7],1.05,.55,.07,[500,3200,.08]),
+    {frequency:73.4,at:1.05,length:.9,type:'sine',peak:.5,attack:.004},
+    ...chord([587.3],1.45,.7,.06,[800,4200,.06]),{frequency:1174.7,at:1.45,length:1.2,type:'triangle',peak:.08},
+    // The bed: G suspended (G2 D3 G3 A3), then F (F3 A3 C4 over G2), then D major.
+    ...chord([98,146.8,196,220],1.8,1.4,.05,[250,1800,.6]),
+    ...chord([98,174.6,220,261.6],3.1,1,.05,[300,2000,.4]),
+    ...Array.from({length:7},(_,i)=>({frequency:73.4,at:3.55+i*.07,length:.15,type:'sine',peak:.15+i*.05,attack:.004})),
+    ...chord([73.4,146.8,220,293.7,370,440],4.05,1.9,.05,[400,3000,.3]),
+    {frequency:73.4,at:4.05,length:1.6,type:'sine',peak:.55,attack:.004},
+    {type:'noise',at:4.05,length:1.6,peak:.12,attack:.01,sweep:[8000,4500,1.2],highpass:true}
+  ]
 };
 const noiseBuffers=new WeakMap();
 function noiseBuffer(ctx){let buffer=noiseBuffers.get(ctx);if(!buffer){buffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;noiseBuffers.set(ctx,buffer);}return buffer;}
@@ -67,7 +50,9 @@ export function scheduleNotes(ctx,notes,destination,offset=.05){
     let source;
     if(note.type==='noise'){source=ctx.createBufferSource();source.buffer=noiseBuffer(ctx);source.loop=true;}
     else{source=ctx.createOscillator();source.type=note.type;source.frequency.setValueAtTime(note.frequency*(note.glide||1),start);if(note.glide)source.frequency.exponentialRampToValueAtTime(note.frequency,start+.25);if(note.detune)source.detune.value=note.detune;}
-    gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(note.peak,start+attack);gain.gain.exponentialRampToValueAtTime(.0008,start+note.length);
+    gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(note.peak,start+attack);
+    // `hold` keeps a steady level (a time tone) and then releases quickly; otherwise the note decays.
+    if(note.hold){gain.gain.setValueAtTime(note.peak,start+note.length-.03);gain.gain.linearRampToValueAtTime(0,start+note.length);}else gain.gain.exponentialRampToValueAtTime(.0008,start+note.length);
     let filter=null;
     if(note.sweep){const [from,to,time]=note.sweep;filter=ctx.createBiquadFilter();filter.type=note.highpass?'highpass':'lowpass';filter.Q.value=1.1;filter.frequency.setValueAtTime(from,start);filter.frequency.exponentialRampToValueAtTime(to,start+time);source.connect(filter);filter.connect(gain);}
     else source.connect(gain);
@@ -95,7 +80,6 @@ export function createBoardAlerts({setDuckGain,button,host=globalThis,onNewscast
     busy=true;let finished=false;const item=queue.shift(),version=generation;
     if(item.kind==='breaking')return breaking(item,version);
     if(item.kind==='newscast')return newscast(item,version);
-    if(item.kind==='bells'){const notes=shipsBells(item.count,{wash:false});duck();play(notes);timer=setTimeout(()=>{if(version!==generation)return;busy=false;restore();timer=setTimeout(next,250);},Math.max(...notes.map(n=>n.at+n.length))*1000);return;}
     const notes=tones[item.to]||tones.unknown;
     if(context?.state==='running')duck();
     if(context?.state==='running')notes.forEach((frequency,i)=>{const osc=context.createOscillator(),gain=context.createGain(),start=context.currentTime+i*.18;osc.type='sine';osc.frequency.value=frequency;gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(.12,start+.02);gain.gain.exponentialRampToValueAtTime(.001,start+.16);osc.connect(gain);gain.connect(context.destination);osc.start(start);osc.stop(start+.18);oscillators.push(osc);osc.onended=()=>{osc.disconnect();gain.disconnect();oscillators=oscillators.filter(x=>x!==osc);};});
@@ -140,5 +124,5 @@ export function createBoardAlerts({setDuckGain,button,host=globalThis,onNewscast
     },stingLength(item.style)*1000+150);
   }
   button.onclick=()=>{enabled=!enabled;try{host.localStorage.setItem('signal:board-audio',enabled?'on':'off');}catch{}if(enabled)unlock();else cancel();paint();};paint();
-  return {bells(count){if(!active||!enabled||!(count>0)||queue.some(x=>x.kind==='bells'))return;queue.push({kind:'bells',count});next();},newscast(cast){if(!active||!enabled||!cast?.audio||playing||queue.some(x=>x.kind==='newscast'))return false;queue.push({kind:'newscast',cast});next();return true;},stopNewscast(){playing?.stop();},start(){active=true;host.speechSynthesis?.getVoices?.();unlock();},stop(){active=false;cancel();void context?.suspend().catch(()=>{});},breaking(story,style){if(!active||!enabled||!STINGS[style]||!story?.title)return;queue=queue.filter(x=>x.kind!=='breaking');queue.unshift({kind:'breaking',story,style});next();},announce(changes){if(!active||!enabled)return;for(const change of changes){const i=queue.findIndex(x=>x.name===change.name);if(i>=0)queue[i]=change;else queue.push(change);}queue=queue.slice(-32);next();}};
+  return {newscast(cast){if(!active||!enabled||!cast?.audio||playing||queue.some(x=>x.kind==='newscast'))return false;queue.push({kind:'newscast',cast});next();return true;},stopNewscast(){playing?.stop();},start(){active=true;host.speechSynthesis?.getVoices?.();unlock();},stop(){active=false;cancel();void context?.suspend().catch(()=>{});},breaking(story,style){if(!active||!enabled||!STINGS[style]||!story?.title)return;queue=queue.filter(x=>x.kind!=='breaking');queue.unshift({kind:'breaking',story,style});next();},announce(changes){if(!active||!enabled)return;for(const change of changes){const i=queue.findIndex(x=>x.name===change.name);if(i>=0)queue[i]=change;else queue.push(change);}queue=queue.slice(-32);next();}};
 }

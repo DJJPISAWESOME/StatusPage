@@ -34,13 +34,3 @@ export function createBreakingGate({ storage = globalThis.localStorage, maxPerHo
   };
 }
 
-/**
- * Ship's bells for the top of the hour, in pairs: the count cycles every four hours, so 12:00
- * and 4:00 ring four pairs (eight bells) and 1:00 and 5:00 ring one pair. Returns the number of
- * strikes, or 0 when it is not the first minute of an hour.
- */
-export function hourBells(now = Date.now(), timezone = SOUND_SCHEDULE.timezone) {
-  const local = localParts(now / 1000, timezone);
-  if (local.minute !== 0) return 0;
-  return ((local.hour % 4) || 4) * 2;
-}

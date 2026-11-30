@@ -4,7 +4,7 @@ import { appendNetworkFeed, visibleNetworkASNs, asnLabel, launchTransitions } fr
 import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, restOfDay, modelDailyHighs, weekWatch, localParts } from './board-weather.js';
 import { renderNetworkWatch } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
-import { breakingMode, createBreakingGate, hourBells } from './board-sound.js';
+import { breakingMode, createBreakingGate } from './board-sound.js';
 import { newscastDue, createNewscastLog } from './board-newscast.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
@@ -695,14 +695,7 @@ export function initTV({ api, setAudioDuck }) {
     clearTimeout(timer); timer = setTimeout(next, scene.ms);
     tick();
   }
-  // Ship's bells at the top of each hour during sound hours, once per hour.
-  let bellsRungAt = 0;
-  function ringHour() {
-    const now = Date.now(), hour = Math.floor(now / 3600000), count = hourBells(now);
-    if (!count || bellsRungAt === hour || breakingMode(now) !== 'full') return;
-    bellsRungAt = hour; sound.bells(count);
-  }
-  function tick() { if (!active) return; ribbon(); ringHour(); if(sceneId==='weather'){if(renderedWeatherHour!==Math.floor(Date.now()/3600000))weather();else updateWeatherTime();} if(sceneId==='network'&&Date.now()>=networkDeadline){rememberNextReport();networkPage=(networkPage+1)%networkPages.length;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;changePage(connection);} if(sceneId==='network'&&networkPage>=2&&Date.now()>=reportDeadline)turnReport(); if (sceneId === 'services') { const duration=current().ms,slot=serviceSlot(duration-(deadline-Date.now()),duration,pageCount());if(slot!==serviceTimelineSlot){servicePage=(servicePage+slot-serviceTimelineSlot+pageCount()*4)%pageCount();serviceTimelineSlot=slot;changePage(services);} } if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn(); if (sceneId === 'news' && Date.now() >= newsDeadline) { newsPage = (newsPage + 1) % newsPages.length; newsDeadline = Date.now() + channelStep('news'); changePage(newsDesk); } updatePageProgress(); const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('tv-next').textContent = $('tv-countdown').textContent = `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; $('tv-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone }); $('tv-clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone }); }
+  function tick() { if (!active) return; ribbon(); if(sceneId==='weather'){if(renderedWeatherHour!==Math.floor(Date.now()/3600000))weather();else updateWeatherTime();} if(sceneId==='network'&&Date.now()>=networkDeadline){rememberNextReport();networkPage=(networkPage+1)%networkPages.length;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;changePage(connection);} if(sceneId==='network'&&networkPage>=2&&Date.now()>=reportDeadline)turnReport(); if (sceneId === 'services') { const duration=current().ms,slot=serviceSlot(duration-(deadline-Date.now()),duration,pageCount());if(slot!==serviceTimelineSlot){servicePage=(servicePage+slot-serviceTimelineSlot+pageCount()*4)%pageCount();serviceTimelineSlot=slot;changePage(services);} } if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn(); if (sceneId === 'news' && Date.now() >= newsDeadline) { newsPage = (newsPage + 1) % newsPages.length; newsDeadline = Date.now() + channelStep('news'); changePage(newsDesk); } updatePageProgress(); const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('tv-next').textContent = $('tv-countdown').textContent = `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; $('tv-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone }); $('tv-clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone }); }
   function next() { const wasTest=powerTest;if(sceneId==='network')rememberNextReport(); const scenes = available(), at = scenes.findIndex(s => s.id === sceneId); sceneId = scenes[(at + 1) % scenes.length].id;if(wasTest)powerTest=false; draw(); }
   async function refreshPower() {
     if (!active) return;
