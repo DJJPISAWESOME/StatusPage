@@ -11,12 +11,10 @@ body {
   background: var(--bg);
   color: var(--text);
   font:
-    14px/1.5 Inter,
-    'Segoe UI Variable Text',
-    'Segoe UI',
-    system-ui,
+    14px/1.5 system-ui,
     -apple-system,
     BlinkMacSystemFont,
+    'Segoe UI',
     sans-serif;
 }
 button,
@@ -108,15 +106,26 @@ small {
   font-weight: 750;
   letter-spacing: -2px;
 }
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  flex: none;
+.brand-icon {
+  background: var(--accent);
+  color: #102419;
+  display: inline-flex;
+  width: 34px;
+  height: 35px;
+  align-items: center;
+  justify-content: center;
   border-radius: 10px;
+  font: italic 36px/1 Georgia;
+  position: relative;
 }
-.brand-word {
-  font-weight: 720;
-  letter-spacing: -1.2px;
+.brand-icon span {
+  font-size: 19px;
+  position: absolute;
+  right: 3px;
+  top: -3px;
+}
+.brand-period {
+  color: var(--accent);
 }
 .workspace-label {
   margin: 38px 9px 17px;
@@ -407,9 +416,21 @@ main {
   background: radial-gradient(ellipse at 100% 0, var(--warm-surface), transparent 70%), var(--surface);
 }
 .weather-symbol {
-  font-size: 23px;
-  color: var(--warm);
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 36px;
+}
+.dashboard-weather-art {
+  width: 46px;
+  height: 40px;
+}
+.daily-weather-art {
+  width: 32px;
+  height: 28px;
+}
+:root[data-theme='light'] :is(.daily-weather-art, .dashboard-weather-art) {
+  filter: drop-shadow(0 1px 1px #25445b80);
 }
 .weather-panel h2 {
   font-size: 18px;
@@ -475,17 +496,16 @@ main {
   margin-bottom: 8px;
   font-size: 9px;
 }
-.count {
-  font:
-    11px ui-monospace,
-    monospace;
+.section-heading.service-heading {
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#service-total {
+  font-size: 13px;
   color: var(--muted);
-  display: inline-block;
-  vertical-align: middle;
-  border: 1px solid var(--line);
-  padding: 4px 7px;
-  border-radius: 5px;
-  margin-left: 7px;
+  font-variant-numeric: tabular-nums;
 }
 .search {
   display: flex;
@@ -496,9 +516,23 @@ main {
   border-radius: 8px;
   gap: 7px;
 }
-.search > span {
-  font-size: 22px;
-  color: var(--muted);
+.search-icon {
+  flex: none;
+  position: relative;
+  width: 12px;
+  height: 12px;
+  margin: 0 5px 2px 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+.search-icon::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  width: 6px;
+  border-top: 1.5px solid var(--muted);
+  transform: rotate(45deg);
 }
 input[type='search'] {
   color: var(--text);
@@ -508,8 +542,8 @@ input[type='search'] {
   outline-offset: 1px;
 }
 .search input {
-  width: 155px;
-  font-size: 11px;
+  width: 180px;
+  font-size: 13px;
   padding: 5px 0;
 }
 input::placeholder {
@@ -517,9 +551,9 @@ input::placeholder {
 }
 .filter-row {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 15px;
+  gap: 8px 16px;
   margin-bottom: 15px;
 }
 .segmented {
@@ -532,12 +566,17 @@ input::placeholder {
   background: none;
   color: var(--muted);
   border-radius: 6px;
-  font-size: 11px;
-  padding: 7px 11px;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+.segmented button:hover {
+  color: var(--text);
+  background: var(--surface-hover);
 }
 .segmented button[aria-pressed='true'] {
-  background: var(--line);
-  color: var(--text);
+  background: var(--green-surface);
+  color: var(--accent);
+  font-weight: 600;
 }
 .muted {
   color: var(--muted);
@@ -555,27 +594,15 @@ input::placeholder {
   border-radius: 10px;
   display: flex;
   align-items: center;
-  min-height: 79px;
-  padding: 13px;
-  gap: 11px;
+  min-height: 66px;
+  padding: 10px 14px;
+  gap: 10px;
   background: var(--surface);
   position: relative;
 }
 .service-card:hover {
   border-color: var(--line-strong);
   background: var(--surface-hover);
-}
-.service-mark {
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  font-weight: 750;
-  font-size: 13px;
-  flex: none;
-  color: var(--muted);
 }
 .service-open {
   background: none;
@@ -587,6 +614,13 @@ input::placeholder {
   min-width: 0;
   flex: 1;
 }
+.service-open:focus-visible {
+  outline: none;
+}
+.service-open:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .service-open::after {
   content: '';
   position: absolute;
@@ -594,25 +628,32 @@ input::placeholder {
   border-radius: 10px;
 }
 .service-name {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .service-status {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   display: flex;
   gap: 5px;
   align-items: center;
 }
 .service-status .dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
+  flex: none;
   background: currentColor;
 }
 .status-operational {
+  color: var(--ok);
+}
+.service-status.status-operational {
+  color: var(--muted);
+}
+.service-status.status-operational .dot {
   color: var(--ok);
 }
 .status-degraded {
@@ -632,13 +673,13 @@ input::placeholder {
   color: var(--muted);
   font-size: 17px;
   padding: 6px;
-  opacity: 0.5;
+  min-width: 32px;
+  min-height: 32px;
 }
 .star[aria-pressed='true'],
 .star:hover,
 .star:focus-visible {
   color: var(--warm);
-  opacity: 1;
 }
 .forecast-grid {
   display: grid;
@@ -736,10 +777,6 @@ td {
 }
 .daily-row:last-child {
   border: 0;
-}
-.daily-row > span:nth-child(2) {
-  color: var(--warm);
-  font-size: 20px;
 }
 .daily-row > span:nth-child(3) {
   font-size: 10px;
@@ -1138,9 +1175,6 @@ dialog::backdrop {
   .panel {
     padding: 20px;
   }
-  .filter-row > .small {
-    display: none;
-  }
   .board-mode .service-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -1316,7 +1350,7 @@ dialog::backdrop {
     gap: 2px;
   }
   .segmented button {
-    font-size: 10px;
+    font-size: 12px;
     padding: 7px 8px;
   }
   .service-grid {
@@ -1325,16 +1359,10 @@ dialog::backdrop {
   .service-card {
     padding: 11px 9px;
     gap: 8px;
-    min-height: 76px;
-  }
-  .service-mark {
-    display: none;
+    min-height: 62px;
   }
   .service-name {
-    font-size: 11px;
-  }
-  .service-status {
-    font-size: 9px;
+    font-size: 14px;
   }
   .star {
     font-size: 15px;
@@ -1417,6 +1445,42 @@ dialog::backdrop {
     gap: 8px;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .nav-link,
+  .service-card,
+  .outline-button,
+  .segmented button,
+  .star {
+    transition:
+      background-color 150ms ease-out,
+      border-color 150ms ease-out,
+      color 150ms ease-out;
+  }
+  dialog[open] {
+    animation: dashboard-dialog-in 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  dialog[open]::backdrop {
+    animation: dashboard-backdrop-in 150ms ease-out;
+  }
+}
+@keyframes dashboard-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dashboard-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -1429,6 +1493,29 @@ dialog::backdrop {
   }
 }
 
+@media (max-width: 480px) {
+  .segmented button {
+    padding-inline: 6px;
+  }
+  .service-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .service-card {
+    min-height: 48px;
+    padding: 6px 10px;
+  }
+  .service-open {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 10px;
+  }
+  .service-name {
+    white-space: normal;
+  }
+}
 .services-more {
   display: block;
   margin: 16px auto 0;
@@ -1955,7 +2042,7 @@ body[data-density='compact'] .panel {
   margin-bottom: 8px;
   padding: 0 14px;
   border-radius: 6px;
-  background: var(--accent, #3de0ff);
+  background: var(--accent);
   color: #06202a;
   font:
     700 13px/1 Inter,
@@ -2055,5 +2142,63 @@ body[data-density='compact'] .panel {
 @media (max-width: 760px) {
   .news-world {
     grid-template-columns: 1fr;
+  }
+}
+
+.request-portal-link {
+  color: var(--muted);
+  font-size: 12px;
+  width: fit-content;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.request-portal-link:hover {
+  color: var(--accent);
+}
+.request-panel[hidden] {
+  display: none;
+}
+
+/* Keep long policy paragraphs still while the title settles and the reader scrolls. */
+.help-content {
+  max-width: 56rem;
+}
+.help-content h2 {
+  margin-bottom: 0.4em;
+}
+.help-content p + p {
+  margin-top: 0.65em;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .help-content h1 {
+    animation: help-title-in 390ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  @supports (animation-timeline: scroll()) {
+    .help-content::before {
+      content: '';
+      position: fixed;
+      z-index: 1;
+      inset: 0 0 auto;
+      height: 3px;
+      background: var(--accent);
+      pointer-events: none;
+      transform-origin: left;
+      animation: reading-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+@keyframes help-title-in {
+  from {
+    opacity: 0.5;
+    translate: 0 5px;
+  }
+}
+@keyframes reading-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }

@@ -61,7 +61,7 @@ function scrollTable(t, label) {
   d.append(t);
   return d;
 }
-export function initEnhancements({ api, onChange }) {
+export function initEnhancements({ api, onChange, onHistory = () => {}, onHealthFilter = () => {} }) {
   let preferences = readPreferences(),
     raw = null,
     baseline = new Map(),
@@ -138,7 +138,10 @@ export function initEnhancements({ api, onChange }) {
   healthSearch.placeholder = 'Find an integration';
   healthSearch.setAttribute('aria-label', 'Find an integration');
   $('health-controls').append(healthSearch);
-  healthSearch.addEventListener('input', renderHealth);
+  healthSearch.addEventListener('input', () => {
+    renderHealth();
+    onHealthFilter();
+  });
   function renderHealth() {
     if (!raw) return;
     const rows = raw.services
@@ -157,12 +160,12 @@ export function initEnhancements({ api, onChange }) {
           ? `${stamp(raw.webhookActivity?.[s.id]?.lastAcceptedAt)} · ${raw.webhookActivity?.[s.id]?.count || 0} accepted`
           : 'Scheduled'
       ]);
-    $('health-results').replaceChildren(
-      scrollTable(
-        table(['Integration', 'Source health', 'Last success', 'Next check', 'Failures', 'Webhook'], rows),
-        'Integration health table'
-      )
+    const healthTable = table(
+      ['Integration', 'Source health', 'Last success', 'Next check', 'Failures', 'Webhook'],
+      rows
     );
+    for (const row of healthTable.tBodies[0].rows) row.cells[1].dataset.reading = row.cells[0].textContent;
+    $('health-results').replaceChildren(scrollTable(healthTable, 'Integration health table'));
   }
   function settings() {
     const body = $('settings-body');
@@ -405,7 +408,8 @@ export function initEnhancements({ api, onChange }) {
     field('Period', historyDays),
     field('State', historyState)
   );
-  async function loadHistory(more = false) {
+  async function loadHistory(more = false, filterChanged = false) {
+    const firstLoad = !historyData;
     const version = ++historyVersion;
     const params = new URLSearchParams({
       service: historyService.value,
@@ -438,6 +442,10 @@ export function initEnhancements({ api, onChange }) {
           'Observation history table'
         )
       );
+      for (const [i, row] of Array.from($('history-results').querySelectorAll('tbody tr')).entries()) {
+        const point = historyRows[i];
+        row.dataset.reading = `history-${point.service_id}-${point.start_ms}`;
+      }
       $('history-more').hidden = !data.nextCursor;
     } catch (error) {
       if (version !== historyVersion) return;
@@ -447,8 +455,10 @@ export function initEnhancements({ api, onChange }) {
       $('history-more').hidden = true;
       $('history-message').textContent = error.message;
     }
+    onHistory(filterChanged || firstLoad);
   }
-  for (const input of [historyService, historyDays, historyState]) input.onchange = () => loadHistory();
+  for (const input of [historyService, historyDays, historyState])
+    input.onchange = () => loadHistory(false, true);
   $('history-refresh').onclick = () => {
     const selected = historyService.value;
     historyService.replaceChildren(
@@ -511,6 +521,9 @@ export function initEnhancements({ api, onChange }) {
           )
         : el('p', 'Hourly precipitation and gust forecasts are unavailable.', 'fine-print')
     );
+    for (const [i, row] of Array.from(section.querySelectorAll('tbody tr')).entries()) {
+      row.dataset.reading = `hourly-${indices[i][0]}`;
+    }
     const delta = disagreement(weather.models);
     section.append(
       el(
@@ -521,6 +534,7 @@ export function initEnhancements({ api, onChange }) {
         'fine-print'
       )
     );
+    section.lastElementChild.dataset.reading = 'model-disagreement';
     for (const model of weather.models) {
       const m = model.metadata;
       const initialized = Number(m?.last_run_initialisation_time),

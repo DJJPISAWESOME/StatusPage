@@ -2,6 +2,7 @@ import { SERVICES } from './catalog.js';
 import { json, HttpError, readLimited, verifyHmac, secretMap, equalSecret, coordinates } from './security.js';
 import { visitorLocation, geocode } from './weather.js';
 import { radioMetadata } from './radio.js';
+import { requestRoute } from './requests.js';
 import { networkNames } from './network-watch.js';
 import { addressBlock } from './bgp.js';
 import { runJob } from './jobs.js';
@@ -15,7 +16,8 @@ export default {
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
       const isHook = path.startsWith('/api/webhooks/');
-      if (!isHook && request.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+      const isMusic = path === '/api/requests' || path.startsWith('/api/requests/');
+      if (!isHook && !isMusic && request.method !== 'GET') throw new HttpError(405, 'Method not allowed');
       if (!isHook && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin)
         throw new HttpError(403, 'Cross-origin requests are not allowed');
       if (!isHook && request.headers.get('Sec-Fetch-Site') === 'cross-site')
@@ -29,6 +31,26 @@ export default {
         ).success
       )
         return json({ error: 'Too many requests. Try again shortly.' }, 429, { 'Retry-After': '60' });
+      if (isMusic) {
+        const searchOrAdd =
+          path === '/api/requests/search' || (path === '/api/requests' && request.method === 'POST');
+        if (
+          searchOrAdd &&
+          env.REQUEST_LIMITER &&
+          !(await env.REQUEST_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'local' }))
+            .success
+        )
+          return json({ error: 'Please wait a minute before searching or adding more songs.' }, 429, {
+            'Retry-After': '60'
+          });
+        if (path === '/api/requests/search') {
+          if (request.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+          const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+          if (q.length < 2 || q.length > 100) throw new HttpError(400, 'Search using 2–100 characters.');
+          return json(await runJob(env, 'youtube-search', { q }));
+        }
+        return await requestRoute(request, env);
+      }
       if (path === '/api/location') return json(visitorLocation(request.cf));
       if (path === '/api/status') return hub(env).fetch('https://hub/snapshot');
       if (path === '/api/live') {

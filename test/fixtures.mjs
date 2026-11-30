@@ -145,6 +145,9 @@ export function fixtureWeather() {
   return {
     conditions: {
       current: {
+        time: Math.floor(Date.now() / 900000) * 900,
+        interval: 900,
+        precipitation: 0.01,
         temperature_2m: 68,
         apparent_temperature: 67,
         wind_speed_10m: 6,

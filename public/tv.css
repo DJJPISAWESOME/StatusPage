@@ -133,16 +133,6 @@
   margin: auto;
   font-size: clamp(22px, 3vw, 42px);
 }
-.tv-outgoing {
-  z-index: 2;
-  background: linear-gradient(120deg, #102a40, #224b6b);
-  pointer-events: none;
-  overflow: hidden !important;
-  max-width: none;
-}
-.tv-outgoing * {
-  animation: none !important;
-}
 .tv-program {
   display: flex;
   align-items: stretch;
@@ -327,22 +317,47 @@
   height: clamp(61px, 7vw, 122px);
   margin: 8px auto;
 }
-.tv-sun-rays {
+.tv-sun-rays,
+.tv-sun-halo,
+.tv-night-star,
+.tv-snow-flakes path {
   transform-box: fill-box;
   transform-origin: center;
-  animation: tv-rays 24s linear infinite;
 }
-.tv-cloud-shape {
-  animation: tv-cloud 7s ease-in-out infinite;
-}
-.tv-rain-drops {
-  animation: tv-rain 1.5s ease-in-out infinite;
-}
-.tv-snow-flakes {
-  animation: tv-snow 4s ease-in-out infinite;
-}
-.tv-fog-lines {
-  animation: tv-fog 6s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the rest of an hourly or daily strip still as the eye scans it. */
+  :is(.mc-local-symbol, #current-weather-icon, .tv-hour[aria-current='time'], .mc-day[aria-current='date']) {
+    & .tv-sun-rays {
+      animation: tv-rays 19s linear infinite;
+    }
+    & .tv-sun-halo {
+      animation: tv-corona 4.6s ease-out infinite;
+    }
+    & .tv-night-star {
+      animation: tv-starlight 4s ease-in-out infinite;
+    }
+    & .tv-drifting-cloud {
+      animation: tv-cloud 8s ease-in-out infinite alternate;
+    }
+    & .tv-rain-drops line {
+      animation: tv-rain 1.55s linear infinite;
+    }
+    & .tv-snow-flakes path {
+      animation: tv-snow 3.6s ease-in-out infinite;
+    }
+    & .tv-fog-lines line {
+      animation: tv-fog 5s ease-in-out infinite alternate;
+    }
+    & :is(.tv-rain-drops, .tv-snow-flakes, .tv-fog-lines) > :nth-child(2) {
+      animation-delay: -0.93s;
+    }
+    & :is(.tv-rain-drops, .tv-snow-flakes) > :nth-child(3) {
+      animation-delay: -1.85s;
+    }
+  }
+  .mc-spark .mc-sample-latest {
+    animation: tv-sample-ping 1.3s ease-out both;
+  }
 }
 .tv-hourly {
   display: grid;
@@ -492,7 +507,6 @@
 }
 .tv-route-line {
   color: var(--tv-gold);
-  animation: tv-flow 3s ease-in-out infinite;
 }
 .tv-probe {
   padding: 14px 20px;
@@ -570,31 +584,82 @@
     transform: rotate(360deg);
   }
 }
+@keyframes tv-corona {
+  from {
+    transform: scale(0.95);
+    opacity: 0.95;
+  }
+  80%,
+  to {
+    transform: scale(1.23);
+    opacity: 0;
+  }
+}
+@keyframes tv-starlight {
+  0%,
+  100% {
+    transform: scale(0.75);
+    opacity: 0.55;
+  }
+  55% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+}
 @keyframes tv-cloud {
-  50% {
-    transform: translateX(3px);
+  from {
+    transform: translateX(-5px);
+  }
+  to {
+    transform: translateX(4px);
   }
 }
 @keyframes tv-rain {
-  50% {
-    transform: translateY(4px);
-    opacity: 0.65;
+  from {
+    transform: translate(3px, -7px);
+    opacity: 0;
+  }
+  22%,
+  72% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-3px, 8px);
+    opacity: 0;
   }
 }
 @keyframes tv-snow {
+  from {
+    transform: translate(-2px, -6px) rotate(-15deg);
+    opacity: 0.35;
+  }
   50% {
-    transform: translate(2px, 3px);
+    transform: translate(3px, 1px) rotate(13deg);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-1px, 7px) rotate(27deg);
+    opacity: 0.35;
   }
 }
 @keyframes tv-fog {
-  50% {
+  from {
     transform: translateX(-4px);
   }
+  to {
+    transform: translateX(5px);
+  }
 }
-@keyframes tv-flow {
-  50% {
-    opacity: 0.5;
-    transform: translateX(4px);
+@keyframes tv-sample-ping {
+  from {
+    stroke: var(--mc-accent);
+    stroke-width: 2px;
+    stroke-opacity: 0.8;
+  }
+  to {
+    stroke: var(--mc-accent);
+    stroke-width: 11px;
+    stroke-opacity: 0;
   }
 }
 @keyframes tv-chart-draw {
@@ -614,9 +679,6 @@
   }
 }
 @media (max-width: 1100px) {
-  .tv-actions #tv-next {
-    display: none;
-  }
   .tv-subtitle {
     font-size: 14px;
   }
@@ -811,9 +873,6 @@
 }
 
 @media (max-width: 1400px) {
-  .tv-actions #tv-next {
-    display: none;
-  }
   .tv-header {
     gap: 18px;
   }
@@ -943,9 +1002,6 @@
   transition:
     opacity 0.3s,
     transform 0.3s;
-}
-.tv-header .tv-actions #tv-next {
-  display: none;
 }
 .tv-board.tv-idle,
 .tv-board.tv-idle * {
@@ -1391,6 +1447,58 @@
   }
 }
 
+.tv-board:has(.request-panel:not([hidden])) .tv-content {
+  overflow-y: auto;
+}
+.tv-board:has(.request-panel:not([hidden])) .tv-header .tv-actions {
+  position: absolute;
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+.board-mode .request-mode #station-site {
+  display: none;
+}
+.request-mode #radio-state {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.board-mode #tv-radio-dock .request-panel {
+  order: 0;
+  flex: 0 0 clamp(200px, 22vw, 356px);
+  background: #071a2b;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.request-video,
+.request-video iframe {
+  display: block;
+  width: 100%;
+  min-height: 200px;
+  height: 200px;
+  border: 0;
+}
+.radio-bar:has(.request-panel:not([hidden])) .radio-art {
+  display: none !important;
+}
+@media (max-width: 699px) {
+  .board-mode #tv-radio-dock .radio-bar:has(.request-panel:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .board-mode #tv-radio-dock .request-panel:not([hidden]) {
+    grid-column: 1;
+    grid-row: 1/3;
+  }
+  .board-mode #tv-radio-dock .radio-bar:has(.request-panel:not([hidden])) :is(.radio-info, .radio-controls) {
+    grid-column: 2;
+    min-width: 0;
+  }
+  .board-mode #tv-radio-dock .radio-bar:has(.request-panel:not([hidden])) .volume {
+    display: none;
+  }
+}
 /* Warren local forecast: current-time cues and a fuller conditions desk. */
 .tv-hour.tv-hour-now {
   background: linear-gradient(160deg, #466079, #173e5d);
@@ -1839,7 +1947,7 @@
     0 0 36px color-mix(in srgb, var(--notice-accent) 18%, transparent);
   overflow: hidden;
   max-height: inherit;
-  animation: tv-notice-arrive 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: tv-notice-arrive 260ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 .tv-notice-outage {
   --notice-accent: #ff8e9e;
@@ -1897,7 +2005,7 @@
   padding-top: 16px;
   border-top: 1px solid #ffffff24;
   gap: 7px;
-  animation: tv-notice-row-in 0.5s ease-out both;
+  animation: tv-notice-row-in 180ms ease-out both;
   animation-delay: calc(120ms + var(--notice-order, 0) * 90ms);
 }
 .tv-notice-row strong {
@@ -1934,21 +2042,19 @@
 @keyframes tv-notice-arrive {
   from {
     opacity: 0;
-    transform: translateY(-48px) scale(0.98);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 @keyframes tv-notice-row-in {
   from {
     opacity: 0;
-    transform: translateX(20px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
   }
 }
 @keyframes tv-notice-beacon {

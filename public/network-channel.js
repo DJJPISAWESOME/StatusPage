@@ -155,6 +155,7 @@ export function renderNetworkWatch(content, report, page, { index = 0, size = 6,
     for (const network of report.networks || []) {
       const events = network.events || [],
         card = node('article', 'tv-asn-card');
+      card.dataset.motionKey = String(network.asn);
       const pending = launchPending(network);
       if (pending) card.classList.add('tv-asn-launch');
       const label = events.length
@@ -232,6 +233,7 @@ export function renderNetworkWatch(content, report, page, { index = 0, size = 6,
       for (const network of report.networks || []) {
         const card = node('article', 'tv-watch-path'),
           ids = network.upstream || [];
+        card.dataset.motionKey = String(network.asn);
         if (launchPending(network)) {
           card.classList.add('tv-asn-launch');
           card.append(
@@ -372,6 +374,8 @@ export function renderNetworkWatch(content, report, page, { index = 0, size = 6,
     list.setAttribute('aria-label', 'Network reports');
     for (const event of slice.events) {
       const row = node('article', 'tv-watch-event');
+      row.dataset.motionKey = event.id || JSON.stringify([event.type, event.start, event.asns]);
+      row.dataset.motionValue = JSON.stringify([event.state, event.type, event.description, event.relevance]);
       if (event.relevance)
         row.append(
           node(

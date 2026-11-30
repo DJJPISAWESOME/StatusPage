@@ -77,53 +77,6 @@ export function localParts(stamp, timezone = WARREN.timezone) {
   };
 }
 
-const mean = values => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN);
-const most = values => {
-  const counts = new Map();
-  for (const v of values) if (Number.isFinite(v)) counts.set(v, (counts.get(v) || 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0];
-};
-
-/** The next parts of the day (morning, afternoon, evening, overnight) from the hourly forecast. */
-export function restOfDay(hourly, now = Date.now(), timezone = WARREN.timezone, count = 6) {
-  const part = hour =>
-    hour >= 6 && hour < 12
-      ? 'Morning'
-      : hour >= 12 && hour < 17
-        ? 'Afternoon'
-        : hour >= 17 && hour < 21
-          ? 'Evening'
-          : 'Overnight';
-  const groups = [];
-  (hourly?.time || []).forEach((stamp, i) => {
-    if ((stamp + 3600) * 1000 <= now) return;
-    const local = localParts(stamp, timezone),
-      name = part(local.hour);
-    // Overnight spans midnight, so it belongs to the evening's date.
-    const date = name === 'Overnight' ? localParts(stamp - 21600, timezone).date : local.date,
-      key = `${name}-${date}`;
-    let group = groups.at(-1);
-    if (!group || group.key !== key) {
-      if (groups.length === count) return;
-      group = { key, name, date, temps: [], rain: [], codes: [] };
-      groups.push(group);
-    }
-    group.temps.push(hourly.temperature_2m?.[i]);
-    group.rain.push(hourly.precipitation_probability?.[i]);
-    group.codes.push(hourly.weather_code?.[i]);
-  });
-  const today = localParts(now / 1000, timezone).date;
-  return groups
-    .map(g => ({
-      name: g.name,
-      tomorrow: g.date > today,
-      temperature: mean(g.temps.filter(Number.isFinite)),
-      rain: Math.max(-Infinity, ...g.rain.filter(Number.isFinite)),
-      code: most(g.codes)
-    }))
-    .map(g => ({ ...g, rain: Number.isFinite(g.rain) ? g.rain : NaN }));
-}
-
 /** Each AI model's daily high for the next days, with how far apart the models are. */
 export function modelDailyHighs(models = [], timezone = WARREN.timezone, now = Date.now(), days = 5) {
   const today = localParts(now / 1000, timezone).date,
@@ -159,18 +112,25 @@ export function modelDailyHighs(models = [], timezone = WARREN.timezone, now = D
     });
 }
 
+// Some daily feeds use UTC midnight for a calendar date, others use a local timestamp.
+export function forecastDayTime(stamp) {
+  if (!Number.isFinite(stamp)) return null;
+  return stamp % 86400 === 0 ? stamp + 43200 : stamp;
+}
+
 /** Plain-language things worth noticing in the week ahead. */
 export function weekWatch(daily, timezone = WARREN.timezone) {
   const notes = [];
   (daily?.time || []).forEach((stamp, i) => {
-    const day = localParts(stamp + 43200, timezone).weekday;
+    if (!Number.isFinite(stamp)) return;
+    const day = localParts(forecastDayTime(stamp), timezone).weekday;
     if (daily.wind_gusts_10m_max?.[i] >= 35)
       notes.push({
         day,
         title: `Windy ${day}`,
         detail: `Gusts near ${Math.round(daily.wind_gusts_10m_max[i])} mph`
       });
-    if (daily.temperature_2m_min?.[i] <= 32)
+    if (Number.isFinite(daily.temperature_2m_min?.[i]) && daily.temperature_2m_min[i] <= 32)
       notes.push({
         day,
         title: `Freezing ${day} morning`,

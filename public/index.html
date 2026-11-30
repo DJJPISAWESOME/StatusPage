@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#090b11" />
+    <meta name="theme-color" content="#101613" />
     <meta
       name="description"
       content="Your services, local weather, AI forecasts, and radio in one calm dashboard."
@@ -17,18 +17,22 @@
     <script type="module" src="/app.js"></script>
     <!-- Every module app.js imports, so the browser fetches them in parallel instead of level by
          level. Kept in step with the imports by test/performance.test.js (npm run modules lists them). -->
+    <link rel="modulepreload" href="/audio-fades.js" />
+    <link rel="modulepreload" href="/request-api.js" />
+    <link rel="modulepreload" href="/stations.js" />
+    <link rel="modulepreload" href="/request-radio.js" />
     <link rel="modulepreload" href="/radio-control.js" />
     <link rel="modulepreload" href="/preferences.js" />
     <link rel="modulepreload" href="/policy.js" />
     <link rel="modulepreload" href="/enhancements.js" />
     <link rel="modulepreload" href="/radio-player.js" />
-    <link rel="modulepreload" href="/stations.js" />
     <link rel="modulepreload" href="/board-status.js" />
     <link rel="modulepreload" href="/board-services.js" />
     <link rel="modulepreload" href="/power-map.js" />
     <link rel="modulepreload" href="/network-relevance.js" />
     <link rel="modulepreload" href="/network-report.js" />
     <link rel="modulepreload" href="/board-weather.js" />
+    <link rel="modulepreload" href="/board-weather-motion.js" />
     <link rel="modulepreload" href="/network-channel.js" />
     <link rel="modulepreload" href="/diagnostics.js" />
     <link rel="modulepreload" href="/board-sound.js" />
@@ -36,6 +40,7 @@
     <link rel="modulepreload" href="/board-alerts.js" />
     <link rel="modulepreload" href="/weather-icons.js" />
     <link rel="modulepreload" href="/news-desk.js" />
+    <link rel="modulepreload" href="/motion.js" />
     <link rel="modulepreload" href="/tv.js" />
     <link rel="modulepreload" href="/dashboard-extras.js" />
     <link rel="modulepreload" href="/easter-train.js" />
@@ -46,9 +51,8 @@
     <div class="app-shell">
       <aside class="sidebar" aria-label="Main navigation">
         <a class="brand" href="#overview" aria-label="Signal home"
-          ><img class="brand-mark" src="/icon.svg" alt="" width="36" height="36" /><span class="brand-word"
-            >Signal</span
-          ></a
+          ><span class="brand-icon" aria-hidden="true">s<span>•</span></span
+          ><span>signal<span class="brand-period">.</span></span></a
         >
         <div class="workspace-label">PERSONAL COMMAND CENTER</div>
         <nav>
@@ -61,6 +65,7 @@
             <span id="nav-breaking" class="nav-count nav-breaking" hidden>!</span></a
           ><a class="nav-link" href="#network"><span aria-hidden="true">⌁</span> Connection</a
           ><a class="nav-link" href="#network-watch"><span aria-hidden="true">⇄</span> Network watch</a>
+          <a class="nav-link" href="/requests.html"><span aria-hidden="true">♫</span> Song requests</a>
         </nav>
         <div class="sidebar-bottom">
           <div class="system-note">
@@ -123,9 +128,15 @@
                   </div>
                 </div>
                 <div class="health-stats">
-                  <div><strong id="healthy-count">—</strong><span>Operational</span></div>
-                  <div><strong id="issue-count">—</strong><span>Need attention</span></div>
-                  <div><strong id="unknown-count">—</strong><span>Unconfirmed</span></div>
+                  <div>
+                    <strong id="healthy-count" data-reading="healthy-count">—</strong><span>Operational</span>
+                  </div>
+                  <div>
+                    <strong id="issue-count" data-reading="issue-count">—</strong><span>Need attention</span>
+                  </div>
+                  <div>
+                    <strong id="unknown-count" data-reading="unknown-count">—</strong><span>Unconfirmed</span>
+                  </div>
                 </div>
                 <div class="panel-footer">
                   <span id="last-updated">Waiting for first check</span
@@ -135,18 +146,20 @@
               <section class="panel weather-panel" aria-labelledby="weather-title">
                 <div class="panel-heading">
                   <span class="eyebrow">OUTSIDE YOUR WINDOW</span
-                  ><span class="weather-symbol" aria-hidden="true">◒</span>
+                  ><span id="current-weather-icon" class="weather-symbol" aria-hidden="true"></span>
                 </div>
                 <h2 id="weather-title">Local weather</h2>
                 <p id="location-source" class="muted">Determining approximate location</p>
                 <div class="temperature">
-                  <span id="temperature">—</span><span class="degree">°F</span
-                  ><span id="weather-condition">Loading conditions</span>
+                  <span id="temperature" data-reading="temperature">—</span><span class="degree">°F</span
+                  ><span id="weather-condition" data-reading="weather-condition">Loading conditions</span>
                 </div>
                 <div class="weather-metrics">
-                  <div><span>Feels like</span><strong id="feels-like">—</strong></div>
-                  <div><span>Wind</span><strong id="wind">—</strong></div>
-                  <div><span>Humidity</span><strong id="humidity">—</strong></div>
+                  <div>
+                    <span>Feels like</span><strong id="feels-like" data-reading="feels-like">—</strong>
+                  </div>
+                  <div><span>Wind</span><strong id="wind" data-reading="wind">—</strong></div>
+                  <div><span>Humidity</span><strong id="humidity" data-reading="humidity">—</strong></div>
                 </div>
                 <div id="weather-more" class="weather-metrics weather-more"></div>
                 <div class="panel-footer">
@@ -158,34 +171,39 @@
             <div id="weather-alerts"></div>
           </section>
           <section id="services" class="section">
-            <div class="section-heading">
-              <div>
-                <span class="eyebrow">KEEP AN EYE ON WHAT MATTERS</span>
-                <h2>Your services <span id="service-total" class="count">—</span></h2>
-              </div>
+            <div class="section-heading service-heading">
+              <h2>Your services</h2>
+              <span id="service-total" role="status"></span>
+            </div>
+            <div class="filter-row">
               <label class="search"
-                ><span aria-hidden="true">⌕</span
+                ><span class="search-icon" aria-hidden="true"></span
                 ><input
                   id="service-search"
                   type="search"
                   placeholder="Find a service…"
                   aria-label="Find a service"
               /></label>
-            </div>
-            <div class="filter-row">
               <div class="segmented" role="group" aria-label="Service filter">
-                <button data-filter="all" aria-pressed="true">All services</button
+                <button data-filter="all" aria-pressed="true">All</button
                 ><button data-filter="attention" aria-pressed="false">Attention</button
-                ><button data-filter="applications" aria-pressed="false">Applications</button
+                ><button data-filter="applications" aria-pressed="false">Apps</button
                 ><button data-filter="infrastructure" aria-pressed="false">Infrastructure</button
                 ><button data-filter="favorites" aria-pressed="false">Starred</button>
               </div>
-              <span class="muted small">Configure coverage in settings</span>
             </div>
-            <div id="service-grid" class="service-grid" aria-live="polite">
+            <div id="service-grid" class="service-grid">
               <p class="empty">Loading the service directory…</p>
             </div>
-            <button id="services-more" class="outline-button services-more" hidden>Show all services</button>
+            <button
+              id="services-more"
+              class="outline-button services-more"
+              aria-controls="service-grid"
+              aria-expanded="false"
+              hidden
+            >
+              Show all services
+            </button>
           </section>
           <section id="forecast" class="section forecast-section">
             <div class="section-heading">
@@ -272,7 +290,8 @@
                 <p class="muted">Loading edge information…</p>
               </div>
               <div class="panel-footer">
-                <span id="latency-result">A small, on-demand latency check.</span
+                <span id="latency-result" data-reading="latency-result"
+                  >A small, on-demand latency check.</span
                 ><button id="test-connection" class="text-button">Run check ↗</button>
               </div>
               <p class="fine-print">
@@ -341,7 +360,7 @@
               <button id="history-refresh" class="outline-button">Load / refresh history</button
               ><button id="history-export" class="outline-button">Export loaded CSV</button>
             </div>
-            <p id="history-message" class="fine-print" role="status">
+            <p id="history-message" data-reading="history-message" class="fine-print" role="status">
               Load history to inspect recorded durations and coverage.
             </p>
             <div id="history-results"></div>
@@ -357,6 +376,8 @@
           <div class="radio-info">
             <label for="station" class="tiny-label">SOUNDTRACK YOUR DAY</label
             ><select id="station" aria-label="Radio station"></select
+            ><a href="/requests.html" target="_blank" rel="noopener" class="request-portal-link"
+              >Request a song</a
             ><span id="radio-state" class="muted small" role="status">Ready when you are</span>
           </div>
           <div class="radio-controls">
@@ -379,9 +400,7 @@
     </div>
     <section id="tv-board" class="tv-board" aria-label="Board view TV channels" hidden>
       <header class="tv-header">
-        <div class="tv-brand" aria-label="Signal">
-          <img class="tv-brand-mark" src="/icon.svg" alt="" width="46" height="46" /><strong>Signal</strong>
-        </div>
+        <div class="tv-brand" aria-label="Signal Local"><strong>SIGNAL</strong><span>LOCAL</span></div>
         <div class="tv-program" aria-label="Channel lineup">
           <span data-tv-channel="services">Services</span><span data-tv-channel="weather">Weather</span
           ><span data-tv-channel="power">Power</span><span data-tv-channel="network">Network</span
@@ -394,7 +413,7 @@
           <time id="tv-clock" aria-label="Local time"></time><span id="tv-date"></span>
         </div>
         <div class="tv-actions">
-          <span id="tv-next"></span
+          <button id="tv-queue-here" type="button">Switch queue to this Board</button
           ><button id="tv-audio" class="outline-button" type="button" aria-pressed="true">
             Sound alerts on</button
           ><button id="tv-test-power" class="outline-button" type="button">Test power</button
@@ -407,8 +426,20 @@
       <div id="tv-content" class="tv-content"></div>
       <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="tv-radio-dock">
-        <div id="tv-ticker" class="tv-ticker" aria-label="News headlines"></div>
-        <span id="tv-countdown" class="tv-countdown"></span>
+        <section id="tv-ticker" class="tv-ticker" aria-label="News headlines">
+          <button
+            id="tv-ticker-toggle"
+            type="button"
+            aria-label="Pause headlines"
+            title="Pause headlines"
+            hidden
+          >
+            Ⅱ
+          </button>
+          <div id="tv-ticker-window" class="tv-ticker-window">
+            <div id="tv-ticker-track" class="tv-ticker-track"></div>
+          </div>
+        </section>
       </div>
     </section>
     <dialog id="settings-dialog" aria-labelledby="settings-title">

@@ -109,9 +109,9 @@ export function installTrain({ cars = () => [], logo = null, sound = () => true,
   function run() {
     if (running) return;
     running = true;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const layer = document.createElement('div');
-    layer.className = `train-egg${reduced ? ' train-still' : ''}`;
+    layer.className = 'train-egg';
     layer.setAttribute('aria-hidden', 'true');
     const train = document.createElement('div');
     train.className = 'train';
@@ -134,8 +134,12 @@ export function installTrain({ cars = () => [], logo = null, sound = () => true,
       layer.remove();
       running = false;
     };
-    if (reduced) {
+    const park = () => {
+      layer.classList.add('train-still');
       setTimeout(finish, 4000);
+    };
+    if (reducedMotion.matches) {
+      park();
       return;
     }
     const width = train.getBoundingClientRect().width;
@@ -143,7 +147,17 @@ export function installTrain({ cars = () => [], logo = null, sound = () => true,
       [{ transform: `translateX(${innerWidth}px)` }, { transform: `translateX(${-width - 40}px)` }],
       { duration: Math.max(7000, (innerWidth + width) * 6), easing: 'linear' }
     );
-    ride.finished.then(finish, finish);
+    function parkDuringRide(event) {
+      if (!event.matches) return;
+      park();
+      ride.cancel();
+    }
+    function endRide() {
+      reducedMotion.removeEventListener('change', parkDuringRide);
+      if (!layer.classList.contains('train-still')) finish();
+    }
+    reducedMotion.addEventListener('change', parkDuringRide);
+    ride.finished.then(endRide, endRide);
   }
   document.addEventListener('keydown', event => {
     const target = event.target;

@@ -15,10 +15,12 @@ import { cachedJSON, weather, marine, tides } from './weather.js';
 import { techNews } from './news.js';
 import { networkWatch, networkWatchPage, browserRoute } from './network-watch.js';
 import { powerStatus } from './power.js';
+import { searchYoutube } from './requests.js';
 
 // Each job: how long an answer stays fresh (seconds) and how to produce it. Jobs run with no
 // Cache API of their own (cache = null); the Jobs object's memory and the Worker cache replace it.
 export const JOBS = {
+  'youtube-search': { ttl: 600, run: (env, { q }) => searchYoutube(q, fetch, null) },
   news: { ttl: 180, run: env => techNews(env, fetch, null) },
   'network-watch': { ttl: 300, run: env => networkWatch(env, fetch, null) },
   'network-watch-page': {

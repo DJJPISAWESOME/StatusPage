@@ -20,8 +20,7 @@ test('Board styles do not block the dashboard first paint', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   for (const sheet of ['tv.css', 'mission-control.css'])
     assert.match(html, new RegExp(`href="/${sheet}" media="print" data-board-css`));
-  assert.match(
-    readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'),
-    /link\[data-board-css\][\s\S]{0,40}media = 'all'/
-  );
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /link\[data-board-css\]/);
+  assert.match(app, /sheet\.media = 'all'/);
 });

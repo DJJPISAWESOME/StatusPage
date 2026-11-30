@@ -1,3 +1,5 @@
+import { verifyRequests } from './request-ui.mjs';
+import { verifyAudio } from './audio-ui.mjs';
 import { verifyNetworkStates } from './network-ui.mjs';
 import { fixtureStatus } from '../test/fixtures.mjs';
 import AxeBuilder from '@axe-core/playwright';
@@ -9,9 +11,9 @@ import { stubExternalProbes } from './stub-network.mjs';
 let preview;
 const suiteDeadline = setTimeout(() => {
   preview?.kill();
-  console.error('Browser suite exceeded 120 seconds');
+  console.error('Browser suite exceeded three minutes');
   process.exit(1);
-}, 120000);
+}, 180000);
 if (process.env.SIGNAL_START_PREVIEW) {
   preview = spawn(process.execPath, ['scripts/preview.mjs']);
   await new Promise((resolve, reject) => {
@@ -47,7 +49,9 @@ try {
   await page.waitForSelector('.service-card');
   await page.waitForSelector('#forecast-chart svg');
   assert.equal(await page.locator('.service-card').count(), 12);
+  assert.equal(await page.locator('#service-total').innerText(), '12 of 32 shown');
   await page.locator('#services-more').click();
+  assert.equal(await page.locator('#service-total').innerText(), '32 shown');
   assert.equal(await page.locator('.service-card').count(), 32);
   await page.locator('#services-more').click();
   assert.match(await page.locator('#location-name').innerText(), /Providence/);
@@ -104,6 +108,7 @@ try {
   await page.screenshot({ path: 'artifacts/desktop.png', fullPage: true });
   await page.locator('#service-search').fill('OpenAI');
   assert.equal(await page.locator('.service-card').count(), 1);
+  assert.equal(await page.locator('#service-total').innerText(), '1 of 32 shown');
   await page.locator('.service-open').click();
   assert.match(await page.locator('#service-dialog-title').innerText(), /OpenAI/);
   await page.keyboard.press('Escape');
@@ -196,6 +201,18 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'services'
   );
+  assert.equal(await page.getByRole('link', { name: 'Request a song', exact: true }).count(), 0);
+  const tickerTrack = page.locator('#tv-ticker-track');
+  await page.locator('#tv-ticker[data-overflow]').waitFor();
+  assert.match(
+    await tickerTrack.locator('.tv-ticker-group').first().innerText(),
+    /NATIONAL[\s\S]*RHODE ISLAND/
+  );
+  assert.equal(await tickerTrack.locator('[aria-hidden=true]').count(), 1);
+  await page.getByRole('button', { name: 'Pause headlines' }).press('Enter');
+  assert.equal(await tickerTrack.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+  await page.getByRole('button', { name: 'Resume headlines' }).press('Enter');
+  assert.equal(await tickerTrack.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length);
   assert.equal(await page.locator('#tv-content .tv-issue').count(), 1);
   assert.equal(await page.locator('#tv-content .mc-layer').count(), 4);
@@ -205,8 +222,12 @@ try {
   );
   assert.equal(await page.locator('#tv-content .mc-layer-hot').count(), 3);
   assert.match(
-    await page.locator('#tv-content .mc-layer[data-layer=apps] .mc-layer-why').innerText(),
+    await page.locator('#tv-content .mc-layer[data-layer=apps] .mc-layer-health').innerText(),
     /All 8 operational/
+  );
+  assert.equal(
+    await page.locator('#tv-content [data-layer="cloud"] .mc-layer-health').innerText(),
+    '1 degraded · 1 unconfirmed'
   );
   assert.equal(await page.locator('#tv-content .mc-queue button').count(), 4);
   assert.match(
@@ -258,6 +279,29 @@ try {
   assert.equal(await page.locator('#tv-radio-dock #station').isVisible(), true);
   await page.locator('#station').selectOption({ index: 1 });
   assert.equal(await page.locator('#tv-radio-dock #radio-state').isVisible(), true);
+  await page.getByRole('button', { name: 'Show weather channel' }).press('Enter');
+  const localConditionsPage = page.locator('#tv-content');
+  await localConditionsPage.getByText('Dew point', { exact: true }).waitFor();
+  for (const label of ['Humidity', 'Visibility', 'Cloud cover']) {
+    assert.ok(await localConditionsPage.getByText(label, { exact: true }).isVisible());
+  }
+  assert.ok(await localConditionsPage.locator('.mc-wind-compass').isVisible());
+  assert.doesNotMatch(
+    await localConditionsPage.innerText(),
+    /Upcoming forecast|Today['’]s (?:high|low|rain chance)|Sunrise|Sunset|Daylight|Air quality|US AQI/i
+  );
+  assert.ok(
+    await page.locator('#tv-content').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+    'Phone conditions fit horizontally'
+  );
+  await page.getByRole('button', { name: '04 The week ahead' }).press('Enter');
+  await page.locator('#tv-content .mc-day').first().waitFor();
+  assert.equal(await page.locator('#tv-content .mc-day-wind:visible').count(), 7);
+  assert.equal(await page.locator('#tv-content .mc-day-rain:visible').count(), 7);
+  assert.ok(
+    await page.locator('#tv-content').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+    'Phone forecast fits horizontally'
+  );
   await page.locator('#tv-exit').click();
   await page.waitForFunction(() => !document.fullscreenElement);
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -287,7 +331,8 @@ try {
     true
   );
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
-  assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'weather');
+  assert.equal(await page.locator('[data-tv-channel].selected').getAttribute('data-tv-channel'), 'weather');
+  await page.locator('#tv-board[data-scene="weather"] .mc-local-now').waitFor();
   assert.equal(
     await page
       .getByRole('button', { name: 'Show weather channel', exact: true })
@@ -295,9 +340,14 @@ try {
     true
   );
   await page.clock.fastForward(5000);
-  const remaining = await page.locator('#tv-next').textContent();
+  assert.equal(await page.locator('#tv-countdown, #tv-next').count(), 0);
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
-  assert.equal(await page.locator('#tv-next').textContent(), remaining);
+  // Five seconds had already elapsed. The second page must arrive 31 seconds later.
+  await page.clock.fastForward(31000);
+  assert.equal(
+    await page.locator('[data-tv-channel=weather] [aria-current=step]').getAttribute('aria-label'),
+    '02 Hour by hour'
+  );
   await page.mouse.move(500, 200);
   await page.clock.runFor(100);
   // Separate hover from mouse-down while the test controls the animation clock.
@@ -344,7 +394,11 @@ try {
       throw error;
     }
     assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), channel);
-    assert.ok((await page.locator('.tv-outgoing').count()) <= 1);
+    assert.equal(
+      await page.locator('[data-tv-channel].selected').getAttribute('data-tv-channel'),
+      channel,
+      'The highlighted channel matches the report on screen'
+    );
   }
   await page
     .locator('#tv-content')
@@ -380,7 +434,7 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'weather'
   );
-  await page.locator('#tv-content .tv-current-metrics').waitFor();
+  await localConditionsPage.getByText('Dew point', { exact: true }).waitFor();
   assert.match(await page.locator('#tv-content .tv-subtitle').innerText(), /Warren, RI/);
   assert.equal(
     boardWeatherRequests.some(params => params.get('lat') === '41.73' && params.get('lon') === '-71.28'),
@@ -390,7 +444,20 @@ try {
     await page.locator('[data-tv-channel].selected .tv-channel-progress').getAttribute('data-duration'),
     '180000'
   );
-  assert.equal(await page.locator('#tv-content .tv-current-metrics .tv-network-card').count(), 9);
+  const currentReadings = await localConditionsPage.innerText();
+  for (const reading of [
+    /68°/,
+    /Feels like\s*67°/i,
+    /Humidity\s*62%/i,
+    /Dew point\s*55°/i,
+    /Cloud cover\s*40%/i,
+    /From SW · 225°/i,
+    /Gusts\s*14 mph/i,
+    /Sea-level pressure\s*30\.08 inHg/i,
+    /Precipitation · past 15 min\s*0\.01 in/i
+  ]) {
+    assert.match(currentReadings, reading);
+  }
   assert.equal(await page.locator('#tv-board').getAttribute('data-conditions'), 'partly-cloudy');
   await page.screenshot({ path: 'artifacts/board-weather.png', animations: 'disabled' });
   await page.getByRole('button', { name: '01 Local conditions', exact: true }).click();
@@ -400,7 +467,7 @@ try {
     assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'weather');
     await page.clock.fastForward(1000);
   }
-  assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'power');
+  await page.locator('#tv-board[data-scene="power"] .tv-power-count').waitFor();
   await page.keyboard.press('Shift');
   for (const expectedChannel of ['network', 'news', 'services', 'weather']) {
     await page.locator('#tv-skip').press('Enter');
@@ -462,6 +529,8 @@ try {
   await page.screenshot({ path: 'artifacts/board-models.png', animations: 'disabled' });
   await page.getByRole('button', { name: '04 The week ahead' }).click();
   assert.equal(await page.locator('#tv-content .tv-extended-day').count(), 7);
+  assert.equal(await page.locator('#tv-content .mc-day-wind:visible').count(), 7);
+  assert.equal(await page.locator('#tv-content .mc-day-rain:visible').count(), 7);
   assert.match(await page.locator('#tv-content .mc-weather-box').innerText(), /Watch for[\s\S]*Windy/i);
   await page.screenshot({ path: 'artifacts/board-days.png', animations: 'disabled' });
   await page.getByRole('button', { name: '05 Alerts, coast & sky' }).click();
@@ -470,10 +539,13 @@ try {
     await page.locator('#tv-content .mc-coast').innerText(),
     /No active alerts[\s\S]*High tide[\s\S]*Now[\s\S]*Air quality/i
   );
+  assert.match(await page.locator('#tv-content .mc-coast').innerText(), /Daylight\s*9\s*h\s*20\s*m/i);
   await page.screenshot({ path: 'artifacts/board-coast.png', animations: 'disabled' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => document.getElementById('tv-ticker-window').tabIndex === 0);
+  assert.equal(await tickerTrack.evaluate(el => el.getAnimations().length), 0);
+  assert.equal(await tickerTrack.locator('[aria-hidden=true]').isVisible(), false);
   await page.getByRole('button', { name: '02 Hour by hour' }).click();
-  assert.equal(await page.locator('.tv-outgoing').count(), 0);
   assert.equal(
     await page.locator('#tv-content').evaluate(el => el.getAnimations({ subtree: true }).length),
     0
@@ -529,6 +601,16 @@ try {
   );
   await page.getByRole('button', { name: 'Run again', exact: true }).waitFor();
   assert.match(await page.locator('#tv-content .tv-probe-metrics').innerText(), /5 \/ 5/);
+  assert.ok(
+    await page
+      .locator('.mc-diag')
+      .evaluate(el =>
+        Array.from(el.querySelectorAll('section')).every(
+          panel => panel.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1
+        )
+      ),
+    'Connection diagnostics stay inside their grid above the response check'
+  );
   await page.screenshot({ path: 'artifacts/board-network.png', animations: 'disabled' });
   assert.equal(
     await page.locator('[data-tv-channel].selected .tv-channel-progress').getAttribute('data-duration'),
@@ -647,6 +729,10 @@ try {
   });
   try {
     await verifyNetworkStates(isolated);
+    if (browserType === chromium) {
+      await verifyRequests(isolated);
+      await verifyAudio(isolated);
+    }
   } finally {
     await isolated.close();
   }
