@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDesk, firstEntries, interleave, localRank, parseNewscast, sameStory } from '../src/news.js';
 import { newscastDue, slotStart, createNewscastLog } from '../public/board-newscast.js';
-import { spokenBreaking, STINGS, stingLength } from '../public/board-alerts.js';
+import { spokenBreaking, STINGS, stingLength, MOTIF } from '../public/board-alerts.js';
 
 const NOW = Date.parse('2026-11-30T15:10:00Z');
 const ago = minutes => new Date(NOW - minutes * 60000).toUTCString();
@@ -126,7 +126,13 @@ test('the spoken intro names the desk, and the sounder is a news theme', () => {
   assert.match(spokenBreaking({ desk: 'national', title: 'T', source: 'NPR' }), /^Breaking news\./);
   assert.match(spokenBreaking({ title: 'T', source: 'X' }), /^Breaking from the Signal Desk\./);
   const length = stingLength('full');
-  assert.ok(length > 4 && length < 7, `length ${length}`);
+  // The Signal motif opens the sounder alone, then returns at the end.
+  const first = STINGS.full.filter(n => n.at < 1.1 && n.type === 'sine' && n.peak > .1).map(n => Math.round(n.frequency));
+  assert.deepEqual([...new Set(first)], [587, 440, 659], 'D5, A4, E5 first');
+  assert.deepEqual(MOTIF.map(m => m[0]), ['D5', 'A4', 'E5']);
+  assert.ok(!STINGS.full.some(n => n.type === 'sawtooth' && n.at < 1.1 && n.peak > .04), 'nothing loud covers the motif');
+  assert.ok(STINGS.full.some(n => n.frequency === 659.3 && n.at > length - 3), 'the motif returns at the end');
+  assert.ok(length > 5 && length < 9, `length ${length}`);
   assert.ok(STINGS.full.filter(n => n.type === 'sawtooth' && n.frequency === 440).length >= 2, 'a brass fanfare reaching A4');
   assert.ok(STINGS.full.filter(n => n.type === 'sine' && n.frequency < 80).length >= 8, 'timpani and a roll');
   assert.ok(STINGS.full.filter(n => n.length <= .1 && n.type === 'sawtooth').length >= 40, 'driving staccato strings');
