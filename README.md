@@ -14,10 +14,12 @@ It has two views:
 - [Board view](#board-view)
 - [Radio](#radio)
 - [Architecture](#architecture)
+- [Free plan budget](#free-plan-budget)
 - [API](#api)
 - [Run locally](#run-locally)
 - [Deploy](#deploy)
 - [Configuration and secrets](#configuration-and-secrets)
+- [Working on the code](#working-on-the-code)
 - [Testing](#testing)
 - [Source map](#source-map)
 
@@ -147,6 +149,7 @@ The station, play state and volume are remembered in this browser. If a stream d
 ```
 Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──STATUS_API──► Worker (signal-status-dashboard)
             static UI in public/                                              ├─ StatusHub Durable Object (SQLite)
+                                                                              ├─ Jobs Durable Object (heavy fetching and parsing)
                                                                               ├─ Cron every 5 minutes
                                                                               └─ Cache API, rate limiter
 ```
@@ -154,12 +157,28 @@ Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──S
 - **Pages** serves `public/`. `public/_routes.json` sends only `/api/*` to the Pages Function, which forwards the original request to the Worker through the `STATUS_API` service binding. The Worker can also serve the UI by itself on `workers.dev`.
 - **The Worker** (`src/worker.js`) validates same-origin API requests, rate-limits them and routes them.
 - **StatusHub** (`src/hub.js`) is one shared collector. It stores the latest snapshot, observation history as SQL intervals (closed intervals are pruned after 30 days) and webhook receipts. It pushes snapshots to browsers over hibernating WebSockets, with a cap of 10 connections per IP and 200 in total. Browsers fall back to polling once a minute.
+- **Jobs** (`src/jobs.js`) is a second Durable Object for routes that fetch and parse large upstream responses: news, network watch, the BGP route lookup, power, weather, marine and tides. A Worker request gets 10 ms of CPU on the Free plan; a Durable Object request gets 30 seconds. One Jobs instance per job keeps each answer in memory for its time to live and shares one in-flight fetch between simultaneous callers.
 - **Cron** runs every 5 minutes. Webhooks can trigger refreshes sooner.
-- **Caching** uses the Cache API in each data center:
-  - Weather models: 30 minutes. Current conditions: 15 minutes. NWS alerts: 5 minutes.
-  - News: 3 minutes. Power outages: 5 minutes. Radar: 5 minutes. RIPE: 15 minutes.
+- **Caching:** the Worker caches each job's answer with the Cache API in each data center, and the Jobs object holds it once for all data centers. Times to live: news 3 minutes; weather, power and network watch 5 minutes; the BGP route 10 minutes; marine 30 minutes; tides 1 hour.
 - **Upstream safety:** `upstream()` in `src/security.js` fetches only allowlisted hosts. It handles redirects manually, limits response size and decodes UTF-16. Provider text is reduced to plain text, and links must be https.
 - **Free-tier conscious:** there is no KV, D1, R2 or paid AI. One collector serves every viewer.
+
+## Free plan budget
+
+Signal is designed to run on the [Cloudflare Workers Free plan](https://developers.cloudflare.com/workers/platform/limits/), with [SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/). Measured and estimated usage:
+
+| Limit (Free plan)                            | Signal's usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 10 ms CPU per Worker request                 | Worker routes only validate, check the cache and pass small JSON along. Parsing runs in Durable Objects: for example, news takes about 110–150 ms and the IBM Cloud feed about 70 ms.                                                                                                                                                                                                                                                                                                       |
+| 30 s CPU per Durable Object request          | The largest jobs take well under a second.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 50 subrequests per invocation                | Status collection is budgeted at 48 (Adobe needs two). News uses 22, a cold network-watch run at most 48, the BGP route at most 5. Upstream redirects are not followed.                                                                                                                                                                                                                                                                                                                     |
+| 100,000 Worker requests a day                | About 3,400 per board and 2,900 per open dashboard a day: news every 2 minutes; network watch, route and power every 5; weather every 15; radio now-playing every minute while playing. Diagnostics time a static file, which is free and not counted. Status arrives over a WebSocket. **Through the Pages proxy each API call counts twice** (the Pages Function and the Worker); serving from the Worker's own URL halves it. Roughly 14 boards fit through Pages, or about 29 directly. |
+| 100,000 Durable Object requests a day        | Cron refreshes (288), WebSocket connections and Jobs cache misses: about 1,600 a day per active Cloudflare data center. Usually under 10,000 in total.                                                                                                                                                                                                                                                                                                                                      |
+| 13,000 GB-s of Durable Object duration a day | WebSockets hibernate. Collection and jobs keep objects awake for a few seconds at a time: under 2,000 GB-s a day.                                                                                                                                                                                                                                                                                                                                                                           |
+| 100,000 rows written a day                   | The snapshot, changed history intervals and alarms: under 12,000 a day.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 5 Cron Triggers per account                  | One.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+If you add a feature that fetches or parses something large, make it a job (see [Working on the code](#working-on-the-code)) rather than doing the work in the Worker.
 
 ## API
 
@@ -227,6 +246,30 @@ Set secrets with `npx wrangler secret put <NAME>`. Never put them in Pages varia
 
 The board's location is fixed to Warren, RI (`WARREN` in `public/board-weather.js`). The watched ASNs, AS402280's launch entry, the networks it replaces and any expected upstreams are set in `NETWORKS` in `src/network-watch.js`. News feeds are configured in `src/news.js`.
 
+## Working on the code
+
+Signal is plain JavaScript ("vanilla JS"): ES modules served as they are, with no framework and no build step. That keeps it fast to load, easy to debug in the browser and free of framework upgrades. The parts:
+
+- **Browser** (`public/`): `app.js` is the dashboard and `tv.js` the Board. Logic that can be tested without a browser lives in small modules (`board-*.js`, `network-*.js`, `diagnostics.js` and others) with unit tests in `test/`.
+- **Worker** (`src/worker.js`): routes, validation and caching. Heavy work goes in `src/jobs.js`.
+- **Durable Objects:** `StatusHub` (`src/hub.js`) for status and history, `Jobs` (`src/jobs.js`) for fetching and parsing.
+
+**To add a heavy route,** add an entry to `JOBS` in `src/jobs.js` (a time to live in seconds and a `run` function), then call `runJob(env, 'name', args)` from the route in `src/worker.js`.
+
+**Tooling** (all open source): [Prettier](https://prettier.io/) formats the code, and [ESLint](https://eslint.org/) catches mistakes such as undefined names and unused code. CI checks both.
+
+```bash
+npm run format
+```
+
+```bash
+npm run lint
+```
+
+`index.html` preloads every module the app imports, so the browser fetches them in parallel. After adding or removing an import, run `npm run modules` and update the `modulepreload` list; a test fails until they match.
+
+Other open-source components: [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) reads RSS and Atom feeds, [Wrangler](https://developers.cloudflare.com/workers/wrangler/) and Miniflare run the Worker locally, [Playwright](https://playwright.dev/) drives the browser tests and [axe-core](https://github.com/dequelabs/axe-core) checks accessibility.
+
 ## Testing
 
 ```bash
@@ -262,13 +305,14 @@ What each command covers:
 - **test:status-ui:** stale and delayed snapshots are rejected.
 - **test:live** (`npm run test:live`): probes the real providers and writes `artifacts/live-check.json`. It exits nonzero when a source is down.
 
-CI (`.github/workflows/quality.yml`) runs the backend checks plus the browser suite on Chromium, Firefox and WebKit.
+CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backend checks, and the browser suite on Chromium, Firefox and WebKit.
 
 ## Source map
 
 | Path                                                              | Purpose                                                                                             |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `src/worker.js`, `security.js`                                    | Routes, validation, rate limiting, upstream fetching, signatures                                    |
+| `src/jobs.js`                                                     | The Jobs Durable Object: heavy fetching and parsing, with time-to-live caching                      |
 | `src/hub.js`, `history.js`                                        | StatusHub collector, hold logic, WebSockets, SQL history                                            |
 | `src/catalog.js`, `providers.js`, `relevance.js`                  | Service list, provider parsers, US relevance rules                                                  |
 | `src/news.js`                                                     | Tech-news feeds, categories, breaking detection, Patch Tuesday                                      |
@@ -285,4 +329,5 @@ CI (`.github/workflows/quality.yml`) runs the backend checks plus the browser su
 | `public/radio-player.js`, `radio-control.js`, `stations.js`       | Stream recovery, volume and ducking, stations                                                       |
 | `public/_headers`                                                 | CSP and security headers                                                                            |
 | `test/`, `scripts/`                                               | Unit tests, fixtures, preview server, runtime/browser/live checks                                   |
+| `eslint.config.js`, `.prettierrc.json`                            | Lint rules and code formatting                                                                      |
 | `docs/WEBHOOKS.md`, `docs/network-relevance.md`                   | Webhook setup; which network reports the Board shows and why                                        |

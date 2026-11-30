@@ -6,6 +6,9 @@ import { initTV } from './tv.js';
 import { initDashboardExtras } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
+
+// Board styles were loaded without blocking the first paint (media="print" in index.html).
+for (const sheet of document.querySelectorAll('link[data-board-css]')) sheet.media = 'all';
 const $ = id => document.getElementById(id);
 const store = {
   get(key, fallback = null) {

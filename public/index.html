@@ -11,9 +11,35 @@
     <title>Signal — Your day, in view</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/tv.css" />
-    <link rel="stylesheet" href="/mission-control.css" />
+    <!-- Board styles load without blocking the dashboard's first paint; app.js switches them on. -->
+    <link rel="stylesheet" href="/tv.css" media="print" data-board-css />
+    <link rel="stylesheet" href="/mission-control.css" media="print" data-board-css />
     <script type="module" src="/app.js"></script>
+    <!-- Every module app.js imports, so the browser fetches them in parallel instead of level by
+         level. Kept in step with the imports by test/performance.test.js (npm run modules lists them). -->
+    <link rel="modulepreload" href="/radio-control.js" />
+    <link rel="modulepreload" href="/preferences.js" />
+    <link rel="modulepreload" href="/policy.js" />
+    <link rel="modulepreload" href="/enhancements.js" />
+    <link rel="modulepreload" href="/radio-player.js" />
+    <link rel="modulepreload" href="/stations.js" />
+    <link rel="modulepreload" href="/board-status.js" />
+    <link rel="modulepreload" href="/board-services.js" />
+    <link rel="modulepreload" href="/power-map.js" />
+    <link rel="modulepreload" href="/network-relevance.js" />
+    <link rel="modulepreload" href="/network-report.js" />
+    <link rel="modulepreload" href="/board-weather.js" />
+    <link rel="modulepreload" href="/network-channel.js" />
+    <link rel="modulepreload" href="/diagnostics.js" />
+    <link rel="modulepreload" href="/board-sound.js" />
+    <link rel="modulepreload" href="/board-newscast.js" />
+    <link rel="modulepreload" href="/board-alerts.js" />
+    <link rel="modulepreload" href="/weather-icons.js" />
+    <link rel="modulepreload" href="/news-desk.js" />
+    <link rel="modulepreload" href="/tv.js" />
+    <link rel="modulepreload" href="/dashboard-extras.js" />
+    <link rel="modulepreload" href="/easter-train.js" />
+    <link rel="modulepreload" href="/status-snapshot.js" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to dashboard</a>

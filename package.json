@@ -19,7 +19,8 @@
     "test:live": "node scripts/live-check.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "modules": "node scripts/module-graph.mjs"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1"
