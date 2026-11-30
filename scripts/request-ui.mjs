@@ -453,12 +453,27 @@ export async function verifyRequests(browser) {
   assert.equal(await board.locator('#audio').evaluate(a => a.paused), true);
   await board.screenshot({ path: 'artifacts/board-request-mode.png', animations: 'disabled' });
   await board.setViewportSize({ width: 1280, height: 720 });
-  await board.waitForFunction(() => document.querySelectorAll('#tv-content .tv-service').length === 4);
-  const directoryBounds = await board.locator('#tv-content .tv-services').boundingBox();
-  const dockBounds = await board.locator('#tv-radio-dock').boundingBox();
+  assert.equal(await board.locator('#tv-content .mc-layer').count(), 4);
+  assert.equal(await board.locator('#tv-content .mc-layer .tv-tile').count(), 32);
+  assert.equal(await board.locator('#tv-content .mc-spotlight').count(), 1);
+  const clipped = await board.locator('#tv-content .mc-layer').evaluateAll(layers =>
+    layers.flatMap(layer => {
+      const top = layer.getBoundingClientRect().top;
+      const summary = layer.querySelector('.mc-layer-why').getBoundingClientRect().top;
+      return [...layer.querySelectorAll('.tv-tile')]
+        .filter(tile => {
+          const bounds = tile.getBoundingClientRect();
+          return bounds.top < top - 1 || bounds.bottom > summary + 1;
+        })
+        .map(tile => tile.textContent);
+    })
+  );
+  assert.deepEqual(clipped, [], 'Every provider fits above its layer summary while video is playing');
+  const actionTray = await board.locator('.tv-actions').boundingBox();
+  const dock = await board.locator('#tv-radio-dock').boundingBox();
   assert.ok(
-    directoryBounds.y + directoryBounds.height <= dockBounds.y,
-    'All cards on this page fit above the video'
+    actionTray.y >= 0 && actionTray.y + actionTray.height <= dock.y,
+    'Video leaves Board controls accessible'
   );
   for (const width of [390, 320]) {
     await board.setViewportSize({ width, height: 844 });

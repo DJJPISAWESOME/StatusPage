@@ -90,16 +90,6 @@ export function boardSummary(services, now = Date.now()) {
   return { counts, issues, unconfirmed, held, upcoming, notices, verdict, total: services.length };
 }
 
-/** Most relevant provider incident for a service's effective state. */
-export function leadIncident(service, state = boardStatus(service)) {
-  const incidents = service.incidents || [];
-  return (
-    incidents.find(item => item.impact === state) ||
-    incidents.find(item => item.impact !== 'operational') ||
-    incidents[0]
-  );
-}
-
 /** Splits issue cards into pages that fit the left column. */
 export function issuePages(issues, size) {
   const pages = [];
@@ -197,16 +187,6 @@ export function layerOf(service) {
 /** Services grouped by layer, in layer order, each layer keeping the catalog's order. */
 export function servicesByLayer(services) {
   return LAYERS.map(layer => ({ layer, services: services.filter(service => layerOf(service) === layer) }));
-}
-/** A layer can contain both an active incident and services with unconfirmed status. */
-export function layerCondition(services, now = Date.now()) {
-  const { issues, counts } = boardSummary(services, now);
-  const attention = issues.length ? `${issues.length} need${issues.length === 1 ? 's' : ''} attention` : '';
-  const unknown = counts.unknown ? `${counts.unknown} unconfirmed` : '';
-  return {
-    tone: issues[0]?.state || (counts.unknown ? 'unknown' : 'operational'),
-    label: [attention, unknown].filter(Boolean).join(' · ') || `${counts.operational} operational`
-  };
 }
 /** "3h 12m" for an elapsed time, "45m" under an hour, "2d 4h" over a day. */
 export function elapsed(value, now = Date.now()) {

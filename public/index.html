@@ -164,6 +164,7 @@
           <section id="services" class="section">
             <div class="section-heading">
               <div>
+                <span class="eyebrow">KEEP AN EYE ON WHAT MATTERS</span>
                 <h2>Your services <span id="service-total" class="count">—</span></h2>
               </div>
               <label class="search"
@@ -174,25 +175,6 @@
                   placeholder="Find a service…"
                   aria-label="Find a service"
               /></label>
-            </div>
-            <div class="service-brief" id="service-brief" hidden>
-              <section
-                class="directory-spotlight"
-                aria-label="Service spotlight"
-                id="service-spotlight"
-              ></section>
-              <section class="directory-layers" aria-labelledby="service-layer-title">
-                <div class="brief-head">
-                  <h3 id="service-layer-title">Layer health</h3>
-                  <button type="button" id="clear-service-layer" hidden>Show all layers</button>
-                </div>
-                <div
-                  id="service-layers"
-                  class="layer-buttons"
-                  role="group"
-                  aria-label="Filter by service layer"
-                ></div>
-              </section>
             </div>
             <div class="filter-row">
               <div class="segmented" role="group" aria-label="Service filter">
@@ -415,10 +397,6 @@
         <div class="tv-time">
           <time id="tv-clock" aria-label="Local time"></time><span id="tv-date"></span>
         </div>
-      </header>
-      <div id="tv-content" class="tv-content"></div>
-      <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
-      <div id="tv-radio-dock">
         <div class="tv-actions">
           <button id="tv-queue-here" type="button">Switch queue to this Board</button
           ><button id="tv-level-audio" type="button" aria-pressed="false">Auto level audio</button
@@ -431,6 +409,10 @@
           ><button id="tv-skip" class="outline-button" type="button">Next channel ↗</button
           ><button id="tv-exit" class="outline-button" type="button">Exit board ×</button>
         </div>
+      </header>
+      <div id="tv-content" class="tv-content"></div>
+      <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div id="tv-radio-dock">
         <div id="tv-ticker" class="tv-ticker" aria-label="News headlines"></div>
         <span id="tv-countdown" class="tv-countdown"></span>
       </div>

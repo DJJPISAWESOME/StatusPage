@@ -79,34 +79,11 @@ try {
   socket.send(JSON.stringify(snapshot(2000, 'unknown')));
   await page.waitForFunction(() => document.getElementById('unknown-count').textContent === '32');
   await page.locator('#board').click();
-  assert.match(await page.locator('#tv-content .service-card-state').first().textContent(), /Unconfirmed/);
-  assert.equal(await page.locator('#tv-content .board-layer-health li').count(), 4);
-  assert.equal(await page.locator('#tv-content .board-layer-health .tv-unknown').count(), 4);
-  await page.getByRole('button', { name: 'Layer map', exact: true }).click();
   assert.match(await page.locator('#tv-content .tv-verdict .tv-title').textContent(), /can’t be confirmed/);
   assert.equal(await page.locator('#tv-content .tv-tile.tv-unknown').count(), 32);
   assert.match(await page.locator('#tv-overview').textContent(), /32 unconfirmed/);
   await mkdir('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/status-race.png' });
-  // Cards turn independently of the spotlight. A single incident stays in focus as the directory cycles.
-  await page.getByRole('button', { name: 'Layer map', exact: true }).click();
-  await page.locator('#tv-exit').click();
-  await page.waitForFunction(() => !document.fullscreenElement);
-  await page.clock.install();
-  const incident = snapshot(3000, 'operational');
-  incident.services.find(item => item.id === 'cloudflare').status = 'outage';
-  socket.send(JSON.stringify(incident));
-  await page.waitForFunction(() => document.getElementById('issue-count').textContent === '1');
-  await page.locator('#board').click();
-  const cards = page.locator('#tv-content .tv-service strong');
-  const firstCards = await cards.allTextContents();
-  const pages = Number(
-    (await page.locator('#tv-content .service-directory .service-position').innerText()).split('/')[1]
-  );
-  assert.equal(await page.locator('[data-tv-channel="services"] .tv-channel-segment').count(), 1);
-  await page.clock.fastForward(Math.ceil(180000 / pages) + 1100);
-  assert.notDeepEqual(await cards.allTextContents(), firstCards);
-  assert.equal(await page.locator('#tv-content .tv-issue-service').textContent(), 'Cloudflare');
   assert.deepEqual(errors, []);
   console.log(
     'Status browser regression passed: delayed HTTP and older live snapshots rejected; new outage and unknown accepted in dashboard and Board.'
