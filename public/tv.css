@@ -604,9 +604,6 @@
   }
 }
 @media (max-width: 1100px) {
-  .tv-actions #tv-next {
-    display: none;
-  }
   .tv-subtitle {
     font-size: 14px;
   }
@@ -801,9 +798,6 @@
 }
 
 @media (max-width: 1400px) {
-  .tv-actions #tv-next {
-    display: none;
-  }
   .tv-header {
     gap: 18px;
   }
@@ -933,9 +927,6 @@
   transition:
     opacity 0.3s,
     transform 0.3s;
-}
-.tv-header .tv-actions #tv-next {
-  display: none;
 }
 .tv-board.tv-idle,
 .tv-board.tv-idle * {

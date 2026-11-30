@@ -73,8 +73,8 @@ export function initRequestRadio({
     fallback = false;
   const fades = createAudioFades(audio, () => (ready ? player : null));
   let transitioning = false;
-  function status(text) {
-    onState(text, active);
+  function status(text, song = false) {
+    onState(text, active, song);
   }
   function setVolume(value) {
     fades.volumeTo(value);
@@ -156,7 +156,7 @@ export function initRequestRadio({
       loadedId = current.id;
       appliedTransport = 0;
       appliedRewind = 0;
-      status(current.title);
+      status(current.title, true);
       fades.set('youtube', 0);
       // Clear a previous video's independent mute only while output is zero.
       // Browser autoplay policy still applies and reports through onAutoplayBlocked.
@@ -263,7 +263,7 @@ export function initRequestRadio({
       active = true;
       starting = false;
       timer = setInterval(() => void heartbeat(), 5000);
-      status(data.current?.title || 'Waiting for requests…');
+      status(data.current?.title || 'Waiting for requests…', !!data.current?.title);
       sync(data);
     } catch (error) {
       if (version === generation) {
@@ -311,7 +311,7 @@ export function initRequestRadio({
               // have restored a different volume while loading, buffering or resuming.
               fades.refresh();
               if (fades.youtubeGain < 1 && !fades.fadingYoutube) fades.fade('youtube', 1, 1100);
-              status(current.title);
+              status(current.title, true);
               container.dataset.playing = 'true';
             }
             if (event.data === 3 || event.data === 2) fades.holdYoutube();

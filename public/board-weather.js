@@ -116,6 +116,7 @@ export function restOfDay(hourly, now = Date.now(), timezone = WARREN.timezone, 
   return groups
     .map(g => ({
       name: g.name,
+      date: g.date,
       tomorrow: g.date > today,
       temperature: mean(g.temps.filter(Number.isFinite)),
       rain: Math.max(-Infinity, ...g.rain.filter(Number.isFinite)),

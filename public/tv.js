@@ -717,6 +717,7 @@ export function initTV({ api, setAudioDuck }) {
   reducedMotion.addEventListener('change', () => {
     if (reducedMotion.matches) clearTransition();
     tickerWindow.scrollLeft = 0;
+    $('radio-state').scrollLeft = 0;
     sizeTicker();
   });
   function paintTicker() {
@@ -1077,8 +1078,6 @@ export function initTV({ api, setAudioDuck }) {
           segment.setAttribute('aria-current', 'step');
         else segment.removeAttribute('aria-current');
       });
-      channel.title =
-        id === sceneId ? `${Math.max(0, Math.ceil((deadline - now) / 1000))} seconds remaining` : id;
     });
   }
   const localTime = stamp =>
@@ -1163,28 +1162,63 @@ export function initTV({ api, setAudioDuck }) {
       effect.append(particle);
     }
     content.append(effect);
-    if (resolved.fallbackFields.length)
-      content.append(
-        node('p', 'tv-muted', 'Some details use this hour’s forecast where current readings are unavailable.')
-      );
     const daily = forecast.conditions.daily,
-      day = localDayIndex(daily?.time, WARREN.timezone);
-    const main = node('div', 'tv-current-stage'),
-      hero = node('div', 'tv-weather-now');
-    hero.append(
-      node('span', 'tv-now-kicker', 'RIGHT NOW · WARREN, RI'),
-      node('div', 'tv-temperature', number(data.temperature_2m, '°')),
-      weatherIcon(data.weather_code, 'tv-weather-symbol'),
+      day = localDayIndex(daily?.time?.map(forecastDayTime), WARREN.timezone);
+    const main = node('div', 'mc-local'),
+      lead = node('div', 'mc-local-lead'),
+      hero = node('section', 'mc-local-now'),
+      icon = weatherIcon(data.weather_code, 'mc-local-symbol');
+    icon.setAttribute('aria-hidden', 'true');
+    const current = node('div', 'mc-local-reading');
+    current.append(node('strong', 'mc-local-temp', number(data.temperature_2m, '°')), icon);
+    const description = node('div', 'mc-local-description');
+    description.append(
       node('h2', '', condition(data.weather_code)),
-      node('p', 'tv-feels', `Feels like ${number(data.apparent_temperature, '°F')}`)
+      node('p', '', `Feels like ${number(data.apparent_temperature, '°F')}`)
     );
-    const range = node('div', 'tv-today-range');
+    const range = node('div', 'mc-local-range');
     range.append(
-      metric('Today’s high', number(daily?.temperature_2m_max?.[day], '°')),
-      metric('Today’s low', number(daily?.temperature_2m_min?.[day], '°'))
+      metric('Today’s high', number(daily?.temperature_2m_max?.[day], '°'), 'mc-high'),
+      metric('Today’s low', number(daily?.temperature_2m_min?.[day], '°'), 'mc-low')
     );
-    hero.append(range);
-    const metrics = node('div', 'tv-current-metrics');
+    hero.append(node('p', 'mc-local-heading', 'Right now'), current, description, range);
+    const outlook = node('section', 'mc-local-outlook');
+    outlook.append(node('h2', 'mc-local-heading', 'Upcoming forecast'));
+    const parts = restOfDay(forecast.conditions.hourly);
+    if (parts.length) {
+      const table = node('table', 'mc-local-periods');
+      table.setAttribute('aria-label', 'Upcoming forecast');
+      const head = table.createTHead().insertRow();
+      for (const label of ['Period', 'Conditions', 'Temp.', 'Rain']) {
+        const heading = node('th', '', label);
+        heading.scope = 'col';
+        head.append(heading);
+      }
+      const body = table.createTBody();
+      const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+      for (const part of parts) {
+        const row = body.insertRow();
+        row.className = 'mc-part';
+        const period = node('th', '');
+        period.scope = 'row';
+        period.append(
+          node('small', '', weekday.format(Date.parse(part.date))),
+          document.createTextNode(part.name)
+        );
+        const sky = node('span', 'mc-part-sky'),
+          symbol = weatherIcon(part.code, 'mc-part-symbol');
+        symbol.setAttribute('aria-hidden', 'true');
+        sky.append(symbol, document.createTextNode(condition(part.code)));
+        row.append(period);
+        row.insertCell().append(sky);
+        row.insertCell().textContent = number(part.temperature, '°');
+        row.insertCell().textContent = number(part.rain, '%');
+      }
+      outlook.append(table);
+    } else outlook.append(node('p', 'mc-quiet', 'Hourly forecast unavailable.'));
+    lead.append(hero, outlook);
+    const details = node('div', 'mc-local-details'),
+      metrics = node('div', 'tv-current-metrics mc-local-metrics');
     const wind = Number.isFinite(data.wind_direction_10m)
       ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(data.wind_direction_10m / 45) % 8]
       : '';
@@ -1197,51 +1231,60 @@ export function initTV({ api, setAudioDuck }) {
     const uv = Number.isFinite(data.uv_index)
       ? `${Math.round(data.uv_index)} · ${data.uv_index < 3 ? 'low' : data.uv_index < 6 ? 'moderate' : data.uv_index < 8 ? 'high' : 'very high'}`
       : '—';
-    metrics.append(
-      metric('Wind', `${wind} ${number(data.wind_speed_10m, ' mph')}`.trim()),
-      metric('Wind gusts', number(data.wind_gusts_10m, ' mph')),
-      metric('Humidity', number(data.relative_humidity_2m, '%')),
-      metric('Dew point', number(data.dew_point_2m, '°F')),
-      metric('Pressure', pressure),
-      metric('Visibility', visibility),
-      metric('UV index', uv),
-      metric('Cloud cover', number(data.cloud_cover, '%')),
-      metric('Today’s rain chance', number(daily?.precipitation_probability_max?.[day], '%'))
-    );
-    const side = node('aside', 'mc-weather-side');
-    const parts = restOfDay(forecast.conditions.hourly);
-    if (parts.length) {
-      const box = node('section', 'mc-weather-box');
-      box.append(node('h3', '', 'Rest of today & tomorrow'));
-      for (const part of parts) {
-        const row = node('div', 'mc-part');
-        row.append(
-          node('span', '', part.tomorrow ? `Tomorrow ${part.name.toLowerCase()}` : part.name),
-          node('b', '', condition(part.code)),
-          node('strong', '', number(part.temperature, '°')),
-          node('small', '', `${number(part.rain, '%')} rain`)
-        );
-        box.append(row);
-      }
-      side.append(box);
+    for (const [heading, readings] of [
+      [
+        'Wind & visibility',
+        [
+          ['Wind', `${wind} ${number(data.wind_speed_10m, ' mph')}`.trim()],
+          ['Wind gusts', number(data.wind_gusts_10m, ' mph')],
+          ['Visibility', visibility]
+        ]
+      ],
+      [
+        'Atmosphere',
+        [
+          ['Humidity', number(data.relative_humidity_2m, '%')],
+          ['Dew point', number(data.dew_point_2m, '°F')],
+          ['Pressure', pressure]
+        ]
+      ],
+      [
+        'Sky & rain',
+        [
+          ['Cloud cover', number(data.cloud_cover, '%')],
+          ['UV index', uv],
+          ['Today’s rain chance', number(daily?.precipitation_probability_max?.[day], '%')]
+        ]
+      ]
+    ]) {
+      const group = node('section', 'mc-local-group');
+      group.append(node('h2', 'mc-local-heading', heading));
+      for (const [label, value] of readings) group.append(metric(label, value));
+      metrics.append(group);
     }
-    main.append(hero, metrics);
-    if (side.childElementCount) main.append(side);
-    content.append(main);
+    const minutes = Math.round(daily?.daylight_duration?.[day] / 60);
     const length = Number.isFinite(daily?.daylight_duration?.[day])
-      ? `${Math.floor(daily.daylight_duration[day] / 3600)} h ${Math.round((daily.daylight_duration[day] % 3600) / 60)} m`
+      ? `${Math.floor(minutes / 60)} h ${minutes % 60} m`
       : '—';
-    const air = forecast.air?.available
-      ? `${Math.round(forecast.air.aqi)} · ${forecast.air.aqi <= 50 ? 'good' : forecast.air.aqi <= 100 ? 'moderate' : forecast.air.aqi <= 150 ? 'unhealthy for sensitive groups' : 'unhealthy'}`
-      : 'Unavailable';
-    const daylight = node('div', 'tv-daylight');
+    const air =
+      forecast.air?.available && Number.isFinite(forecast.air.aqi)
+        ? `${Math.round(forecast.air.aqi)} · ${forecast.air.aqi <= 50 ? 'good' : forecast.air.aqi <= 100 ? 'moderate' : forecast.air.aqi <= 150 ? 'unhealthy for sensitive groups' : 'unhealthy'}`
+        : 'Unavailable';
+    const daylight = node('section', 'tv-daylight mc-local-group');
     daylight.append(
+      node('h2', 'mc-local-heading', 'Daylight & air quality'),
       metric('Sunrise', detailedTime(daily?.sunrise?.[day])),
       metric('Sunset', detailedTime(daily?.sunset?.[day])),
       metric('Daylight', length),
-      metric('Air quality (US AQI)', air)
+      metric('US AQI', air)
     );
-    content.append(daylight);
+    details.append(metrics, daylight);
+    main.append(lead, details);
+    content.append(main);
+    if (resolved.fallbackFields.length)
+      content.append(
+        node('p', 'tv-muted', 'Some details use this hour’s forecast where current readings are unavailable.')
+      );
   }
   function weatherHourly() {
     const hourly = forecast?.conditions?.hourly;
@@ -2023,9 +2066,6 @@ export function initTV({ api, setAudioDuck }) {
       changePage(newsDesk);
     }
     updatePageProgress();
-    const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    $('tv-next').textContent = $('tv-countdown').textContent =
-      `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     $('tv-date').textContent = new Date().toLocaleDateString([], {
       weekday: 'long',
       month: 'long',

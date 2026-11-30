@@ -280,6 +280,14 @@ try {
   await page.locator('#station').selectOption({ index: 1 });
   assert.equal(await page.locator('#tv-radio-dock #radio-state').isVisible(), true);
   await page.getByRole('button', { name: 'Show weather channel' }).press('Enter');
+  await page.locator('#tv-content .tv-current-metrics').waitFor();
+  assert.equal(await page.locator('#tv-content .tv-current-metrics .tv-network-card:visible').count(), 9);
+  assert.ok((await page.locator('#tv-content .mc-part').count()) > 0);
+  assert.ok(await page.locator('#tv-content .tv-daylight').isVisible());
+  assert.ok(
+    await page.locator('#tv-content').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+    'Phone conditions fit horizontally'
+  );
   await page.getByRole('button', { name: '04 The week ahead' }).press('Enter');
   await page.locator('#tv-content .mc-day').first().waitFor();
   assert.equal(await page.locator('#tv-content .mc-day-wind:visible').count(), 7);
@@ -325,9 +333,14 @@ try {
     true
   );
   await page.clock.fastForward(5000);
-  const remaining = await page.locator('#tv-next').textContent();
+  assert.equal(await page.locator('#tv-countdown, #tv-next').count(), 0);
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
-  assert.equal(await page.locator('#tv-next').textContent(), remaining);
+  // Five seconds had already elapsed. The second page must arrive 31 seconds later.
+  await page.clock.fastForward(31000);
+  assert.equal(
+    await page.locator('[data-tv-channel=weather] [aria-current=step]').getAttribute('aria-label'),
+    '02 Hour by hour'
+  );
   await page.mouse.move(500, 200);
   await page.clock.runFor(100);
   // Separate hover from mouse-down while the test controls the animation clock.

@@ -77,8 +77,17 @@ export async function verifyRequests(browser) {
     radio = null,
     pollHandler = null,
     hourlyLimit = false;
-  const song = { videoId: 'dQw4w9WgXcQ', title: 'A requested song', artist: 'Example artist' },
+  const song = {
+      videoId: 'dQw4w9WgXcQ',
+      title:
+        'A requested song from the winter concert with the full orchestra and special guests (extended live recording)',
+      artist: 'Example artist'
+    },
     second = { videoId: 'aaaaaaaaaaa', title: 'Second request', artist: 'Another artist' };
+  const radioTitle = `The radio session · ${song.title}`;
+  await context.route('**/api/radio?station=*', route =>
+    route.fulfill({ json: { available: true, title: radioTitle } })
+  );
   await context.route('**/api/requests**', async route => {
     const req = route.request(),
       url = new URL(req.url());
@@ -426,6 +435,23 @@ export async function verifyRequests(browser) {
   await board.locator('#tv-queue-here').click();
   await board.waitForFunction(() => window.testYT?.id === 'dQw4w9WgXcQ');
   assert.equal(current.title, song.title);
+  const longTitle = board.locator('#radio-state[data-overflow] > .song-title');
+  await longTitle.waitFor();
+  assert.equal(await longTitle.textContent(), song.title);
+  assert.notEqual(await longTitle.evaluate(el => getComputedStyle(el).animationName), 'none');
+  await board.emulateMedia({ reducedMotion: 'reduce' });
+  const titleText = board.locator('#radio-state > .song-title');
+  assert.equal(await titleText.evaluate(el => getComputedStyle(el).animationName), 'none');
+  assert.equal(await titleText.textContent(), song.title);
+  await board.waitForFunction(() => document.getElementById('radio-state').tabIndex === 0);
+  assert.ok(
+    await board.locator('#radio-state').evaluate(el => {
+      el.scrollLeft = el.scrollWidth;
+      return el.scrollLeft > 0;
+    }),
+    'Long titles can be read manually with reduced motion'
+  );
+  await board.emulateMedia({ reducedMotion: 'no-preference' });
   assert.equal(await board.getByRole('link', { name: 'Request a song', exact: true }).count(), 0);
   assert.equal(await board.locator('.board-request-qr').count(), 0);
   assert.equal(await board.locator('#tv-level-audio, #audio-level-dialog').count(), 0);
@@ -575,11 +601,20 @@ export async function verifyRequests(browser) {
   await portal.getByRole('button', { name: 'Skip', exact: false }).click();
   await portal.waitForFunction(() => !document.getElementById('request-pause').disabled);
   await board.clock.fastForward(5100);
+  await board.waitForFunction(
+    title => document.querySelector('#radio-state > .song-title')?.textContent === title,
+    second.title
+  );
+  assert.equal(await board.locator('#radio-state').getAttribute('data-overflow'), null);
   await board.waitForFunction(() => window.testYT.id === 'aaaaaaaaaaa');
   assert.deepEqual(await board.evaluate(() => window.testYT.starts), [0, 0]);
   await board.evaluate(() => window.testYT.finish());
   await board.waitForFunction(
     () => !document.getElementById('audio').paused && document.querySelector('.request-panel').hidden
+  );
+  await board.waitForFunction(
+    title => document.querySelector('#radio-state[data-overflow] > .song-title')?.textContent === title,
+    radioTitle
   );
   assert.equal(current, null);
   assert.equal(await board.locator('#audio').evaluate(a => a.paused), false);
