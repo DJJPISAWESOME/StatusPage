@@ -18,12 +18,12 @@ At the prompt enter a JSON map such as `{"cloudflare":"<random-secret>","openai"
 
 Required headers:
 
-| Header | Value |
-|---|---|
-| `X-Signal-Timestamp` | Unix timestamp in seconds, within five minutes |
-| `X-Signal-Id` | Unique 8–100 character event ID (`A-Z`, `a-z`, `0-9`, `_`, `-`) |
-| `X-Signal-Signature` | `sha256=` followed by lowercase HMAC-SHA256 hex |
-| `Content-Type` | `application/json` for conventional senders |
+| Header               | Value                                                           |
+| -------------------- | --------------------------------------------------------------- |
+| `X-Signal-Timestamp` | Unix timestamp in seconds, within five minutes                  |
+| `X-Signal-Id`        | Unique 8–100 character event ID (`A-Z`, `a-z`, `0-9`, `_`, `-`) |
+| `X-Signal-Signature` | `sha256=` followed by lowercase HMAC-SHA256 hex                 |
+| `Content-Type`       | `application/json` for conventional senders                     |
 
 The signed bytes are UTF-8:
 
