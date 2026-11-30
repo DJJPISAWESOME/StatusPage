@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
+import { observeMotion } from './observe-motion.mjs';
 
 async function verifySlowPortal(browser) {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
+  const starts = await observeMotion(page);
   try {
     const queueStarted = Promise.withResolvers(),
       queueReady = Promise.withResolvers();
@@ -55,6 +57,8 @@ async function verifySlowPortal(browser) {
     await (await oldResponse).finished();
     await page.clock.runFor(100);
     assert.deepEqual(await page.locator('#request-results h3').allTextContents(), ['Second track']);
+    assert.equal(await starts('page-enter'), 0, 'Reduced motion skips portal entrances');
+    assert.equal(await starts('data-change'), 0, 'Reduced motion skips search and playback effects');
   } finally {
     await page.close();
   }
@@ -276,13 +280,22 @@ export async function verifyRequests(browser) {
     };
   });
   const portal = await context.newPage();
+  const starts = await observeMotion(portal);
   portal.on('pageerror', e => errors.push(e.message));
   await portal.goto('http://127.0.0.1:4173/requests.html');
+  await portal.getByText('0 / 36 songs', { exact: true }).waitFor();
+  assert.ok(await starts('page-enter', '.request-compose'), 'The request form has a desktop entrance');
+  assert.equal(
+    await starts('data-change', '#request-current'),
+    0,
+    'Initial queue data establishes a baseline'
+  );
   await portal.locator('#request-query').fill('song');
   await portal.locator('#request-submit').click();
   await portal.getByRole('button', { name: 'Add to queue', exact: true }).click();
   await portal.waitForFunction(() => document.getElementById('request-count').textContent === '1 / 36 songs');
   assert.equal(await portal.locator('.queue-remove').count(), 1);
+  assert.equal(await starts('data-change', '.track-copy'), 1, 'The newly queued song is highlighted');
   let releaseOld, oldStarted, oldFinished;
   const oldReady = new Promise(resolve => (oldStarted = resolve)),
     oldDone = new Promise(resolve => (oldFinished = resolve)),
@@ -389,6 +402,10 @@ export async function verifyRequests(browser) {
   assert.equal(await portal.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await portal.screenshot({ path: 'artifacts/request-portal-mobile.png', fullPage: true });
   await portal.locator('[data-music-tab="queue"]').click();
+  assert.ok(
+    (await starts('page-enter', '.request-up-next')) > 1,
+    'Opening the mobile queue introduces its panel'
+  );
   assert.equal(await portal.locator('#request-queue li').count(), 2);
   assert.equal(await portal.locator('.queue-remove').count(), 2);
   await portal.getByRole('button', { name: 'Remove Second request from queue', exact: true }).click();

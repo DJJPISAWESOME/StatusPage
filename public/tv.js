@@ -1,3 +1,4 @@
+import { createPageMotion } from './motion.js';
 import {
   servicePageDuration,
   SERVICE_ROUNDS,
@@ -70,7 +71,9 @@ export function initTV({ api, setAudioDuck }) {
     power,
     powerTest = false;
   const screen = $('tv-board'),
-    content = $('tv-content');
+    viewport = $('tv-content');
+  let content = viewport;
+  const pageMotion = createPageMotion(viewport);
   const radio = document.querySelector('.radio-bar'),
     radioHome = radio.parentNode;
   const radioAnchor = document.createComment('radio home');
@@ -314,7 +317,7 @@ export function initTV({ api, setAudioDuck }) {
       const totals = {};
       for (const row of data.totals || []) (totals[row.service_id] ||= {})[row.status] = row.duration_ms;
       week = totals;
-      if (sceneId === 'services') services();
+      if (sceneId === 'services') refreshPage();
     } catch {}
   }
   const WEEK_STATES = ['operational', 'degraded', 'outage', 'maintenance', 'unknown'];
@@ -416,6 +419,8 @@ export function initTV({ api, setAudioDuck }) {
       for (const service of members) {
         const state = status(service),
           chip = node('li', `tv-tile mc-chip-svc tv-${state}${service.id === spotId ? ' mc-spot' : ''}`);
+        chip.dataset.serviceId = service.id;
+        chip.dataset.motionValue = state;
         counts[state] = (counts[state] || 0) + 1;
         const dot = node('i', 'mc-dot', STATUS_ICON[state]);
         dot.setAttribute('aria-hidden', 'true');
@@ -622,11 +627,6 @@ export function initTV({ api, setAudioDuck }) {
     wall.append(verdict, stack, spot);
     if (notes.childElementCount) wall.append(notes);
     content.replaceChildren(wall);
-    // Displays differ in size and scaling: shorten the quoted update until the spotlight fits.
-    for (const step of ['tv-tight', 'tv-tighter']) {
-      if (!active || spot.scrollHeight <= spot.clientHeight + 1) break;
-      spot.classList.add(step);
-    }
   }
 
   // The Signal Desk: tech news from /api/news. Breaking stories come only from official and
@@ -683,7 +683,7 @@ export function initTV({ api, setAudioDuck }) {
       news = news && !news.error ? { ...news, refreshFailed: true } : { error: true };
     }
     paintTicker();
-    if (sceneId === 'news') newsDesk();
+    if (sceneId === 'news') refreshPage();
   }
   const relatedServices = item => storyServices(item, snapshot?.services || [], status, names);
   function deskItems() {
@@ -714,7 +714,6 @@ export function initTV({ api, setAudioDuck }) {
     pauseHeadlines.textContent = paused ? '▶' : 'Ⅱ';
   };
   reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) clearTransition();
     tickerWindow.scrollLeft = 0;
     $('radio-state').scrollLeft = 0;
     sizeTicker();
@@ -862,6 +861,7 @@ export function initTV({ api, setAudioDuck }) {
       if (!list.length) column.append(node('p', 'mc-none', 'No stories right now.'));
       for (const item of list.slice(0, 5)) {
         const story = node('div', `mc-story${item.home ? ' mc-home' : ''}`);
+        story.dataset.motionKey = key + '/' + (item.url || item.title);
         story.append(
           node('strong', '', item.title),
           node(
@@ -934,6 +934,7 @@ export function initTV({ api, setAudioDuck }) {
       if (!items.length) column.append(node('p', 'mc-none', 'No new stories.'));
       for (const item of items.slice(0, 3)) {
         const story = node('div', 'mc-story');
+        story.dataset.motionKey = key + '/' + (item.url || item.title);
         story.append(node('strong', '', item.title), node('small', '', storyMeta(item)));
         column.append(story);
       }
@@ -1081,23 +1082,141 @@ export function initTV({ api, setAudioDuck }) {
   }
   const localTime = stamp =>
     new Date(stamp * 1000).toLocaleTimeString([], { hour: 'numeric', timeZone: WARREN.timezone });
-  let sceneAnimation;
-  function clearTransition() {
-    sceneAnimation?.cancel();
-    sceneAnimation = null;
+  // Each view has its own visual reading order. Only compare the values viewers actually
+  // see; clocks, "checked ago" labels, sparkline sampling and progress fills update separately.
+  const motionTargets = {
+    services: {
+      groups: '.tv-verdict, .mc-stack, .mc-spotlight, .mc-context',
+      values: '.tv-verdict .tv-title, .mc-chip-svc, .tv-issue-title'
+    },
+    weather: {
+      groups:
+        '.tv-heading, .mc-local > section, .tv-hour, .tv-model-chart, .mc-model-table, .mc-day, .mc-week-watch, .mc-coast > section, .tv-empty',
+      values:
+        '.mc-local-temp, .mc-local-condition, .mc-local-stat strong, .mc-local-facts dd, .mc-wind-from, .tv-hour-temp, .tv-hour-condition, .tv-hour-rain, .tv-hour-wind, .mc-day-sky > span, .mc-day-high strong, .mc-day-low strong, .mc-day-rain > strong, .mc-day-rain > small, .mc-day-wind > strong, .mc-model-row:not(.mc-model-head), .mc-tide, .mc-alerts .mc-alert, .tv-weather-alert'
+    },
+    power: {
+      groups: '.tv-heading, .tv-power-details, .tv-map-panel',
+      values: '.tv-power-count, .tv-power-town'
+    },
+    network: {
+      groups:
+        '.tv-heading, .tv-route, .mc-diag > section, .mc-diag-center, .mc-diag-side, .tv-probe, .tv-asn-card, .tv-watch-path, .tv-watch-event, .tv-watch-empty, .tv-watch-coverage',
+      values:
+        '.mc-stats b, .mc-check b, .tv-probe-metrics strong, .tv-asn-status, .tv-asn-card > p:first-of-type, .tv-watch-path > strong, .tv-watch-route, .tv-watch-event, .tv-watch-empty h2'
+    },
+    news: {
+      groups: '.mc-masthead, .mc-breaking, .mc-lead, .mc-watch, .mc-section, .mc-paper-empty',
+      values: '.mc-breaking > span, .mc-lead h2, .mc-story strong, .mc-related > span'
+    }
+  };
+  const channelRenderers = { services, weather, power: outage, network: connection, news: newsDesk };
+  function applyPageMotion(entering) {
+    const page =
+      { weather: weatherPage, network: networkPage, news: newsPage, services: servicePage }[sceneId] ?? 0;
+    const key =
+      sceneId +
+      '/' +
+      page +
+      (sceneId === 'network' && networkPage >= 2 ? '/' + reportPages[networkPage] : '');
+    const targets = motionTargets[sceneId],
+      fields = targets.values.split(', '),
+      values = new Map(),
+      positions = new Map();
+    for (const element of content.querySelectorAll(targets.values)) {
+      // Use the matched selector rather than a status-dependent class name. Each
+      // repeated field belongs to a stable entity (day, service, ASN, story, etc.).
+      const field = fields.find(selector => element.matches(selector));
+      const entity =
+        element.closest('[data-motion-key]')?.dataset.motionKey ||
+        element.closest('[data-hour]')?.dataset.hour ||
+        element.closest('[data-date]')?.dataset.date ||
+        element.dataset.serviceId ||
+        '';
+      const metricLabel = element.matches(
+        '.mc-stats b, .mc-local-stat strong, .mc-local-facts dd, .tv-probe-metrics strong'
+      )
+        ? element.previousElementSibling?.textContent
+        : '';
+      const group = JSON.stringify([field, entity, metricLabel]);
+      const index = positions.get(group) || 0;
+      positions.set(group, index + 1);
+      const id = group + index;
+      values.set(
+        id,
+        element.dataset.motionValue === undefined ? element : { element, value: element.dataset.motionValue }
+      );
+    }
+    if (entering)
+      pageMotion.enter(key, { groups: Array.from(content.querySelectorAll(targets.groups)), values });
+    else pageMotion.refresh(key, { groups: [], values });
   }
-  function changePage(render) {
-    clearTransition();
+  function fitSpotlight() {
+    const spot = viewport.querySelector('.mc-spotlight');
+    if (!spot) return;
+    spot.classList.remove('tv-tight', 'tv-tighter');
+    for (const step of ['tv-tight', 'tv-tighter']) {
+      if (spot.scrollHeight <= spot.clientHeight + 1) break;
+      spot.classList.add(step);
+    }
+  }
+  function changePage(render = channelRenderers[sceneId]) {
     render();
+    if (sceneId === 'services') fitSpotlight();
     content.scrollTop = 0;
-    if (reducedMotion.matches) return;
-    sceneAnimation = content.animate(
-      [
-        { opacity: 0.55, transform: 'translateY(6px)' },
-        { opacity: 1, transform: 'none' }
-      ],
-      { duration: 230, easing: 'cubic-bezier(.2,.7,.3,1)' }
-    );
+    applyPageMotion(true);
+  }
+  // Stage a refresh offscreen. Identical sections and their animations, focus and
+  // scroll positions stay attached, while a changed section keeps its new handlers.
+  function keepPageSections(parent, next, depth = 0) {
+    const old = Array.from(parent.children),
+      nextCount = next.childElementCount;
+    for (const [index, fresh] of Array.from(next.children).entries()) {
+      const previous = old[index];
+      if (!previous) {
+        parent.append(fresh);
+        continue;
+      }
+      // Tightness comes from the live layout, not report data.
+      if (fresh.matches('.mc-spotlight') && previous.matches('.mc-spotlight')) {
+        for (const name of ['tv-tight', 'tv-tighter'])
+          fresh.classList.toggle(name, previous.classList.contains(name));
+      }
+      // The clock marker advances independently of the forecast lines. Synchronize
+      // its attributes before comparing model charts so a poll doesn't redraw them.
+      if (fresh.matches('.tv-model-chart') && previous.matches('.tv-model-chart')) {
+        const oldMarker = previous.querySelector('.tv-now-marker');
+        if (oldMarker) fresh.querySelector('.tv-now-marker')?.replaceWith(oldMarker.cloneNode(true));
+      }
+      if (previous.matches('[data-tiles-unavailable]') && fresh.matches('.tv-map-panel')) {
+        // Tile errors belong to the mounted map. Keep it, including the error
+        // message, when the utility changes only its last-checked timestamp.
+        fresh.dataset.tilesUnavailable = 'true';
+        if (previous.isEqualNode(fresh)) continue;
+        delete fresh.dataset.tilesUnavailable;
+      }
+      if (previous.isEqualNode(fresh)) continue;
+      const wrapper =
+        previous.localName === fresh.localName &&
+        previous.className === fresh.className &&
+        fresh.matches('.mc-stack-view, .mc-paper, .mc-local, .mc-week-layout, .mc-coast, .tv-power-layout');
+      if (!depth && wrapper) keepPageSections(previous, fresh, depth + 1);
+      else previous.replaceWith(fresh);
+    }
+    for (const extra of old.slice(nextCount)) extra.remove();
+  }
+  function refreshPage() {
+    const next = document.createElement('div');
+    content = next;
+    try {
+      channelRenderers[sceneId]();
+    } finally {
+      content = viewport;
+    }
+    keepPageSections(viewport, next);
+    if (sceneId === 'services') fitSpotlight();
+    if (sceneId === 'weather' && weatherPage === 2) updateWeatherTime();
+    applyPageMotion(false);
   }
   function weatherTurn(direction = 1) {
     weatherPage = Math.max(0, Math.min(weatherPages.length - 1, weatherPage + direction));
@@ -1177,7 +1296,8 @@ export function initTV({ api, setAudioDuck }) {
     screen.dataset.conditions = weatherEffect(data.weather_code, data.is_day);
     const effect = node('div', 'tv-weather-effects');
     effect.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < 16; i++) {
+    const particles = ['rain', 'storm', 'snow'].includes(screen.dataset.conditions) ? 16 : 0;
+    for (let i = 0; i < particles; i++) {
       const particle = node('i', '');
       particle.style.setProperty('--i', i);
       effect.append(particle);
@@ -1315,9 +1435,9 @@ export function initTV({ api, setAudioDuck }) {
         node('h2', '', localTime(t)),
         weatherIcon(hourly.weather_code?.[i] ?? hourly.weathercode?.[i]),
         node('strong', 'tv-hour-temp', number(hourly.temperature_2m?.[i], '°')),
-        node('p', '', condition(hourly.weather_code?.[i] ?? hourly.weathercode?.[i])),
-        node('span', '', `${number(hourly.precipitation_probability?.[i], '%')} precip.`),
-        node('small', '', `Wind ${number(hourly.wind_speed_10m?.[i], ' mph')}`)
+        node('p', 'tv-hour-condition', condition(hourly.weather_code?.[i] ?? hourly.weathercode?.[i])),
+        node('span', 'tv-hour-rain', `${number(hourly.precipitation_probability?.[i], '%')} precip.`),
+        node('small', 'tv-hour-wind', `Wind ${number(hourly.wind_speed_10m?.[i], ' mph')}`)
       );
       grid.append(card);
     }
@@ -1353,6 +1473,7 @@ export function initTV({ api, setAudioDuck }) {
     list.style.setProperty('--forecast-days', days.length);
     for (const { stamp, i } of days) {
       const row = node('article', 'tv-extended-day mc-day');
+      row.dataset.date = String(stamp);
       if (i === today) row.setAttribute('aria-current', 'date');
       const date = node('header', 'mc-day-date'),
         day = new Date(stamp * 1000);
@@ -1508,6 +1629,7 @@ export function initTV({ api, setAudioDuck }) {
       table.append(head);
       for (const row of rows) {
         const line = node('div', 'mc-model-row');
+        line.dataset.motionKey = row.date;
         line.append(
           node('b', '', row.weekday),
           ...row.highs.map(v => node('span', '', number(v, '°'))),
@@ -1538,6 +1660,7 @@ export function initTV({ api, setAudioDuck }) {
     if (alerts.length)
       for (const alert of alerts.slice(0, 3)) {
         const item = node('article', 'mc-alert');
+        item.dataset.motionKey = alert.id || alert.event;
         item.append(
           node('b', '', alert.event),
           node('span', '', alert.headline || ''),
@@ -1573,6 +1696,7 @@ export function initTV({ api, setAudioDuck }) {
       const grid = node('div', 'mc-tides');
       for (const p of upcoming) {
         const cell = node('div', `mc-tide mc-tide-${p.type}`);
+        cell.dataset.motionKey = p.at;
         cell.append(
           node('small', '', p.type === 'high' ? 'High tide' : 'Low tide'),
           node(
@@ -1609,6 +1733,7 @@ export function initTV({ api, setAudioDuck }) {
         ['Next 24 h max', Number.isFinite(max) ? `${max.toFixed(1)} ft` : '—']
       ]) {
         const cell = node('div', 'mc-tide');
+        cell.dataset.motionKey = label;
         cell.append(node('small', '', label), node('b', '', value));
         grid.append(cell);
       }
@@ -1629,6 +1754,7 @@ export function initTV({ api, setAudioDuck }) {
       ['Daylight', Number.isFinite(daylight) ? `${Math.floor(minutes / 60)} h ${minutes % 60} m` : '—']
     ]) {
       const cell = node('div', 'mc-tide');
+      cell.dataset.motionKey = label;
       cell.append(node('small', '', label), node('b', '', value));
       sky.append(cell);
     }
@@ -1666,8 +1792,11 @@ export function initTV({ api, setAudioDuck }) {
       ),
       node('p', 'tv-power-region', 'Warren & Bristol, RI')
     );
-    for (const town of report.towns || [])
-      details.append(node('p', 'tv-power-town', `${town.name} · ${number(town.count)} affected`));
+    for (const town of report.towns || []) {
+      const row = node('p', 'tv-power-town', `${town.name} · ${number(town.count)} affected`);
+      row.dataset.motionKey = town.name;
+      details.append(row);
+    }
     details.append(
       node(
         'p',
@@ -1692,12 +1821,12 @@ export function initTV({ api, setAudioDuck }) {
     layout.append(details, renderPowerMap(report));
     content.append(layout);
   }
-  async function connectionCheck() {
+  async function connectionCheck(startingChannel = false) {
     const version = ++probeVersion,
       samples = [];
     let failures = 0;
     networkResult = { pending: true };
-    connection();
+    if (!startingChannel) refreshPage();
     for (let i = 0; i < 5; i++) {
       if (!active || sceneId !== 'network' || version !== probeVersion) return;
       const start = performance.now();
@@ -1719,13 +1848,16 @@ export function initTV({ api, setAudioDuck }) {
       max: sorted.at(-1),
       at: Date.now()
     };
-    connection();
+    if (networkPage === 0) refreshPage();
   }
   // Continuous diagnostics from this display; the Network channel's first page shows them.
   const diag = createDiagnostics({
     onChange: () => {
       const target = content.querySelector('.mc-diag');
-      if (active && sceneId === 'network' && target) paintDiagnostics(target);
+      if (active && sceneId === 'network' && target) {
+        paintDiagnostics(target);
+        applyPageMotion(false);
+      }
     }
   });
   function paintDiagnostics(target) {
@@ -1825,6 +1957,7 @@ export function initTV({ api, setAudioDuck }) {
       if (!items.length) box.append(node('p', 'mc-quiet', note));
       for (const item of items) {
         const line = node('div', `mc-check ${item.ok ? 'mc-check-ok' : 'mc-check-bad'}`);
+        line.dataset.motionKey = heading + '/' + item.name;
         line.append(
           node('span', '', item.name),
           node('b', '', item.ok ? `${Math.round(item.ms)} ms` : 'No answer')
@@ -1838,6 +1971,7 @@ export function initTV({ api, setAudioDuck }) {
     if (!state.events.length) log.append(node('p', 'mc-quiet', 'No problems seen.'));
     for (const item of state.events) {
       const line = node('div', 'mc-check');
+      line.dataset.motionKey = String(item.at);
       line.append(
         node(
           'span',
@@ -1854,7 +1988,9 @@ export function initTV({ api, setAudioDuck }) {
     }
     const center = node('div', 'mc-diag-center');
     center.append(latency, log);
-    target.replaceChildren(facts, center, side);
+    const next = document.createElement('div');
+    next.append(facts, center, side);
+    keepPageSections(target, next);
   }
   function connectionDetails() {
     title('Your connection', 'NETWORK REPORT · This display to the dashboard');
@@ -1955,7 +2091,7 @@ export function initTV({ api, setAudioDuck }) {
       const data = await api(`/api/asn-names?asns=${ids.join(',')}`);
       if (active && version === watchVersion) {
         watchReport.names = { ...watchReport.names, ...data.names };
-        if (sceneId === 'network' && networkPage !== 0) connection();
+        if (sceneId === 'network' && networkPage !== 0) refreshPage();
       }
     } catch {
     } finally {
@@ -1989,7 +2125,7 @@ export function initTV({ api, setAudioDuck }) {
     }
     if (!active || version !== watchVersion) return;
     watchReport = appendNetworkFeed(watchReport, patch);
-    if (sceneId === 'network' && networkPage !== 0) connection();
+    if (sceneId === 'network' && networkPage !== 0) refreshPage();
     if (watchReport.loadingMore) watchMoreTimer = setTimeout(() => void loadMoreWatch(version), 1800);
   }
   async function refreshWatch() {
@@ -2015,7 +2151,7 @@ export function initTV({ api, setAudioDuck }) {
       watchReport =
         watchReport && !watchReport.error ? { ...watchReport, refreshFailed: true } : { error: true };
     }
-    if (sceneId === 'network' && networkPage !== 0) connection();
+    if (sceneId === 'network' && networkPage !== 0) refreshPage();
     if (watchReport.loadingMore) watchMoreTimer = setTimeout(() => void loadMoreWatch(version), 1800);
   }
   function draw() {
@@ -2039,8 +2175,8 @@ export function initTV({ api, setAudioDuck }) {
     ribbon();
     deadline = Date.now() + scene.ms;
     buildChannelProgress();
-    changePage({ services, weather, power: outage, network: connection, news: newsDesk }[scene.id]);
-    if (scene.id === 'network') void connectionCheck();
+    if (scene.id === 'network') void connectionCheck(true);
+    changePage();
     deadline = Date.now() + scene.ms;
     clearTimeout(timer);
     timer = setTimeout(next, scene.ms);
@@ -2050,7 +2186,7 @@ export function initTV({ api, setAudioDuck }) {
     if (!active) return;
     ribbon();
     if (sceneId === 'weather') {
-      if (renderedWeatherHour !== Math.floor(Date.now() / 3600000)) weather();
+      if (renderedWeatherHour !== Math.floor(Date.now() / 3600000)) refreshPage();
       else updateWeatherTime();
     }
     if (sceneId === 'network' && Date.now() >= networkDeadline) {
@@ -2108,12 +2244,12 @@ export function initTV({ api, setAudioDuck }) {
       if (sceneId === 'power' && !powerTest && !data.active) {
         sceneId = 'network';
         draw();
-      } else if (sceneId === 'power') outage();
+      } else if (sceneId === 'power') refreshPage();
     } catch {
       if (version === powerVersion) {
         power = null;
         if (active && sceneId === 'power') {
-          if (powerTest) outage();
+          if (powerTest) refreshPage();
           else {
             sceneId = 'network';
             draw();
@@ -2147,7 +2283,7 @@ export function initTV({ api, setAudioDuck }) {
       tides: tideResult.status === 'fulfilled' ? tideResult.value : coast?.tides || null
     };
     ribbon();
-    if (sceneId === 'weather') weather();
+    if (sceneId === 'weather') refreshPage();
   }
   // The board is designed at 1920×1080. Larger TVs and projectors scale the whole
   // layout up uniformly instead of showing 1080p-sized text in a narrow column.
@@ -2159,7 +2295,7 @@ export function initTV({ api, setAudioDuck }) {
     'resize',
     () => {
       fitDisplay();
-      if (active && sceneId === 'services') services();
+      if (active && sceneId === 'services') refreshPage();
     },
     { passive: true }
   );
@@ -2209,7 +2345,7 @@ export function initTV({ api, setAudioDuck }) {
     clearTimeout(noticeTimer);
     screen.classList.remove('tv-idle');
     $('tv-notifications').replaceChildren();
-    clearTransition();
+    pageMotion.reset();
     radioHome.insertBefore(radio, radioAnchor.nextSibling);
     active = false;
     ++probeVersion;
@@ -2247,8 +2383,17 @@ export function initTV({ api, setAudioDuck }) {
     }
     if ('network' in data) network = data.network;
     if ('snapshot' in data && active) paintTicker();
-    if (active && sceneId !== 'power')
-      ({ services, weather, network: connection, news: newsDesk })[sceneId]();
+    if (
+      active &&
+      ((sceneId === 'services' && 'snapshot' in data) ||
+        (sceneId === 'news' &&
+          newsPage === 0 &&
+          news?.breaking?.[0]?.vendors?.length &&
+          'snapshot' in data) ||
+        (sceneId === 'weather' && 'forecast' in data) ||
+        (sceneId === 'network' && networkPage === 0 && 'network' in data))
+    )
+      refreshPage();
   }
   $('tv-test-power').addEventListener('click', () => {
     powerTest = true;

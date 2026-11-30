@@ -40,6 +40,8 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status
 
 ## Dashboard
 
+Dashboard sections, Board pages and Song Requests use a short entrance when opened. Live readings briefly highlight when their displayed values change. Routine checks keep unchanged readings steady. The interface follows the device’s reduced-motion preference, including changes made while it is open.
+
 - **Services.** Every service with its state, incidents (title, latest update, stage, affected components), scheduled maintenance and notices outside the US. You can search, filter and mark favorites.
 - **Settings (gear).** Show or hide services, pick exact components or regions, reorder panels, set the density and choose notifications. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.
 - **History.** Observation history for 24 hours, 7 days or 30 days. You can filter it by provider or state, page through it and export it. Coverage is shown separately from uptime; missing observations never count as uptime.

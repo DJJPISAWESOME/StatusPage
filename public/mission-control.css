@@ -179,7 +179,7 @@
   --pill: var(--unk);
 }
 #tv-overview[data-tone='outage']:before {
-  animation: mc-pulse 1.6s ease-in-out infinite;
+  animation: mc-pulse 1.6s ease-in-out 3;
 }
 @keyframes mc-pulse {
   50% {
@@ -569,7 +569,7 @@
   font-weight: 800;
 }
 .tv-tone-outage .tv-verdict-icon {
-  animation: mc-ring 2s ease-out infinite;
+  animation: mc-ring 1.6s ease-out 2;
 }
 @keyframes mc-ring {
   0% {
@@ -2314,7 +2314,7 @@
 }
 .tv-notice-newscast .tv-notice-icon {
   color: #f87171;
-  animation: mc-pulse 1.6s ease-in-out infinite;
+  animation: mc-pulse 1.6s ease-in-out 3;
 }
 .tv-newscast-stop {
   margin-top: 16px;

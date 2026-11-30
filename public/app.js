@@ -4,6 +4,7 @@ import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
 import { initTV } from './tv.js';
+import { createPageMotion } from './motion.js';
 import { initDashboardExtras } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
@@ -11,6 +12,66 @@ import { acceptsSnapshot } from './status-snapshot.js';
 // Board styles were loaded without blocking the first paint (media="print" in index.html).
 for (const sheet of document.querySelectorAll('link[data-board-css]')) sheet.media = 'all';
 const $ = id => document.getElementById(id);
+// Sections remain native anchor destinations. Enter each group when it comes into view;
+// the reading map is independent of DOM nodes replaced by the next data refresh.
+const dashboardSections = {
+  overview: '.page-heading, .hero-grid > .panel',
+  services: '.section-heading, .filter-row, .service-grid',
+  forecast: '.section-heading, .forecast-grid > *',
+  news: '.section-heading, #news-desk',
+  'connection-panels': ':scope > .panel',
+  'network-watch': ':scope > .panel',
+  'integration-health': ':scope > h2, #health-controls, #health-results',
+  'incident-history': ':scope > h2, #history-controls, #history-results'
+};
+const dashboardMotion = new Map(Object.keys(dashboardSections).map(id => [id, createPageMotion($(id))]));
+const visitedSections = new Set(),
+  visibleSections = new Set();
+function motionValues(section) {
+  const values = new Map();
+  for (const field of section.querySelectorAll('[data-reading]')) {
+    values.set(
+      field.dataset.reading,
+      field.hasAttribute('data-reading-value') ? { element: field, value: field.dataset.readingValue } : field
+    );
+  }
+  return values;
+}
+function refreshDashboard(...ids) {
+  if (document.hidden || document.body.classList.contains('board-mode')) return;
+  for (const id of ids) {
+    if (visibleSections.has(id)) dashboardMotion.get(id).refresh(id, { values: motionValues($(id)) });
+  }
+}
+function baselineDashboard(...ids) {
+  for (const id of ids) {
+    if (!visibleSections.has(id)) continue;
+    dashboardMotion.get(id).reset();
+    refreshDashboard(id);
+  }
+}
+function enterDashboard(id) {
+  if (document.hidden || document.body.classList.contains('board-mode')) return;
+  const section = $(id);
+  if (section.hidden) return;
+  visitedSections.add(id);
+  dashboardMotion.get(id).enter(id, {
+    groups: [...section.querySelectorAll(dashboardSections[id])],
+    values: motionValues(section)
+  });
+}
+const sectionObserver = new IntersectionObserver(
+  entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) {
+        visibleSections.add(target.id);
+        if (!visitedSections.has(target.id)) enterDashboard(target.id);
+      } else visibleSections.delete(target.id);
+    }
+  },
+  { rootMargin: '0px 0px -8% 0px' }
+);
+for (const id of Object.keys(dashboardSections)) sectionObserver.observe($(id));
 const store = {
   get(key, fallback = null) {
     try {
@@ -176,6 +237,7 @@ function renderServices() {
     button.dataset.focus = `open-${s.id}`;
     button.setAttribute('aria-label', `${s.name}: ${statusLabel(s)}. View details`);
     const detail = el('span', `service-status status-${effective(s)}`);
+    detail.dataset.reading = s.id;
     detail.append(el('i', 'dot'), document.createTextNode(statusLabel(s)));
     button.append(el('span', 'service-name', s.name), detail);
     button.addEventListener('click', () => showService(s.id));
@@ -187,6 +249,7 @@ function renderServices() {
       state.favorites.has(s.id) ? state.favorites.delete(s.id) : state.favorites.add(s.id);
       store.set('favorites', [...state.favorites]);
       renderServices();
+      baselineDashboard('services');
     });
     card.append(button, star);
     return card;
@@ -305,6 +368,7 @@ function renderActivity() {
         el('small', '', age(x.at)),
         el('small', `status-${x.to}`, `${labels[x.from]} → ${labels[x.to]}`)
       );
+      row.lastElementChild.dataset.reading = `activity-${x.serviceId}-${x.at}`;
       return row;
     })
   );
@@ -318,6 +382,7 @@ function receive(snapshot) {
   if (!acceptsSnapshot(state.rawSnapshot, snapshot)) return;
   if (snapshot.demo)
     notify('DESIGN PREVIEW · Synthetic service and weather data. Run with Cloudflare for live data.');
+  const firstSnapshot = !state.rawSnapshot;
   state.rawSnapshot = snapshot;
   snapshot = enhancements.processSnapshot(snapshot);
   state.services = snapshot.services;
@@ -335,6 +400,8 @@ function receive(snapshot) {
   renderServices();
   renderActivity();
   extras.servicesChanged();
+  const updateReadings = firstSnapshot ? baselineDashboard : refreshDashboard;
+  updateReadings('overview', 'services', 'connection-panels', 'integration-health');
   $('last-updated').textContent = snapshot.updatedAt
     ? `Checked ${age(snapshot.updatedAt)}`
     : 'First collection in progress';
@@ -401,7 +468,7 @@ function condition(code) {
   if (Number.isFinite(code)) return ['Rain or showers', '☂'];
   return ['Conditions unavailable', '—'];
 }
-function renderWeather() {
+function renderWeather(firstForecast) {
   const w = state.forecast;
   if (!w) return;
   const c = w.conditions.current || {};
@@ -437,6 +504,7 @@ function renderWeather() {
     ...(days?.time || []).slice(0, 7).map((stamp, i) => {
       const day = el('div', 'daily-row');
       const range = el('span', '', num(days.temperature_2m_max?.[i], '°'));
+      range.dataset.reading = `temperature-${stamp}`;
       range.append(el('small', '', num(days.temperature_2m_min?.[i], '°')));
       day.append(
         el(
@@ -453,6 +521,8 @@ function renderWeather() {
         el('span', '', num(days.precipitation_probability_max?.[i], '% rain')),
         range
       );
+      day.children[1].dataset.reading = `conditions-${stamp}`;
+      day.children[2].dataset.reading = `precipitation-${stamp}`;
       return day;
     })
   );
@@ -460,6 +530,8 @@ function renderWeather() {
   renderChart();
   enhancements.weatherDetails(w, state.place);
   extras.weather(w, state.place);
+  const updateReadings = firstForecast ? baselineDashboard : refreshDashboard;
+  updateReadings('overview', 'forecast');
 }
 function svgElement(tag, attrs, text) {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -526,6 +598,8 @@ function renderChart() {
         svg.append(
           svgElement('path', {
             d: path,
+            'data-reading': `curve-${m.name}`,
+            'data-reading-value': m.points.map(([, v]) => num(v, '', 1)).join(','),
             fill: 'none',
             stroke: i === 0 ? 'var(--accent)' : 'var(--blue)',
             'stroke-width': '2.5',
@@ -567,7 +641,11 @@ function renderChart() {
         })
       )
     );
-    for (const m of series) row.append(el('td', '', num(m.points.find(p => p[0] === t)?.[1], '°F')));
+    for (const m of series) {
+      const reading = el('td', '', num(m.points.find(p => p[0] === t)?.[1], '°F'));
+      reading.dataset.reading = `model-${m.name}-${t}`;
+      row.append(reading);
+    }
     body.append(row);
   }
   table.append(body);
@@ -614,9 +692,10 @@ async function loadWeather() {
   try {
     const data = await api(`/api/weather?lat=${latitude}&lon=${longitude}`);
     if (version !== state.weatherVersion) return;
+    const firstForecast = !state.forecast;
     state.forecast = data;
     tv?.update({ forecast: data });
-    renderWeather();
+    renderWeather(firstForecast);
   } catch {
     if (version !== state.weatherVersion) return;
     state.forecast = null;
@@ -631,6 +710,7 @@ async function loadWeather() {
     replace('forecast-table');
     replace('daily-forecast', el('p', 'empty', 'Forecast unavailable.'));
     replace('weather-alerts', el('p', 'fine-print', 'NWS alerts could not be checked.'));
+    refreshDashboard('overview', 'forecast');
   }
 }
 async function useIP() {
@@ -715,10 +795,12 @@ $('place-form').addEventListener('submit', async event => {
 $('services-more').addEventListener('click', () => {
   state.expanded = !state.expanded;
   renderServices();
+  baselineDashboard('services');
 });
 $('service-search').addEventListener('input', e => {
   state.search = e.target.value.trim().toLowerCase();
   renderServices();
+  baselineDashboard('services');
 });
 for (const b of document.querySelectorAll('[data-filter]'))
   b.addEventListener('click', () => {
@@ -726,6 +808,7 @@ for (const b of document.querySelectorAll('[data-filter]'))
     for (const other of document.querySelectorAll('[data-filter]'))
       other.setAttribute('aria-pressed', String(other === b));
     renderServices();
+    baselineDashboard('services');
   });
 const savedTheme = store.get('theme');
 document.documentElement.dataset.theme = ['light', 'dark'].includes(savedTheme)
@@ -801,7 +884,17 @@ function selectSection() {
     else link.removeAttribute('aria-current');
   }
 }
-addEventListener('hashchange', selectSection);
+addEventListener('hashchange', () => {
+  selectSection();
+  const panel = $(location.hash.slice(1))?.closest('main > section');
+  if (panel && dashboardMotion.has(panel.id)) {
+    // Native smooth scrolling determines when the destination is actually visible.
+    visitedSections.delete(panel.id);
+    dashboardMotion.get(panel.id).reset();
+    sectionObserver.unobserve(panel);
+    sectionObserver.observe(panel);
+  }
+});
 selectSection();
 async function loadNetwork() {
   try {
@@ -816,13 +909,16 @@ async function loadNetwork() {
         ['Encryption', d.tls]
       ].map(([name, value]) => {
         const row = el('div', 'network-detail');
-        row.append(el('span', '', name), el('strong', '', value || 'Not available locally'));
+        const reading = el('strong', '', value || 'Not available locally');
+        reading.dataset.reading = name;
+        row.append(el('span', '', name), reading);
         return row;
       })
     );
   } catch {
     replace('network-details', el('p', 'muted', 'Connection information unavailable.'));
   }
+  refreshDashboard('connection-panels');
 }
 $('test-connection').addEventListener('click', async () => {
   const b = $('test-connection');
@@ -842,6 +938,7 @@ $('test-connection').addEventListener('click', async () => {
     $('latency-result').textContent = 'Connection check failed. Try again.';
   } finally {
     b.disabled = false;
+    refreshDashboard('connection-panels');
   }
 });
 const audio = $('audio');
@@ -1037,6 +1134,7 @@ setInterval(() => {
   if (state.socket?.readyState === WebSocket.OPEN) state.socket.send('ping');
   renderSummary();
   renderServices();
+  refreshDashboard('overview', 'services');
   if (state.updatedAt) $('last-updated').textContent = `Checked ${age(state.updatedAt)}`;
 }, 60000);
 setInterval(() => {
@@ -1063,6 +1161,8 @@ window.addEventListener('online', () => {
 });
 const enhancements = initEnhancements({
   api,
+  onHistory: reset => (reset ? baselineDashboard : refreshDashboard)('incident-history'),
+  onHealthFilter: () => baselineDashboard('integration-health'),
   onChange: () => {
     if (state.rawSnapshot) receive(state.rawSnapshot);
     connect();
@@ -1071,6 +1171,7 @@ const enhancements = initEnhancements({
 const tv = initTV({ api, setAudioDuck: value => requestRadio.setDuckGain(value) });
 const extras = initDashboardExtras({
   api,
+  refreshDashboard,
   services: () => state.services,
   stateOf: effective,
   labels,

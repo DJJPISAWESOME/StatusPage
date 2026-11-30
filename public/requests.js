@@ -1,3 +1,4 @@
+import { createPageMotion } from './motion.js';
 import { requestAPI, youtubeLink } from './request-api.js';
 import { STATIONS } from './stations.js';
 const $ = id => document.getElementById(id),
@@ -6,6 +7,43 @@ const $ = id => document.getElementById(id),
     el.textContent = text;
     return el;
   };
+const mobileLayout = matchMedia('(max-width:650px)'),
+  sheet = $('mobile-player-sheet'),
+  fullPlayer = document.querySelector('.request-now'),
+  playerHome = fullPlayer.parentElement,
+  portalMotion = createPageMotion(document.body),
+  results = $('request-results'),
+  resultMotion = createPageMotion(results);
+function showSearchResults(rows = []) {
+  results.replaceChildren(...rows);
+  resultMotion.refresh('results', { values: new Map(rows.map(row => [row.dataset.video, row])) });
+}
+let activeView;
+function syncPortalMotion() {
+  const view = mobileLayout.matches ? document.body.dataset.mobileTab : 'desktop';
+  // Start the live comparison when the first queue response arrives.
+  const values = latest ? new Map() : undefined;
+  if (latest) {
+    const track = JSON.stringify([
+      latest.current?.id,
+      $('request-current').textContent,
+      $('request-artist').textContent
+    ]);
+    for (const id of ['request-current', 'mini-title']) values.set(id, { element: $(id), value: track });
+    for (const id of ['request-count', 'player-badge', 'request-quota']) values.set(id, $(id));
+    for (const row of $('request-queue').children)
+      values.set('queued:' + row.dataset.requestId, row.querySelector('.track-copy'));
+  }
+  if (view !== activeView) {
+    activeView = view;
+    const groups = [
+      ...document.querySelectorAll('.request-heading, .request-compose, .request-up-next, .request-now')
+    ];
+    portalMotion.enter(view, { groups, values });
+  } else {
+    portalMotion.refresh(view, { values });
+  }
+}
 let quota = null,
   quotaClockOffset = 0,
   queueRevision = 0,
@@ -78,6 +116,38 @@ function artwork(item) {
 let artworkId = null,
   queueKey = '',
   removing = false;
+function renderQueue(items) {
+  const list = $('request-queue');
+  const previous = new Map([...list.children].map(row => [row.dataset.requestId, row]));
+  const queued = new Set(items.map(item => item.id));
+  for (const [id, row] of previous) if (!queued.has(id)) row.remove();
+  items.forEach((item, index) => {
+    let row = previous.get(item.id);
+    if (!row) {
+      row = document.createElement('li');
+      row.dataset.requestId = item.id;
+      const copy = document.createElement('div');
+      copy.className = 'track-copy';
+      copy.append(make('strong', ''), make('span', ''));
+      row.append(artwork(item), copy);
+    }
+    const copy = row.querySelector('.track-copy');
+    copy.firstElementChild.textContent = item.title;
+    copy.lastElementChild.textContent = item.artist;
+    let button = row.querySelector('.queue-remove');
+    if (item.canRemove) {
+      if (!button) {
+        button = make('button', 'Remove');
+        button.type = 'button';
+        button.className = 'queue-remove';
+        button.onclick = () => removeSong(item);
+        row.append(button);
+      }
+      button.setAttribute('aria-label', `Remove ${item.title} from queue`);
+    } else button?.remove();
+    if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+  });
+}
 function quotaUnavailable(message) {
   quota = null;
   $('quota-meters').hidden = true;
@@ -188,29 +258,13 @@ function render(data, expectQuota = false) {
         : 'Radio is connecting · requests play automatically'
     : 'Board playback is offline · requests will wait in the queue';
   $('request-count').textContent = `${data.items.length} / ${data.queueLimit || 36} songs`;
-  const key = JSON.stringify([data.items, removing]);
+  const key = JSON.stringify(data.items);
   if (key !== queueKey) {
     queueKey = key;
-    $('request-queue').replaceChildren(
-      ...data.items.map(item => {
-        const li = make('li', ''),
-          copy = make('div', '');
-        copy.className = 'track-copy';
-        copy.append(make('strong', item.title), make('span', item.artist));
-        li.append(artwork(item), copy);
-        if (item.canRemove) {
-          const button = make('button', 'Remove');
-          button.type = 'button';
-          button.className = 'queue-remove';
-          button.disabled = removing;
-          button.setAttribute('aria-label', `Remove ${item.title} from queue`);
-          button.onclick = () => removeSong(item);
-          li.append(button);
-        }
-        return li;
-      })
-    );
+    renderQueue(data.items);
   }
+  for (const button of $('request-queue').querySelectorAll('.queue-remove')) button.disabled = removing;
+  syncPortalMotion();
   if (typeof data.searchEnabled === 'boolean')
     $('request-query').placeholder = data.searchEnabled
       ? 'Search a song or paste a YouTube link'
@@ -243,6 +297,7 @@ async function refresh() {
     $('request-control-status').textContent = 'Playback controls will return when the connection recovers.';
     $('request-online').textContent = `Queue unavailable: ${error.message}`;
     $('mini-subtitle').textContent = 'Connection interrupted · retrying';
+    syncPortalMotion();
   } finally {
     if (pollingRevision === revision) pollingRevision = null;
   }
@@ -298,7 +353,6 @@ async function removeSong(item) {
   } finally {
     removing = false;
     document.querySelectorAll('.queue-remove').forEach(button => (button.disabled = false));
-    queueKey = '';
   }
 }
 async function add(url) {
@@ -315,7 +369,7 @@ async function add(url) {
       $('request-query').value = '';
       updateSearchAction();
     }
-    $('request-results').replaceChildren();
+    showSearchResults();
   } catch (error) {
     $('request-feedback').textContent = error.message;
     if (
@@ -349,14 +403,14 @@ $('request-form').addEventListener('submit', async event => {
   searching = true;
   $('request-submit').disabled = true;
   $('request-feedback').textContent = 'Searching YouTube…';
-  $('request-results').replaceChildren();
+  showSearchResults();
   try {
     const data = await requestAPI(`/search?q=${encodeURIComponent(query)}`);
     if (version !== searchVersion) return;
     $('request-feedback').textContent = data.results.length
       ? 'Choose a video to add.'
       : 'No results found. Try another search.';
-    for (const item of data.results) {
+    const rows = data.results.map(item => {
       const row = make('article', ''),
         copy = make('div', ''),
         title = make('h3', item.title),
@@ -370,9 +424,11 @@ $('request-form').addEventListener('submit', async event => {
       button.onclick = () => add(youtubeLink(item.videoId));
       copy.className = 'track-copy';
       copy.append(title, by, link);
+      row.dataset.video = item.videoId;
       row.append(artwork(item), copy, button);
-      $('request-results').append(row);
-    }
+      return row;
+    });
+    showSearchResults(rows);
   } catch (error) {
     if (version === searchVersion) $('request-feedback').textContent = error.message;
   } finally {
@@ -447,10 +503,6 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void refresh();
 });
 
-const mobileLayout = matchMedia('(max-width:650px)'),
-  sheet = $('mobile-player-sheet'),
-  fullPlayer = document.querySelector('.request-now'),
-  playerHome = fullPlayer.parentElement;
 function mobileTab(tab) {
   document.body.dataset.mobileTab = tab;
   if (tab === 'queue') void refresh();
@@ -458,7 +510,10 @@ function mobileTab(tab) {
     if (button.dataset.musicTab === tab) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
-  if (mobileLayout.matches) window.scrollTo({ top: 0, behavior: 'instant' });
+  if (mobileLayout.matches) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    syncPortalMotion();
+  }
 }
 function openPlayer() {
   if (!mobileLayout.matches) return;
@@ -494,13 +549,16 @@ document
   .forEach(link => link.addEventListener('click', () => mobileTab('queue')));
 mobileLayout.addEventListener('change', () => {
   if (sheet.open) closePlayer();
+  syncPortalMotion();
 });
 $('request-query').addEventListener('input', () => {
   ++searchVersion;
   searching = false;
   $('request-submit').disabled = adding;
-  $('request-results').replaceChildren();
+  if (results.childElementCount) showSearchResults();
   $('request-feedback').textContent = '';
   updateSearchAction();
 });
 updateSearchAction();
+showSearchResults();
+syncPortalMotion();

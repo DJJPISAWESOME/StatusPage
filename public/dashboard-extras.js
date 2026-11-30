@@ -27,14 +27,16 @@ const safeUrl = value => {
     return null;
   }
 };
-function storyLink(item, className = '') {
+function storyLink(item, className = '', section = className) {
   const url = safeUrl(item.url);
-  if (!url) return el('strong', className, item.title);
-  const a = el('a', className, item.title);
-  a.href = url;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  return a;
+  const link = el(url ? 'a' : 'strong', className, item.title);
+  link.dataset.reading = `${section}-${url || item.title}-${item.title}`;
+  if (url) {
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+  return link;
 }
 function ago(value) {
   const min = Math.floor((Date.now() - Date.parse(value)) / 60000);
@@ -49,9 +51,11 @@ function ago(value) {
           : `${Math.floor(min / 1440)}d ago`;
 }
 const num = (value, digits = 0) => (Number.isFinite(value) ? value.toFixed(digits) : '—');
-const metric = (label, value) => {
-  const d = el('div');
-  d.append(el('span', '', label), el('strong', '', value));
+const metric = (label, value, key = label) => {
+  const d = el('div'),
+    reading = el('strong', '', value);
+  if (key) reading.dataset.reading = key;
+  d.append(el('span', '', label), reading);
   return d;
 };
 const storyMeta = item =>
@@ -81,7 +85,8 @@ export function initDashboardExtras({
   services = () => [],
   stateOf = s => s.status,
   labels = {},
-  notify = () => {}
+  notify = () => {},
+  refreshDashboard = () => {}
 }) {
   let news = null,
     watch = null,
@@ -141,6 +146,7 @@ export function initDashboardExtras({
       ),
       storyLink(news.lead, 'news-lead-title')
     );
+    lead.querySelector('.news-lead-title').dataset.reading = 'lead';
     if (news.lead.summary) lead.append(el('p', 'x-note', news.lead.summary));
     lead.append(el('small', 'news-meta', storyMeta(news.lead)));
     const watchList = el('aside', 'panel news-watch');
@@ -150,7 +156,7 @@ export function initDashboardExtras({
     );
     for (const item of items.filter(i => i !== news.lead && i.vendors?.length).slice(0, 3)) {
       const row = el('div', 'news-watch-item');
-      row.append(el('b', '', item.vendors.join(', ')), storyLink(item));
+      row.append(el('b', '', item.vendors.join(', ')), storyLink(item, '', 'watch-list'));
       watchList.append(row);
     }
     const days = daysUntil(news.patchTuesday);
@@ -175,7 +181,7 @@ export function initDashboardExtras({
       if (!list.length) column.append(el('p', 'x-note', 'No new stories.'));
       for (const item of list.slice(0, 4)) {
         const story = el('div', 'news-story');
-        story.append(storyLink(item), el('small', 'news-meta', storyMeta(item)));
+        story.append(storyLink(item, '', key), el('small', 'news-meta', storyMeta(item)));
         column.append(story);
       }
       sections.append(column);
@@ -191,7 +197,7 @@ export function initDashboardExtras({
       for (const item of list.slice(0, 5)) {
         const story = el('div', 'news-story');
         story.append(
-          storyLink(item),
+          storyLink(item, '', key),
           el(
             'small',
             'news-meta',
@@ -226,6 +232,7 @@ export function initDashboardExtras({
       news = news && !news.error ? news : { error: true };
     }
     renderNews();
+    refreshDashboard('news');
   }
 
   // ---- Weather ---------------------------------------------------------------------
@@ -294,7 +301,8 @@ export function initDashboardExtras({
         row.append(
           metric(
             p.type === 'high' ? 'High tide' : 'Low tide',
-            `${new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })}${Number.isFinite(p.height) ? ` · ${num(p.height, 1)} ft` : ''}`
+            `${new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })}${Number.isFinite(p.height) ? ` · ${num(p.height, 1)} ft` : ''}`,
+            `tide-${p.type}-${p.at}`
           )
         );
       tideBox.append(row);
@@ -310,7 +318,10 @@ export function initDashboardExtras({
             tides = { predictions: [] };
           }
         )
-        .then(paint);
+        .then(() => {
+          paint();
+          if (sky.isConnected) refreshDashboard('forecast');
+        });
   }
 
   // ---- Diagnostics -----------------------------------------------------------------
@@ -329,9 +340,10 @@ export function initDashboardExtras({
       ),
       metric(
         'Clock drift',
-        Number.isFinite(drift) ? `${drift > 0 ? '+' : ''}${(drift / 1000).toFixed(1)} s` : '—'
+        Number.isFinite(drift) ? `${drift > 0 ? '+' : ''}${(drift / 1000).toFixed(1)} s` : '—',
+        null
       ),
-      metric('Samples', `${stats.replies}/${stats.count}`)
+      metric('Samples', `${stats.replies}/${stats.count}`, null)
     );
     const spark = el('div', 'diag-spark');
     spark.setAttribute('aria-hidden', 'true');
@@ -356,6 +368,7 @@ export function initDashboardExtras({
           el('i', 'dot'),
           document.createTextNode(` ${item.name} · ${item.ok ? ms(item.ms) : 'no answer'}`)
         );
+        row.dataset.reading = `${title}-${item.name}`;
         group.append(row);
       }
       checks.append(group);
@@ -372,6 +385,7 @@ export function initDashboardExtras({
         )
       );
     $('diagnostics').replaceChildren(facts, spark, checks, log);
+    refreshDashboard('network-watch');
   }
   function syncDiagnostics() {
     const want = panelVisible && visible();
@@ -489,6 +503,7 @@ export function initDashboardExtras({
             : `${n.events?.length || 0} incident report${n.events?.length === 1 ? '' : 's'} in 7 days`
         )
       );
+      card.querySelector('.watch-network-head .badge').dataset.reading = `asn-${n.asn}`;
       parts.push(card);
     }
     if (r.retired?.length)
@@ -514,6 +529,7 @@ export function initDashboardExtras({
     );
     box.replaceChildren(...parts);
     $('watch-state').textContent = r.checkedAt ? `Checked ${ago(r.checkedAt)}` : 'Checked';
+    refreshDashboard('network-watch');
   }
   async function loadNames() {
     const r = report();

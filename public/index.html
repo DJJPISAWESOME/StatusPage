@@ -39,6 +39,7 @@
     <link rel="modulepreload" href="/board-alerts.js" />
     <link rel="modulepreload" href="/weather-icons.js" />
     <link rel="modulepreload" href="/news-desk.js" />
+    <link rel="modulepreload" href="/motion.js" />
     <link rel="modulepreload" href="/tv.js" />
     <link rel="modulepreload" href="/dashboard-extras.js" />
     <link rel="modulepreload" href="/easter-train.js" />
@@ -126,9 +127,15 @@
                   </div>
                 </div>
                 <div class="health-stats">
-                  <div><strong id="healthy-count">—</strong><span>Operational</span></div>
-                  <div><strong id="issue-count">—</strong><span>Need attention</span></div>
-                  <div><strong id="unknown-count">—</strong><span>Unconfirmed</span></div>
+                  <div>
+                    <strong id="healthy-count" data-reading="healthy-count">—</strong><span>Operational</span>
+                  </div>
+                  <div>
+                    <strong id="issue-count" data-reading="issue-count">—</strong><span>Need attention</span>
+                  </div>
+                  <div>
+                    <strong id="unknown-count" data-reading="unknown-count">—</strong><span>Unconfirmed</span>
+                  </div>
                 </div>
                 <div class="panel-footer">
                   <span id="last-updated">Waiting for first check</span
@@ -143,13 +150,15 @@
                 <h2 id="weather-title">Local weather</h2>
                 <p id="location-source" class="muted">Determining approximate location</p>
                 <div class="temperature">
-                  <span id="temperature">—</span><span class="degree">°F</span
-                  ><span id="weather-condition">Loading conditions</span>
+                  <span id="temperature" data-reading="temperature">—</span><span class="degree">°F</span
+                  ><span id="weather-condition" data-reading="weather-condition">Loading conditions</span>
                 </div>
                 <div class="weather-metrics">
-                  <div><span>Feels like</span><strong id="feels-like">—</strong></div>
-                  <div><span>Wind</span><strong id="wind">—</strong></div>
-                  <div><span>Humidity</span><strong id="humidity">—</strong></div>
+                  <div>
+                    <span>Feels like</span><strong id="feels-like" data-reading="feels-like">—</strong>
+                  </div>
+                  <div><span>Wind</span><strong id="wind" data-reading="wind">—</strong></div>
+                  <div><span>Humidity</span><strong id="humidity" data-reading="humidity">—</strong></div>
                 </div>
                 <div id="weather-more" class="weather-metrics weather-more"></div>
                 <div class="panel-footer">
@@ -280,7 +289,8 @@
                 <p class="muted">Loading edge information…</p>
               </div>
               <div class="panel-footer">
-                <span id="latency-result">A small, on-demand latency check.</span
+                <span id="latency-result" data-reading="latency-result"
+                  >A small, on-demand latency check.</span
                 ><button id="test-connection" class="text-button">Run check ↗</button>
               </div>
               <p class="fine-print">
@@ -349,7 +359,7 @@
               <button id="history-refresh" class="outline-button">Load / refresh history</button
               ><button id="history-export" class="outline-button">Export loaded CSV</button>
             </div>
-            <p id="history-message" class="fine-print" role="status">
+            <p id="history-message" data-reading="history-message" class="fine-print" role="status">
               Load history to inspect recorded durations and coverage.
             </p>
             <div id="history-results"></div>
