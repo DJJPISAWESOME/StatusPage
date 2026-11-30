@@ -59,3 +59,15 @@ test('week watch notes wind, freezes and soaking rain', () => {
     ['Windy Sun', 'Soaking rain Sun', 'Freezing Mon morning']
   );
 });
+
+test('week watch uses the displayed local day for afternoon readings and skips missing lows', () => {
+  const daily = {
+    time: [Date.parse('2026-11-30T19:00:00Z') / 1000, Date.parse('2026-12-01T19:00:00Z') / 1000],
+    temperature_2m_min: [null, 29],
+    wind_gusts_10m_max: [40, 0]
+  };
+  assert.deepEqual(
+    weekWatch(daily).map(note => note.title),
+    ['Windy Mon', 'Freezing Tue morning']
+  );
+});

@@ -201,7 +201,18 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'services'
   );
-  await page.locator('#tv-radio-dock .request-portal-link').waitFor({ state: 'visible' });
+  assert.equal(await page.getByRole('link', { name: 'Request a song', exact: true }).count(), 0);
+  const tickerTrack = page.locator('#tv-ticker-track');
+  await page.locator('#tv-ticker[data-overflow]').waitFor();
+  assert.match(
+    await tickerTrack.locator('.tv-ticker-group').first().innerText(),
+    /NATIONAL[\s\S]*RHODE ISLAND/
+  );
+  assert.equal(await tickerTrack.locator('[aria-hidden=true]').count(), 1);
+  await page.getByRole('button', { name: 'Pause headlines' }).press('Enter');
+  assert.equal(await tickerTrack.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+  await page.getByRole('button', { name: 'Resume headlines' }).press('Enter');
+  assert.equal(await tickerTrack.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length);
   assert.equal(await page.locator('#tv-content .tv-issue').count(), 1);
   assert.equal(await page.locator('#tv-content .mc-layer').count(), 4);
@@ -268,6 +279,15 @@ try {
   assert.equal(await page.locator('#tv-radio-dock #station').isVisible(), true);
   await page.locator('#station').selectOption({ index: 1 });
   assert.equal(await page.locator('#tv-radio-dock #radio-state').isVisible(), true);
+  await page.getByRole('button', { name: 'Show weather channel' }).press('Enter');
+  await page.getByRole('button', { name: '04 The week ahead' }).press('Enter');
+  await page.locator('#tv-content .mc-day').first().waitFor();
+  assert.equal(await page.locator('#tv-content .mc-day-wind:visible').count(), 7);
+  assert.equal(await page.locator('#tv-content .mc-day-rain:visible').count(), 7);
+  assert.ok(
+    await page.locator('#tv-content').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+    'Phone forecast fits horizontally'
+  );
   await page.locator('#tv-exit').click();
   await page.waitForFunction(() => !document.fullscreenElement);
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -354,7 +374,16 @@ try {
       throw error;
     }
     assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), channel);
-    assert.ok((await page.locator('.tv-outgoing').count()) <= 1);
+    assert.ok(
+      await page.locator('#tv-content').evaluate(el => {
+        const transitions = el.getAnimations();
+        return (
+          transitions.length <= 1 &&
+          transitions.every(animation => animation.effect.getComputedTiming().endTime <= 300)
+        );
+      }),
+      'Rapid channel changes have at most one short transition'
+    );
   }
   await page
     .locator('#tv-content')
@@ -472,6 +501,8 @@ try {
   await page.screenshot({ path: 'artifacts/board-models.png', animations: 'disabled' });
   await page.getByRole('button', { name: '04 The week ahead' }).click();
   assert.equal(await page.locator('#tv-content .tv-extended-day').count(), 7);
+  assert.equal(await page.locator('#tv-content .mc-day-wind:visible').count(), 7);
+  assert.equal(await page.locator('#tv-content .mc-day-rain:visible').count(), 7);
   assert.match(await page.locator('#tv-content .mc-weather-box').innerText(), /Watch for[\s\S]*Windy/i);
   await page.screenshot({ path: 'artifacts/board-days.png', animations: 'disabled' });
   await page.getByRole('button', { name: '05 Alerts, coast & sky' }).click();
@@ -482,8 +513,10 @@ try {
   );
   await page.screenshot({ path: 'artifacts/board-coast.png', animations: 'disabled' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => document.getElementById('tv-ticker-window').tabIndex === 0);
+  assert.equal(await tickerTrack.evaluate(el => el.getAnimations().length), 0);
+  assert.equal(await tickerTrack.locator('[aria-hidden=true]').isVisible(), false);
   await page.getByRole('button', { name: '02 Hour by hour' }).click();
-  assert.equal(await page.locator('.tv-outgoing').count(), 0);
   assert.equal(
     await page.locator('#tv-content').evaluate(el => el.getAnimations({ subtree: true }).length),
     0
@@ -539,6 +572,16 @@ try {
   );
   await page.getByRole('button', { name: 'Run again', exact: true }).waitFor();
   assert.match(await page.locator('#tv-content .tv-probe-metrics').innerText(), /5 \/ 5/);
+  assert.ok(
+    await page
+      .locator('.mc-diag')
+      .evaluate(el =>
+        Array.from(el.querySelectorAll('section')).every(
+          panel => panel.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1
+        )
+      ),
+    'Connection diagnostics stay inside their grid above the response check'
+  );
   await page.screenshot({ path: 'artifacts/board-network.png', animations: 'disabled' });
   assert.equal(
     await page.locator('[data-tv-channel].selected .tv-channel-progress').getAttribute('data-duration'),

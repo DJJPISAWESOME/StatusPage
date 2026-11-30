@@ -133,16 +133,6 @@
   margin: auto;
   font-size: clamp(22px, 3vw, 42px);
 }
-.tv-outgoing {
-  z-index: 2;
-  background: linear-gradient(120deg, #102a40, #224b6b);
-  pointer-events: none;
-  overflow: hidden !important;
-  max-width: none;
-}
-.tv-outgoing * {
-  animation: none !important;
-}
 .tv-program {
   display: flex;
   align-items: stretch;
@@ -1891,7 +1881,7 @@
     0 0 36px color-mix(in srgb, var(--notice-accent) 18%, transparent);
   overflow: hidden;
   max-height: inherit;
-  animation: tv-notice-arrive 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: tv-notice-arrive 260ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 .tv-notice-outage {
   --notice-accent: #ff8e9e;
@@ -1949,7 +1939,7 @@
   padding-top: 16px;
   border-top: 1px solid #ffffff24;
   gap: 7px;
-  animation: tv-notice-row-in 0.5s ease-out both;
+  animation: tv-notice-row-in 180ms ease-out both;
   animation-delay: calc(120ms + var(--notice-order, 0) * 90ms);
 }
 .tv-notice-row strong {
@@ -1986,21 +1976,19 @@
 @keyframes tv-notice-arrive {
   from {
     opacity: 0;
-    transform: translateY(-48px) scale(0.98);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 @keyframes tv-notice-row-in {
   from {
     opacity: 0;
-    transform: translateX(20px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
   }
 }
 @keyframes tv-notice-beacon {

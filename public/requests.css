@@ -47,11 +47,13 @@ input {
 }
 button {
   transition:
-    background 0.2s,
-    transform 0.2s;
+    background-color 150ms ease-out,
+    transform 120ms ease-out;
 }
-button:not(:disabled):active {
-  transform: scale(0.96);
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active {
+    transform: scale(0.98);
+  }
 }
 .sr-only {
   position: absolute;
@@ -298,7 +300,7 @@ h2 {
   gap: 14px;
   padding: 14px 8px;
   border-bottom: 1px solid var(--line);
-  animation: track-in 0.3s ease-out;
+  animation: track-in 180ms ease-out;
 }
 .track-art {
   width: 48px;
@@ -626,7 +628,7 @@ footer a {
 @keyframes track-in {
   from {
     opacity: 0;
-    transform: translateY(7px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -1171,7 +1173,7 @@ footer a {
     color: #fff;
     background: radial-gradient(ellipse at 50% 20%, #37576c, #122c40 60%, #0a1e2d);
     overflow: auto;
-    animation: player-sheet-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: player-sheet-in 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
   }
   #mobile-player-sheet::backdrop {
     background: #071421dd;
@@ -1303,7 +1305,7 @@ footer a {
 }
 @keyframes player-sheet-in {
   from {
-    transform: translateY(35px);
+    transform: translateY(12px);
     opacity: 0;
   }
   to {
@@ -1814,7 +1816,7 @@ footer a {
 @keyframes limit-pop {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.96);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;

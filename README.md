@@ -56,7 +56,7 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status
 Press **Board** to open it. The board is designed at 1920×1080 and scales up uniformly for 1440p and 4K. Every channel shares the same frame:
 
 - **Header:** channel tabs with a progress bar, a status pill naming the services that need attention, Warren, RI weather, and the clock.
-- **Footer:** the radio, a tech-news ticker and a countdown to the next channel.
+- **Footer:** the radio, a scrolling headline ticker with a pause control and a countdown to the next channel.
 
 Channels rotate every three minutes. Select a channel name to jump to it. **Next channel**, **Exit board**, **Sound alerts**, **Test alert**, **Test power** and **Test breaking** sit in a control bar that fades out when the mouse is idle. Reduced-motion settings turn off the animations.
 
@@ -146,7 +146,7 @@ The dashboard plays radio locally and remembers the station and volume in this b
 
 ### YouTube song requests
 
-Open **Song requests** in the dashboard or **Request a song** in the Board’s radio player. Search by song or artist, or paste a YouTube or YouTube Music video link. The shared queue holds 36 waiting songs. Each browser can add six songs per rolling hour, with up to three consecutive requests, and remove its own waiting songs.
+Open **Song requests** in the dashboard. Search by song or artist, or paste a YouTube or YouTube Music video link. The shared queue holds 36 waiting songs. Each browser can add six songs per rolling hour, with up to three consecutive requests, and remove its own waiting songs.
 
 On the display that should play the music, open **Board** and press **Play**. That Board plays the queue in order and returns to its selected radio station when the queue empties. To move playback to another display, choose **Switch queue to this Board** there. The request page has controls for pause, resume, restart, skip, volume and the fallback station.
 

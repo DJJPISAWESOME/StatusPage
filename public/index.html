@@ -416,7 +416,20 @@
       <div id="tv-content" class="tv-content"></div>
       <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="tv-radio-dock">
-        <div id="tv-ticker" class="tv-ticker" aria-label="News headlines"></div>
+        <section id="tv-ticker" class="tv-ticker" aria-label="News headlines">
+          <button
+            id="tv-ticker-toggle"
+            type="button"
+            aria-label="Pause headlines"
+            title="Pause headlines"
+            hidden
+          >
+            Ⅱ
+          </button>
+          <div id="tv-ticker-window" class="tv-ticker-window">
+            <div id="tv-ticker-track" class="tv-ticker-track"></div>
+          </div>
+        </section>
         <span id="tv-countdown" class="tv-countdown"></span>
       </div>
     </section>

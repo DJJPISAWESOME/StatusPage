@@ -159,18 +159,25 @@ export function modelDailyHighs(models = [], timezone = WARREN.timezone, now = D
     });
 }
 
+// Some daily feeds use UTC midnight for a calendar date, others use a local timestamp.
+export function forecastDayTime(stamp) {
+  if (!Number.isFinite(stamp)) return null;
+  return stamp % 86400 === 0 ? stamp + 43200 : stamp;
+}
+
 /** Plain-language things worth noticing in the week ahead. */
 export function weekWatch(daily, timezone = WARREN.timezone) {
   const notes = [];
   (daily?.time || []).forEach((stamp, i) => {
-    const day = localParts(stamp + 43200, timezone).weekday;
+    if (!Number.isFinite(stamp)) return;
+    const day = localParts(forecastDayTime(stamp), timezone).weekday;
     if (daily.wind_gusts_10m_max?.[i] >= 35)
       notes.push({
         day,
         title: `Windy ${day}`,
         detail: `Gusts near ${Math.round(daily.wind_gusts_10m_max[i])} mph`
       });
-    if (daily.temperature_2m_min?.[i] <= 32)
+    if (Number.isFinite(daily.temperature_2m_min?.[i]) && daily.temperature_2m_min[i] <= 32)
       notes.push({
         day,
         title: `Freezing ${day} morning`,

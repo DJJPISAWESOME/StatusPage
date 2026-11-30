@@ -426,9 +426,7 @@ export async function verifyRequests(browser) {
   await board.locator('#tv-queue-here').click();
   await board.waitForFunction(() => window.testYT?.id === 'dQw4w9WgXcQ');
   assert.equal(current.title, song.title);
-  const requestLink = board.locator('#tv-radio-dock .request-portal-link');
-  assert.equal(await requestLink.isVisible(), true);
-  assert.equal(await requestLink.getAttribute('href'), '/requests.html');
+  assert.equal(await board.getByRole('link', { name: 'Request a song', exact: true }).count(), 0);
   assert.equal(await board.locator('.board-request-qr').count(), 0);
   assert.equal(await board.locator('#tv-level-audio, #audio-level-dialog').count(), 0);
   assert.equal(await board.locator('#station-site').isVisible(), false);
@@ -439,9 +437,7 @@ export async function verifyRequests(browser) {
   await board.mouse.move(500, 200);
   const requestBar = await board.locator('.radio-bar').boundingBox();
   const frame = await board.locator('.request-video iframe').boundingBox();
-  const link = await requestLink.boundingBox();
   assert.ok(frame.width >= 200 && frame.height >= 200, 'Video has room for the YouTube player controls');
-  assert.ok(frame.x + frame.width <= link.x, 'The request link stays beside the video');
   assert.ok(
     frame.x >= requestBar.x &&
       frame.y >= requestBar.y &&
@@ -489,12 +485,9 @@ export async function verifyRequests(browser) {
   for (const width of [390, 320]) {
     await board.setViewportSize({ width, height: 844 });
     const mobileFrame = await board.locator('.request-video iframe').boundingBox();
-    const mobileLink = await requestLink.boundingBox();
     assert.ok(mobileFrame.width >= 200 && mobileFrame.height >= 200);
-    assert.ok(
-      mobileLink.x >= mobileFrame.x + mobileFrame.width && mobileLink.x + mobileLink.width <= width,
-      'Phone Board keeps the request link alongside the video'
-    );
+    assert.ok(mobileFrame.x >= 0 && mobileFrame.x + mobileFrame.width <= width, 'Phone video fits the Board');
+    assert.equal(await board.getByRole('link', { name: 'Request a song', exact: true }).count(), 0);
   }
   await board.setViewportSize({ width: 1440, height: 1100 });
   await board.evaluate(() => {
@@ -666,7 +659,7 @@ export async function verifyRequests(browser) {
     0,
     'Starting with an empty queue only loads radio'
   );
-  assert.equal(await requestLink.isVisible(), true);
+  assert.equal(await board.getByRole('link', { name: 'Request a song', exact: true }).count(), 0);
   assert.equal(await board.locator('#station option:checked').innerText(), '105.7 WROR');
   await board.clock.runFor(1200);
   assert.equal(await board.locator('#audio').evaluate(a => a.volume), 0.25);
@@ -679,6 +672,7 @@ export async function verifyRequests(browser) {
   await released;
   await board.reload();
   await board.waitForSelector('.service-card');
+  assert.ok(await board.getByRole('link', { name: 'Request a song', exact: true }).isVisible());
   assert.equal(await board.locator('#volume').inputValue(), '0.25');
   assert.equal(await board.locator('#audio').evaluate(a => a.volume), 0.25);
   assert.deepEqual(errors, []);

@@ -20,6 +20,7 @@ import {
   weatherEffect,
   restOfDay,
   modelDailyHighs,
+  forecastDayTime,
   weekWatch
 } from './board-weather.js';
 import { renderNetworkWatch } from './network-channel.js';
@@ -224,9 +225,9 @@ export function initTV({ api, setAudioDuck }) {
     const exit = panel.animate(
       [
         { opacity: 1, transform: 'translateY(0) scale(1)' },
-        { opacity: 0, transform: 'translateY(-24px) scale(.98)' }
+        { opacity: 0, transform: 'translateY(-6px)' }
       ],
-      { duration: 280, easing: 'ease-in', fill: 'forwards' }
+      { duration: 160, easing: 'ease-in', fill: 'forwards' }
     );
     exit.finished.then(() => panel.remove()).catch(() => panel.remove());
   }
@@ -691,37 +692,84 @@ export function initTV({ api, setAudioDuck }) {
       ? [news.lead, ...Object.keys(DESK).flatMap(key => news.sections?.[key] || [])].filter(Boolean)
       : [];
   }
+  const newsBar = $('tv-ticker'),
+    track = $('tv-ticker-track'),
+    tickerWindow = $('tv-ticker-window'),
+    pauseHeadlines = $('tv-ticker-toggle'),
+    reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function sizeTicker() {
+    if (!active || !track.firstElementChild || !newsBar.clientWidth) return;
+    const width = track.firstElementChild.getBoundingClientRect().width;
+    const overflowing = track.childElementCount > 1 && width > newsBar.clientWidth;
+    newsBar.toggleAttribute('data-overflow', overflowing);
+    pauseHeadlines.hidden = !overflowing || reducedMotion.matches;
+    tickerWindow.tabIndex = overflowing && reducedMotion.matches ? 0 : -1;
+    track.style.setProperty('--ticker-duration', `${width / 44}s`);
+  }
+  const tickerSize = new ResizeObserver(sizeTicker);
+  pauseHeadlines.onclick = () => {
+    const paused = newsBar.toggleAttribute('data-paused');
+    const label = paused ? 'Resume headlines' : 'Pause headlines';
+    pauseHeadlines.setAttribute('aria-label', label);
+    pauseHeadlines.title = label;
+    pauseHeadlines.textContent = paused ? '▶' : 'Ⅱ';
+  };
+  reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches) clearTransition();
+    tickerWindow.scrollLeft = 0;
+    sizeTicker();
+  });
   function paintTicker() {
-    // Breaking news comes only from official and news sources, never from service status.
-    const ticker = $('tv-ticker');
-    ticker.replaceChildren();
+    const group = node('div', 'tv-ticker-group');
     const urgent = news && !news.error ? news.breaking?.[0] : null;
     if (urgent) {
-      ticker.append(
+      group.append(
         node('b', 'mc-breaking-label', urgent.desk === 'local' ? 'BREAKING · RI' : 'BREAKING'),
         node('span', '', `${urgent.title} · ${urgent.source}`)
       );
       for (const related of relatedServices(urgent))
-        ticker.append(node('span', '', `Your status page · ${related.text}`));
+        group.append(node('span', '', `Your status page · ${related.text}`));
     }
-    const items = deskItems().filter(item => item.url !== urgent?.url);
-    ticker.append(node('b', '', 'TECH NEWS'));
-    if (!items.length && !urgent) {
-      ticker.append(node('span', '', news?.error ? 'headlines unavailable right now' : 'loading headlines…'));
-      return;
-    }
-    for (const item of items.slice(0, 6))
-      ticker.append(node('span', '', `${DESK[item.category]} · ${item.title}`));
-    for (const [label, list] of [
-      ['NATIONAL', news?.national],
-      ['RHODE ISLAND', news?.local]
+    for (const [label, items] of [
+      [
+        'TECH NEWS',
+        deskItems()
+          .filter(item => item.url !== urgent?.url)
+          .slice(0, 6)
+          .map(item => `${DESK[item.category]} · ${item.title}`)
+      ],
+      [
+        'NATIONAL',
+        (news?.national || [])
+          .filter(item => item.url !== urgent?.url)
+          .slice(0, 2)
+          .map(item => item.title)
+      ],
+      [
+        'RHODE ISLAND',
+        (news?.local || [])
+          .filter(item => item.url !== urgent?.url)
+          .slice(0, 2)
+          .map(item => item.title)
+      ]
     ]) {
-      const top = (list || []).filter(item => item.url !== urgent?.url).slice(0, 2);
-      if (top.length) {
-        ticker.append(node('b', '', label));
-        for (const item of top) ticker.append(node('span', '', item.title));
-      }
+      if (items.length) group.append(node('b', '', label), ...items.map(text => node('span', '', text)));
     }
+    const hasHeadlines = group.childElementCount > 0;
+    if (!hasHeadlines)
+      group.append(
+        node('b', '', 'NEWS'),
+        node('span', '', !news ? 'Loading headlines…' : 'Headlines unavailable right now')
+      );
+    // Status updates often arrive between headlines. Keep the running strip in place.
+    if (group.isEqualNode(track.firstElementChild)) return;
+    track.replaceChildren(group);
+    if (hasHeadlines) {
+      const repeat = group.cloneNode(true);
+      repeat.setAttribute('aria-hidden', 'true');
+      track.append(repeat);
+    }
+    sizeTicker();
   }
   const storyMeta = item =>
     [
@@ -1035,85 +1083,23 @@ export function initTV({ api, setAudioDuck }) {
   }
   const localTime = stamp =>
     new Date(stamp * 1000).toLocaleTimeString([], { hour: 'numeric', timeZone: WARREN.timezone });
-  let outgoing = null,
-    sceneAnimations = [];
+  let sceneAnimation;
   function clearTransition() {
-    for (const animation of sceneAnimations) animation.cancel();
-    sceneAnimations = [];
-    outgoing?.remove();
-    outgoing = null;
+    sceneAnimation?.cancel();
+    sceneAnimation = null;
   }
   function changePage(render) {
     clearTransition();
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduced && content.childElementCount) {
-      const bounds = content.getBoundingClientRect();
-      outgoing = content.cloneNode(true);
-      outgoing.removeAttribute('id');
-      outgoing.classList.add('tv-outgoing');
-      outgoing.setAttribute('aria-hidden', 'true');
-      outgoing.inert = true;
-      outgoing.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-      outgoing.querySelectorAll('iframe').forEach(el => el.remove());
-      Object.assign(outgoing.style, {
-        position: 'fixed',
-        left: `${bounds.left}px`,
-        top: `${bounds.top}px`,
-        width: `${bounds.width}px`,
-        height: `${bounds.height}px`,
-        margin: '0'
-      });
-      screen.append(outgoing);
-    }
     render();
     content.scrollTop = 0;
-    if (reduced) return;
-    if (outgoing) {
-      const old = outgoing;
-      const exit = old.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-105%)' }], {
-        duration: 600,
-        easing: 'cubic-bezier(.65,0,.35,1)',
-        fill: 'forwards'
-      });
-      sceneAnimations.push(exit);
-      exit.finished.then(() => old.remove()).catch(() => {});
-    }
-    const heading = content.querySelector('.tv-heading');
-    if (heading)
-      sceneAnimations.push(
-        heading.animate(
-          [
-            { transform: 'translateX(90px)', opacity: 0 },
-            { transform: 'translateX(0)', opacity: 1 }
-          ],
-          { duration: 650, delay: 130, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }
-        )
-      );
-    const cards = content.querySelectorAll(
-      '.tv-hour,.tv-extended-day,.tv-issue,.tv-note,.mc-section,.mc-lead,.tv-current-metrics>.tv-network-card,.tv-watch-event,.tv-asn-card'
+    if (reducedMotion.matches) return;
+    sceneAnimation = content.animate(
+      [
+        { opacity: 0.55, transform: 'translateY(6px)' },
+        { opacity: 1, transform: 'none' }
+      ],
+      { duration: 230, easing: 'cubic-bezier(.2,.7,.3,1)' }
     );
-    if (cards.length)
-      cards.forEach((card, i) =>
-        sceneAnimations.push(
-          card.animate(
-            [
-              { transform: 'perspective(1000px) translateX(110px) rotateY(-18deg)', opacity: 0 },
-              { transform: 'perspective(1000px) translateX(0) rotateY(0)', opacity: 1 }
-            ],
-            { duration: 720, delay: 180 + i * 80, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }
-          )
-        )
-      );
-    else
-      for (const panel of content.querySelectorAll('.tv-model-chart,.tv-route,.tv-network,.tv-probe,.tv-map'))
-        sceneAnimations.push(
-          panel.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], {
-            duration: 750,
-            delay: 120,
-            easing: 'cubic-bezier(.16,1,.3,1)',
-            fill: 'backwards'
-          })
-        );
   }
   function weatherTurn(direction = 1) {
     weatherPage = Math.max(0, Math.min(weatherPages.length - 1, weatherPage + direction));
@@ -1288,61 +1274,71 @@ export function initTV({ api, setAudioDuck }) {
   }
   function weatherDays() {
     const daily = forecast?.conditions?.daily;
-    if (!daily?.time?.length) {
+    if (!daily?.time?.some(Number.isFinite)) {
       content.append(node('p', 'tv-empty', 'Daily forecast is unavailable.'));
       return;
     }
-    const first = Math.max(0, localDayIndex(daily.time, WARREN.timezone)),
-      days = daily.time
-        .slice(first, first + 7)
-        .map((stamp, offset) => ({ stamp, i: first + offset, offset }));
-    const lows = days.map(d => daily.temperature_2m_min?.[d.i]).filter(Number.isFinite),
-      highs = days.map(d => daily.temperature_2m_max?.[d.i]).filter(Number.isFinite);
-    const floor = Math.floor((Math.min(...lows, 50) - 3) / 5) * 5,
-      ceiling = Math.ceil((Math.max(...highs, 50) + 3) / 5) * 5,
-      scale = v => ((v - floor) / (ceiling - floor)) * 100;
+    const times = daily.time.map(forecastDayTime),
+      today = localDayIndex(times, WARREN.timezone),
+      first = Math.max(0, today),
+      days = times
+        .map((stamp, i) => ({ stamp, i }))
+        .slice(first)
+        .filter(day => Number.isFinite(day.stamp))
+        .slice(0, 7);
+    const temperatures = days
+      .flatMap(({ i }) => [daily.temperature_2m_min?.[i], daily.temperature_2m_max?.[i]])
+      .filter(Number.isFinite);
+    const floor = Math.min(...temperatures) - 2,
+      ceiling = Math.max(...temperatures) + 2;
+    const dateFormat = new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: WARREN.timezone
+      }),
+      weekdayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: WARREN.timezone });
     const layout = node('div', 'mc-week-layout'),
       list = node('div', 'mc-days');
-    for (const { stamp, i, offset } of days) {
-      const row = node('article', offset ? 'tv-extended-day mc-day' : 'tv-extended-day mc-day mc-today');
-      const lo = daily.temperature_2m_min?.[i],
-        hi = daily.temperature_2m_max?.[i];
-      const range = node('span', 'mc-range');
-      const fill = node('i', '');
-      if (Number.isFinite(lo) && Number.isFinite(hi)) {
-        fill.style.left = `${scale(lo)}%`;
-        fill.style.width = `${Math.max(2, scale(hi) - scale(lo))}%`;
-      }
-      range.append(fill);
-      row.append(
-        node(
-          'h2',
-          '',
-          offset
-            ? new Date(stamp * 1000).toLocaleDateString([], {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-                timeZone: WARREN.timezone
-              })
-            : 'Today'
-        ),
-        weatherIcon(daily.weather_code?.[i]),
-        node('p', '', condition(daily.weather_code?.[i])),
-        node('span', 'tv-day-low', number(lo, '°')),
-        range,
-        node('strong', 'tv-day-high', number(hi, '°')),
-        node(
-          'small',
-          '',
-          `${number(daily.precipitation_probability_max?.[i], '%')} rain${daily.precipitation_sum?.[i] >= 0.05 ? ` · ${daily.precipitation_sum[i].toFixed(2)} in` : ''}`
-        ),
-        node('small', 'mc-gust', `gusts ${number(daily.wind_gusts_10m_max?.[i], ' mph')}`)
+    list.style.setProperty('--forecast-days', days.length);
+    for (const { stamp, i } of days) {
+      const row = node('article', 'tv-extended-day mc-day');
+      if (i === today) row.setAttribute('aria-current', 'date');
+      const date = node('header', 'mc-day-date'),
+        day = new Date(stamp * 1000);
+      date.append(
+        node('h2', '', i === today ? 'Today' : weekdayFormat.format(day)),
+        node('span', '', dateFormat.format(day))
       );
+      const sky = node('div', 'mc-day-sky'),
+        icon = weatherIcon(daily.weather_code?.[i]);
+      icon.setAttribute('aria-hidden', 'true');
+      sky.append(icon, node('span', '', condition(daily.weather_code?.[i])));
+      const lo = daily.temperature_2m_min?.[i],
+        hi = daily.temperature_2m_max?.[i],
+        temperature = node('div', 'mc-day-temperature');
+      temperature.append(
+        metric('High', number(hi, '°'), 'mc-day-high'),
+        metric('Low', number(lo, '°'), 'mc-day-low')
+      );
+      const range = node('div', 'mc-range');
+      range.setAttribute('aria-hidden', 'true');
+      if (Number.isFinite(lo) && Number.isFinite(hi)) {
+        const fill = node('i', '');
+        fill.style.left = `${((lo - floor) / (ceiling - floor)) * 100}%`;
+        fill.style.width = `${Math.max(2, ((hi - lo) / (ceiling - floor)) * 100)}%`;
+        range.append(fill);
+      }
+      temperature.append(range);
+      const detail = node('div', 'mc-day-detail'),
+        rain = metric('Rain', number(daily.precipitation_probability_max?.[i], '%'), 'mc-day-rain'),
+        amount = daily.precipitation_sum?.[i];
+      if (Number.isFinite(amount) && amount >= 0.05)
+        rain.append(node('small', '', `${amount.toFixed(2)} in`));
+      detail.append(rain, metric('Gusts', number(daily.wind_gusts_10m_max?.[i], ' mph'), 'mc-day-wind'));
+      row.append(date, sky, temperature, detail);
       list.append(row);
     }
-    const side = node('aside', 'mc-weather-side'),
-      box = node('section', 'mc-weather-box');
+    const box = node('aside', 'mc-weather-box mc-week-watch');
     box.append(node('h3', '', 'Watch for'));
     const notes = weekWatch({
       ...daily,
@@ -1360,8 +1356,7 @@ export function initTV({ api, setAudioDuck }) {
         box.append(row);
       }
     else box.append(node('p', 'mc-quiet', 'Nothing unusual in the week ahead.'));
-    side.append(box);
-    layout.append(list, side);
+    layout.append(list, box);
     content.append(layout);
   }
   function weatherModels() {
@@ -1730,6 +1725,14 @@ export function initTV({ api, setAudioDuck }) {
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
         line.setAttribute('points', run.join(' '));
         svg.append(line);
+      } else if (run.length === 1) {
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        const [x, y] = run[0].split(',');
+        dot.classList.add('mc-sample-ok');
+        dot.setAttribute('cx', x);
+        dot.setAttribute('cy', y);
+        dot.setAttribute('r', '3');
+        svg.append(dot);
       }
       run = [];
     };
@@ -1795,9 +1798,9 @@ export function initTV({ api, setAudioDuck }) {
       );
       log.append(line);
     }
-    const left = node('div', 'mc-diag-side');
-    left.append(facts, log);
-    target.replaceChildren(left, latency, side);
+    const center = node('div', 'mc-diag-center');
+    center.append(latency, log);
+    target.replaceChildren(facts, center, side);
   }
   function connectionDetails() {
     title('Your connection', 'NETWORK REPORT · This display to the dashboard');
@@ -2118,6 +2121,9 @@ export function initTV({ api, setAudioDuck }) {
     sceneId = 'services';
     screen.hidden = false;
     $('tv-radio-dock').append(radio);
+    tickerSize.observe(newsBar);
+    tickerSize.observe(track);
+    paintTicker();
     radioState();
     wake();
     draw();
@@ -2134,6 +2140,7 @@ export function initTV({ api, setAudioDuck }) {
     powerRefresh = setInterval(refreshPower, 5 * 60_000);
   }
   function stop() {
+    tickerSize.disconnect();
     diag.stop();
     powerTest = false;
     ++newsVersion;
