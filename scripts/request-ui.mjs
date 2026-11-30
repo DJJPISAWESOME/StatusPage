@@ -429,6 +429,11 @@ export async function verifyRequests(browser) {
   );
   await board.locator('#board').click();
   const originalBar = await board.locator('.radio-bar').boundingBox();
+  const headlines = board.locator('#tv-ticker-window');
+  assert.ok(
+    (await headlines.boundingBox()).width >= 2 * originalBar.width,
+    'Headlines get most of the footer'
+  );
   assert.ok(originalBar.height < 200, 'Idle radio uses the compact footer');
   assert.equal(await board.locator('#station option[value=requests]').count(), 0);
   assert.equal(await board.locator('input[type=password]').count(), 0);
@@ -463,6 +468,7 @@ export async function verifyRequests(browser) {
   await board.mouse.move(500, 200);
   const requestBar = await board.locator('.radio-bar').boundingBox();
   const frame = await board.locator('.request-video iframe').boundingBox();
+  assert.ok((await headlines.boundingBox()).width > requestBar.width, 'Headlines stay wider during requests');
   assert.ok(frame.width >= 200 && frame.height >= 200, 'Video has room for the YouTube player controls');
   assert.ok(
     frame.x >= requestBar.x &&
@@ -511,6 +517,12 @@ export async function verifyRequests(browser) {
   for (const width of [390, 320]) {
     await board.setViewportSize({ width, height: 844 });
     const mobileFrame = await board.locator('.request-video iframe').boundingBox();
+    const mobileTicker = await board.locator('#tv-ticker').boundingBox();
+    const mobileRadio = await board.locator('.radio-bar').boundingBox();
+    assert.ok(
+      mobileTicker.y >= mobileRadio.y + mobileRadio.height && mobileTicker.width >= mobileRadio.width - 1,
+      'Phone headlines run across their own row below the player'
+    );
     assert.ok(mobileFrame.width >= 200 && mobileFrame.height >= 200);
     assert.ok(mobileFrame.x >= 0 && mobileFrame.x + mobileFrame.width <= width, 'Phone video fits the Board');
     assert.equal(await board.getByRole('link', { name: 'Request a song', exact: true }).count(), 0);

@@ -296,34 +296,34 @@
   overflow: hidden;
 }
 
-/* Board footer: give the player and headline strip a shared row on wide displays. */
+/* The headline strip fills the space beside a compact player. */
 .board-mode #tv-radio-dock {
   display: flex;
   align-items: center;
-  gap: 22px;
-  padding: 10px 32px;
+  gap: 4px 14px;
+  padding: 6px clamp(10px, 1.25vw, 24px);
   background: var(--mc-bar);
   border-top: 1px solid var(--mc-line-soft);
 }
 .board-mode #tv-radio-dock .radio-bar {
   order: 0;
-  flex: 0 0 min(58%, 1060px);
+  flex: 0 0 clamp(350px, 30%, 420px);
   min-width: 0;
-  padding: 8px 14px;
-  gap: 16px;
+  padding: 4px 10px;
+  gap: 10px;
   border: 1px solid var(--mc-line);
   border-left: 1px solid var(--mc-line);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--mc-panel);
 }
 .board-mode #tv-radio-dock .radio-art {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
   border: 0;
   background: repeating-radial-gradient(circle, #163045 0 3px, #284759 4px, #163045 5px);
   color: var(--tv-gold);
-  font-size: 20px;
+  font-size: 17px;
 }
 .board-mode #tv-radio-dock .radio-art span {
   background: #0b0d1299;
@@ -331,9 +331,11 @@
   border-radius: 6px;
 }
 .board-mode #tv-radio-dock .radio-info {
-  grid-template-columns: clamp(150px, 12vw, 220px) minmax(0, 1fr);
-  gap: 2px 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
 }
+.board-mode #tv-radio-dock .radio-info:after,
 .board-mode #tv-radio-dock .tiny-label,
 .board-mode #tv-radio-dock .station-link,
 .board-mode #tv-radio-dock .tv-equalizer {
@@ -341,23 +343,18 @@
 }
 .board-mode #tv-radio-dock #station {
   grid-column: 1;
-  grid-row: 1 / 3;
-  align-self: center;
+  grid-row: 1;
+  min-width: 0;
+  font-size: 15px;
+  text-overflow: ellipsis;
 }
 .board-mode #tv-radio-dock .request-portal-link {
   display: none;
 }
-.board-mode #tv-radio-dock .radio-info:after {
-  grid-row: 1;
-}
-.board-mode #tv-radio-dock .radio-info:after {
-  color: var(--mc-muted);
-}
-.board-mode #tv-radio-dock [data-playing='true'] .radio-info:after {
-  color: var(--mc-accent);
-}
 .board-mode #tv-radio-dock #radio-state {
-  font-size: 17px;
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 15px;
 }
 .board-mode #tv-radio-dock #radio-state:has(.song-title) {
   display: block;
@@ -408,11 +405,23 @@
 .board-mode #tv-radio-dock .play-button:hover {
   background: #ffe6b0;
 }
+.board-mode #tv-radio-dock .radio-controls {
+  gap: 8px;
+}
 .board-mode #tv-radio-dock [data-playing='true'] .tv-equalizer i {
   background: var(--mc-accent);
 }
 .board-mode #tv-radio-dock .volume input {
+  width: 64px;
   accent-color: var(--mc-accent);
+}
+@media (min-width: 1101px) {
+  .board-mode #tv-radio-dock .radio-bar:has(.request-panel:not([hidden])) {
+    flex-basis: clamp(510px, 43%, 600px);
+  }
+  .board-mode #tv-radio-dock .request-panel {
+    flex-basis: clamp(200px, 17vw, 300px);
+  }
 }
 .tv-ticker {
   --ticker-gap: 1.3em;
@@ -1257,9 +1266,6 @@
     animation: none;
   }
 }
-.board-mode #tv-radio-dock #station {
-  min-width: 190px;
-}
 
 /* Status-page context under a breaking story about a vendor you use. */
 .mc-related {
@@ -1342,18 +1348,12 @@
     padding: 14px 12px;
   }
   .board-mode #tv-radio-dock {
-    gap: 4px 10px;
-    padding: 6px 12px;
+    padding: 4px 8px;
   }
   .board-mode #tv-radio-dock .radio-bar {
     flex: 1 0 100%;
     gap: 8px;
-    padding: 6px 8px;
-  }
-  .board-mode #tv-radio-dock #station {
-    min-width: 0;
-    max-width: 100%;
-    text-overflow: ellipsis;
+    padding: 3px 8px;
   }
   .board-mode #tv-radio-dock .radio-bar:has(.request-panel:not([hidden])) {
     grid-template-columns: minmax(200px, 2fr) minmax(0, 1fr);
@@ -2568,9 +2568,6 @@
   }
   .mc-stack {
     grid-template-rows: repeat(4, minmax(max-content, auto)) min-content;
-  }
-  .board-mode #tv-radio-dock .radio-bar:has(.request-panel:not([hidden])) {
-    flex-basis: min(72%, 1100px);
   }
 }
 @media (min-width: 1201px) and (max-width: 1600px) and (min-height: 850px) {

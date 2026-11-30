@@ -56,7 +56,7 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status
 Press **Board** to open it. The board is designed at 1920×1080 and scales up uniformly for 1440p and 4K. Every channel shares the same frame:
 
 - **Header:** channel tabs with a progress bar, a status pill naming the services that need attention, Warren, RI weather, and the clock.
-- The **footer** shares its width between the player and scrolling headlines. Long radio and YouTube song titles scroll when they exceed the player width. The headline ticker has a pause control.
+- The **footer** gives scrolling headlines most of the width beside a compact radio player. On tablets and phones, headlines get their own full-width row. Long radio and YouTube song titles scroll within the player. The headline ticker has a pause control.
 
 Channels rotate every three minutes. Select a channel name to jump to it. **Next channel**, **Exit board**, **Sound alerts**, **Test alert**, **Test power** and **Test breaking** sit in a control bar that fades out when the mouse is idle. Reduced-motion settings turn off the animations.
 
