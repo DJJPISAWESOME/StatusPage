@@ -63,6 +63,7 @@ export default {
       if (path === '/api/marine') return json(await runJob(env, 'marine', point()));
       if (path === '/api/tides') return json(await runJob(env, 'tides'));
       if (path === '/api/weather') return json(await runJob(env, 'weather', point()));
+      if (path === '/api/closings') return json(await runJob(env, 'closings', {}));
       if (path === '/api/power') {
         const region = url.searchParams.get('region') || '';
         if (region && !['RI', 'MA', 'NY'].includes(region)) throw new HttpError(400, 'Invalid power region');
