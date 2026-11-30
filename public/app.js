@@ -4,8 +4,9 @@ import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
 import { initTV } from './tv.js';
+import { weatherIcon, weatherInfo } from './weather-icons.js';
 import { createPageMotion } from './motion.js';
-import { initDashboardExtras } from './dashboard-extras.js';
+import { initDashboardExtras, updateReportGroups } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 
@@ -45,14 +46,28 @@ const $ = id => document.getElementById(id);
 const dashboardSections = {
   overview: '.page-heading, .hero-grid > .panel',
   services: '.section-heading, .filter-row, .service-card',
-  forecast: '.section-heading, .forecast-grid > *, .sky-panel',
+  forecast: '.section-heading, .forecast-panel, .daily-panel > .panel-heading, .daily-row, .sky-panel',
   news: '.section-heading, .news-lead, .news-watch, .news-column',
   'connection-panels': ':scope > .panel',
   'network-watch': ':scope > .panel',
   'integration-health': ':scope > h2, #health-controls, #health-results tr',
   'incident-history': ':scope > h2, #history-controls, .history-actions, #history-results tr'
 };
-const dashboardMotion = new Map(Object.keys(dashboardSections).map(id => [id, createPageMotion($(id))]));
+function forecastRowEntrance(element, index) {
+  if (!element.classList.contains('daily-row')) return;
+  return {
+    frames: [
+      { transform: 'perspective(540px) translateY(5px) rotateX(-28deg)', transformOrigin: '50% 75%' },
+      { transform: 'perspective(540px) translateY(0px) rotateX(0deg)', transformOrigin: '50% 75%' }
+    ],
+    timing: { duration: 480, delay: Math.min(index, 6) * 38 }
+  };
+}
+const dashboardMotion = new Map(
+  Object.keys(dashboardSections).map(id => [id, createPageMotion($(id), { entrance: forecastRowEntrance })])
+);
+const shownGroups = new Map(Object.keys(dashboardSections).map(id => [id, new Set()]));
+const observedGroups = new Map();
 const visitedSections = new Set(),
   visibleSections = new Set(),
   populatedGroups = new Set();
@@ -60,12 +75,47 @@ let anchorDestination, pinnedAnchor, anchorTop, anchorTimer;
 function onDashboard() {
   return !document.hidden && !document.body.classList.contains('board-mode');
 }
-function visibleGroups(section, selector) {
-  return [...section.querySelectorAll(selector)].filter(element => {
-    const { top, bottom, height } = element.getBoundingClientRect();
-    return height > 0 && bottom > 0 && top < innerHeight;
-  });
+function inViewport(element) {
+  const { top, bottom, height } = element.getBoundingClientRect();
+  return height > 0 && bottom > 0 && top < innerHeight;
 }
+// Remember report slots across polling renders, including data that arrived below
+// the fold. A service keeps its own entrance when sorting changes its position.
+function watchDashboardGroups(id) {
+  const groups = $(id).querySelectorAll(dashboardSections[id]);
+  const seen = shownGroups.get(id);
+  for (const [element, entry] of observedGroups) {
+    if (entry.id === id && !element.isConnected) {
+      groupObserver.unobserve(element);
+      observedGroups.delete(element);
+    }
+  }
+  for (const [index, element] of groups.entries()) {
+    const key = element.dataset.motionKey || element.id || `${element.className}:${index}`;
+    if (seen.has(key) || observedGroups.has(element)) continue;
+    observedGroups.set(element, { id, key });
+    groupObserver.observe(element);
+  }
+}
+function revealDashboardGroups(elements) {
+  if (!onDashboard() || anchorDestination) return;
+  const batches = new Map();
+  for (const element of elements) {
+    const entry = observedGroups.get(element);
+    if (!entry || !visibleSections.has(entry.id) || !element.isConnected) continue;
+    groupObserver.unobserve(element);
+    observedGroups.delete(element);
+    const seen = shownGroups.get(entry.id);
+    if (seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    if (!batches.has(entry.id)) batches.set(entry.id, []);
+    batches.get(entry.id).push(element);
+  }
+  for (const [id, groups] of batches) dashboardMotion.get(id).reveal(groups);
+}
+const groupObserver = new IntersectionObserver(entries => {
+  revealDashboardGroups(entries.filter(entry => entry.isIntersecting).map(entry => entry.target));
+});
 function motionValues(section) {
   const values = new Map();
   for (const field of section.querySelectorAll('[data-reading]')) {
@@ -79,12 +129,17 @@ function motionValues(section) {
 function refreshDashboard(...ids) {
   if (!onDashboard()) return;
   for (const id of ids) {
-    if (visibleSections.has(id)) dashboardMotion.get(id).refresh(id, { values: motionValues($(id)) });
+    if (visibleSections.has(id)) {
+      watchDashboardGroups(id);
+      dashboardMotion.get(id).refresh(id, { values: motionValues($(id)) });
+    }
   }
 }
 function baselineDashboard(id) {
-  if (onDashboard() && visibleSections.has(id))
+  if (onDashboard() && visibleSections.has(id)) {
+    watchDashboardGroups(id);
     dashboardMotion.get(id).seed(id, { values: motionValues($(id)) });
+  }
 }
 // The shell can arrive a few frames or several seconds before its readings. Reveal the
 // first populated group once, leaving any heading or neighboring animation in flight.
@@ -95,20 +150,30 @@ function presentDashboard(id, selector) {
   populatedGroups.add(selector);
   baselineDashboard(id);
   if (onDashboard() && !anchorDestination && visitedSections.has(id) && visibleSections.has(id)) {
-    dashboardMotion.get(id).reveal(visibleGroups(section, selector));
+    // If the shell already landed, introduce the readings that just filled it.
+    // A group already queued for its own entrance must only move once.
+    const structuralGroups = [...section.querySelectorAll(dashboardSections[id])];
+    const arrived = [...section.querySelectorAll(selector)].filter(element => {
+      if (!inViewport(element)) return false;
+      for (let group = element; group && group !== section; group = group.parentElement) {
+        if (observedGroups.has(group) || group.getAnimations().some(a => a.id === 'page-enter')) return false;
+      }
+      return !structuralGroups.some(group => element.contains(group));
+    });
+    dashboardMotion.get(id).reveal(arrived);
   }
 }
 function enterDashboard(id) {
-  if (!onDashboard() || anchorDestination || visitedSections.has(id)) return;
-  const section = $(id);
-  if (section.hidden) return;
-  const groups = visibleGroups(section, dashboardSections[id]);
-  if (!groups.length) return;
-  visitedSections.add(id);
-  dashboardMotion.get(id).enter(id, {
-    groups,
-    values: motionValues(section)
-  });
+  if (!onDashboard() || anchorDestination || $(id).hidden) return;
+  if (!visitedSections.has(id)) {
+    visitedSections.add(id);
+    dashboardMotion.get(id).enter(id, { values: motionValues($(id)) });
+  }
+  watchDashboardGroups(id);
+  const visible = [];
+  for (const [element, entry] of observedGroups)
+    if (entry.id === id && inViewport(element)) visible.push(element);
+  revealDashboardGroups(visible);
 }
 const sectionObserver = new IntersectionObserver(
   entries => {
@@ -116,7 +181,7 @@ const sectionObserver = new IntersectionObserver(
       if (isIntersecting) {
         visibleSections.add(target.id);
         if (visitedSections.has(target.id)) baselineDashboard(target.id);
-        else enterDashboard(target.id);
+        enterDashboard(target.id);
       } else visibleSections.delete(target.id);
     }
   },
@@ -249,6 +314,27 @@ function renderSummary() {
         : 'All operational';
   $('nav-count').textContent = state.services.length;
 }
+function createServiceCard(id) {
+  const card = el('article', 'service-card');
+  card.dataset.motionKey = id;
+  const button = el('button', 'service-open');
+  button.dataset.focus = `open-${id}`;
+  const detail = el('span');
+  detail.dataset.reading = id;
+  detail.append(el('i', 'dot'), document.createTextNode(''));
+  button.append(el('span', 'service-name'), detail);
+  button.addEventListener('click', () => showService(id));
+  const star = el('button', 'star');
+  star.dataset.focus = `star-${id}`;
+  star.addEventListener('click', () => {
+    state.favorites.has(id) ? state.favorites.delete(id) : state.favorites.add(id);
+    store.set('favorites', [...state.favorites]);
+    renderServices();
+    baselineDashboard('services');
+  });
+  card.append(button, star);
+  return card;
+}
 function renderServices() {
   if (!state.rawSnapshot) return;
   const focus = document.activeElement?.dataset?.focus;
@@ -282,27 +368,27 @@ function renderServices() {
   const total = state.services.length;
   const count = visible.length === total ? `${total} shown` : `${visible.length} of ${total} shown`;
   if ($('service-total').textContent !== count) $('service-total').textContent = count;
+  const grid = $('service-grid');
+  const previous = new Map([...grid.children].map(card => [card.dataset.motionKey, card]));
   const cards = visible.map(s => {
-    const card = el('article', 'service-card');
-    const button = el('button', 'service-open');
-    button.dataset.focus = `open-${s.id}`;
-    button.setAttribute('aria-label', `${s.name}: ${statusLabel(s)}. View details`);
-    const detail = el('span', `service-status status-${effective(s)}`);
-    detail.dataset.reading = s.id;
-    detail.append(el('i', 'dot'), document.createTextNode(statusLabel(s)));
-    button.append(el('span', 'service-name', s.name), detail);
-    button.addEventListener('click', () => showService(s.id));
-    const star = el('button', 'star', state.favorites.has(s.id) ? '★' : '☆');
-    star.dataset.focus = `star-${s.id}`;
-    star.setAttribute('aria-label', `Star ${s.name}`);
-    star.setAttribute('aria-pressed', String(state.favorites.has(s.id)));
-    star.addEventListener('click', () => {
-      state.favorites.has(s.id) ? state.favorites.delete(s.id) : state.favorites.add(s.id);
-      store.set('favorites', [...state.favorites]);
-      renderServices();
-      baselineDashboard('services');
-    });
-    card.append(button, star);
+    const card = previous.get(s.id) || createServiceCard(s.id);
+    const [button, star] = card.children;
+    const [name, detail] = button.children;
+    const label = statusLabel(s);
+    const statusClass = `service-status status-${effective(s)}`;
+    const starred = state.favorites.has(s.id);
+    if (name.textContent !== s.name) {
+      name.textContent = s.name;
+      star.setAttribute('aria-label', `Star ${s.name}`);
+    }
+    if (detail.className !== statusClass) detail.className = statusClass;
+    if (detail.lastChild.nodeValue !== label) detail.lastChild.nodeValue = label;
+    const description = `${s.name}: ${label}. View details`;
+    if (button.getAttribute('aria-label') !== description) button.setAttribute('aria-label', description);
+    if (star.getAttribute('aria-pressed') !== String(starred)) {
+      star.setAttribute('aria-pressed', String(starred));
+      star.textContent = starred ? '★' : '☆';
+    }
     return card;
   });
   let emptyText = 'No services match this view.';
@@ -315,11 +401,17 @@ function renderServices() {
     emptyText = 'No starred services. Select a star beside a service to add it here.';
   else if (state.filter === 'attention') emptyText = 'No services currently need attention.';
   const next = cards.length ? cards : [el('p', 'empty', emptyText)];
-  const grid = $('service-grid');
-  if (next.length === grid.children.length && next.every((card, i) => card.isEqualNode(grid.children[i])))
-    return;
-  grid.replaceChildren(...next);
-  if (focus) document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+  if (!cards.length && grid.firstElementChild?.isEqualNode(next[0])) return;
+  const kept = new Set(next);
+  for (const child of [...grid.children]) if (!kept.has(child)) child.remove();
+  for (const [index, card] of next.entries()) {
+    const current = grid.children[index];
+    if (card === current) continue;
+    if (grid.moveBefore && card.parentElement === grid) grid.moveBefore(card, current || null);
+    else grid.insertBefore(card, current || null);
+  }
+  if (focus && document.activeElement?.dataset?.focus !== focus)
+    document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 function showService(id) {
   const s = state.services.find(x => x.id === id);
@@ -515,21 +607,18 @@ function connect() {
   });
   socket.addEventListener('error', () => socket.close());
 }
-function condition(code) {
-  if (code === 0) return ['Clear sky', '☀'];
-  if ([1, 2, 3].includes(code)) return ['Partly to mostly cloudy', '◒'];
-  if ([45, 48].includes(code)) return ['Fog', '≋'];
-  if (code >= 95) return ['Thunderstorms', 'ϟ'];
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return ['Snow', '❄'];
-  if (Number.isFinite(code)) return ['Rain or showers', '☂'];
-  return ['Conditions unavailable', '—'];
-}
 function renderWeather() {
   const w = state.forecast;
   if (!w) return;
   const c = w.conditions.current || {};
   $('temperature').textContent = num(c.temperature_2m);
-  $('weather-condition').textContent = condition(c.weather_code)[0];
+  const currentIcon = $('current-weather-icon');
+  const iconKey = `${c.weather_code}-${c.is_day}`;
+  if (currentIcon.dataset.condition !== iconKey) {
+    currentIcon.replaceChildren(weatherIcon(c.weather_code, 'dashboard-weather-art', c.is_day));
+    currentIcon.dataset.condition = iconKey;
+  }
+  $('weather-condition').textContent = weatherInfo(c.weather_code).label;
   $('feels-like').textContent = num(c.apparent_temperature, '°');
   $('wind').textContent = num(c.wind_speed_10m, ' mph');
   $('humidity').textContent = num(c.relative_humidity_2m, '%');
@@ -555,10 +644,11 @@ function renderWeather() {
     $('weather-alerts').append(d);
   }
   const days = w.conditions.daily;
-  replace(
-    'daily-forecast',
+  updateReportGroups(
+    $('daily-forecast'),
     ...(days?.time || []).slice(0, 7).map((stamp, i) => {
       const day = el('div', 'daily-row');
+      day.dataset.motionKey = String(stamp);
       const range = el('span', '', num(days.temperature_2m_max?.[i], '°'));
       range.dataset.reading = `temperature-${stamp}`;
       range.append(el('small', '', num(days.temperature_2m_min?.[i], '°')));
@@ -573,11 +663,12 @@ function renderWeather() {
                 timeZone: w.conditions.timezone
               })
         ),
-        el('span', '', condition(days.weather_code?.[i])[1]),
+        weatherIcon(days.weather_code?.[i], 'daily-weather-art'),
         el('span', '', num(days.precipitation_probability_max?.[i], '% rain')),
         range
       );
       day.children[1].dataset.reading = `conditions-${stamp}`;
+      day.children[1].dataset.readingValue = weatherInfo(days.weather_code?.[i]).label;
       day.children[2].dataset.reading = `precipitation-${stamp}`;
       return day;
     })
@@ -738,13 +829,13 @@ async function choosePlace(place, persist = false) {
       fallback: 'Rhode Island default · IP location unavailable'
     }[place.source] || 'Selected location';
   $('location-dialog').close();
-  await loadWeather();
+  await loadWeather({ showLoading: true });
 }
-async function loadWeather() {
+async function loadWeather({ showLoading = false } = {}) {
   if (!state.place) return;
   const version = ++state.weatherVersion;
   const { latitude, longitude } = state.place;
-  $('weather-condition').textContent = 'Updating forecast…';
+  if (showLoading || !state.forecast) $('weather-condition').textContent = 'Updating forecast…';
   try {
     const data = await api(`/api/weather?lat=${latitude}&lon=${longitude}`);
     if (version !== state.weatherVersion) return;
@@ -758,6 +849,8 @@ async function loadWeather() {
     document.getElementById('local-outlook')?.remove();
     $('temperature').textContent = '—';
     $('weather-condition').textContent = 'Weather unavailable';
+    $('current-weather-icon').replaceChildren();
+    delete $('current-weather-icon').dataset.condition;
     $('weather-freshness').textContent = 'Could not retrieve forecast';
     for (const id of ['feels-like', 'wind', 'humidity']) $(id).textContent = '—';
     replace('forecast-chart', el('p', 'empty', 'Forecast unavailable. Retry by selecting your location.'));
@@ -1029,6 +1122,7 @@ function navigateToSection() {
   anchorTop = undefined;
   anchorDestination = panel;
   visitedSections.delete(panel.id);
+  shownGroups.get(panel.id).clear();
   dashboardMotion.get(panel.id).reset();
   awaitAnchor();
 }
@@ -1130,7 +1224,7 @@ const songSize = new ResizeObserver(sizeSongTitle);
 function sizeSongTitle() {
   const title = radioState.firstElementChild;
   if (!title) return;
-  const distance = Math.ceil(title.getBoundingClientRect().width - radioState.clientWidth);
+  const distance = title.offsetWidth - radioState.clientWidth;
   const overflows = radioState.clientWidth > 0 && distance > 1;
   radioState.toggleAttribute('data-overflow', overflows);
   if (overflows) {

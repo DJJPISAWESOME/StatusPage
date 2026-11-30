@@ -3,54 +3,86 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { fixtureStatus } from '../test/fixtures.mjs';
+import { fixtureStatus, fixtureWeather } from '../test/fixtures.mjs';
+import { WARREN } from '../public/board-weather.js';
 import { observeMotion } from './observe-motion.mjs';
 
-// Sample the browser's rendered geometry and paint after layout, at consistent points in the real effect.
-function boardMotionFrames(locator, id) {
-  return locator.evaluate((element, id) => {
-    const { animation } = window.motionStarts.findLast(
-      start => start.element === element && start.animation.id === id
-    );
-    const { delay, duration } = animation.effect.getTiming();
-    const boardContent = document.getElementById('tv-content');
-    animation.pause();
-    const frames = [0, 120, duration].map(elapsed => {
-      animation.currentTime = delay + elapsed;
-      const style = getComputedStyle(element);
-      const bounds = element.getBoundingClientRect();
-      return {
-        left: bounds.left,
-        trailingEdgeVisible: element.contains(
-          document.elementFromPoint(bounds.left + bounds.width * 0.85, bounds.top + bounds.height / 2)
-        ),
-        shadow: style.boxShadow,
-        horizontalOverflow: boardContent.scrollWidth - boardContent.clientWidth,
-        height: boardContent.scrollHeight
-      };
-    });
-    animation.finish();
-    return frames;
-  }, id);
+async function boardFrames(locator, id) {
+  const frames = await locator.evaluate(
+    (el, id) =>
+      window.motionStarts.findLast(start => start.element === el && start.animation.id === id)?.frames,
+    id
+  );
+  assert.ok(frames?.length > 2, 'The effect played across actual screen frames');
+  return frames;
 }
 
 async function verifyBoardReveal(page) {
-  const [opening, moving, settled] = await boardMotionFrames(page.locator('.tv-verdict'), 'page-enter');
-  assert.ok(settled.left - opening.left >= 8, 'The incoming panel visibly slides into place');
+  const frames = await boardFrames(page.locator('.tv-verdict'), 'page-enter');
   assert.ok(
-    moving.left > opening.left && moving.left < settled.left - 1,
-    'The reveal is still visible at 120ms'
+    frames.every(frame => frame.readable && frame.opacity >= 0.65),
+    'The verdict stays readable throughout its entrance'
   );
   assert.ok(
-    !opening.trailingEdgeVisible && settled.trailingEdgeVisible,
-    'The reveal exposes the trailing part of the panel'
+    frames.every(frame => frame.overflow <= 1 && frame.scrollHeight <= frames.at(-1).scrollHeight + 1),
+    'The entrance adds no scrollable overflow'
   );
-  for (const frame of [opening, moving, settled]) {
-    assert.ok(frame.horizontalOverflow <= 1 && frame.height <= settled.height + 1, 'Motion fits the Board');
-  }
 }
 
-const port = '4174';
+async function verifyScrollingCards(page, pushUnchanged) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#services-more').click();
+  const card = page.locator('.service-card').last();
+  assert.ok(
+    await card.evaluate(el => el.getBoundingClientRect().top >= innerHeight),
+    'The last service starts offscreen'
+  );
+  const identity = await card.elementHandle();
+  assert.equal(await identity.evaluate(el => window.motionStarts.some(s => s.element === el)), false);
+  await card.scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    el => window.motionStarts.some(s => s.element === el && s.animation.id === 'page-enter'),
+    identity
+  );
+  await card.locator('.service-open').focus();
+  pushUnchanged();
+  await page.waitForFunction(() =>
+    document.getElementById('activity').textContent.includes('Outage → Maintenance')
+  );
+  assert.ok(
+    await identity.evaluate(el => el.isConnected && el.contains(document.activeElement)),
+    'An unchanged poll preserves the focused service card'
+  );
+  assert.equal(
+    await identity.evaluate(
+      el => window.motionStarts.filter(s => s.element === el && s.animation.id === 'page-enter').length
+    ),
+    1
+  );
+  await page.setViewportSize({ width: 1440, height: 1100 });
+}
+
+async function verifyHourlyTurn(page) {
+  await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
+  await page.locator('.mc-local-now').waitFor();
+  const hourly = page.getByRole('button', { name: '02 Hour by hour', exact: true });
+  await hourly.press('Enter');
+  await page.locator('.tv-hour').first().waitFor();
+  const frames = await boardFrames(page.locator('.tv-hour').first(), 'page-enter');
+  const turns = new Set(frames.map(frame => frame.transform).filter(value => value.startsWith('matrix3d(')));
+  assert.ok(
+    turns.size > 1 && frames.at(-1).transform === 'none',
+    'The weather card visibly turns, then rests face up'
+  );
+  assert.ok(
+    frames.every(frame => frame.readable && frame.opacity >= 0.65 && /^\d+°$/.test(frame.text)),
+    'The current hour stays readable throughout the turn'
+  );
+  assert.equal(new Set(frames.map(frame => frame.text)).size, 1, 'The turn preserves the forecast');
+  assert.equal(await hourly.evaluate(el => el === document.activeElement), true);
+}
+
+const port = process.env.SIGNAL_STATUS_PORT || '4174';
 const preview = spawn(process.execPath, ['scripts/preview.mjs'], { env: { ...process.env, PORT: port } });
 let browser;
 const deadline = setTimeout(() => {
@@ -69,7 +101,11 @@ try {
     args: ['--mute-audio']
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
-  const starts = await observeMotion(page);
+  const starts = await observeMotion(page, [
+    { id: 'page-enter', target: '.tv-verdict', reading: '.tv-title' },
+    { id: 'page-enter', target: '.tv-hour:first-child', reading: '.tv-hour-temp' },
+    { id: 'data-change', target: '.tv-tile[data-service-id=openai]', reading: '.tv-tile-name' }
+  ]);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const base = Date.now() - 120000;
@@ -94,6 +130,9 @@ try {
   const pending = new Promise(resolve => {
     release = resolve;
   });
+  const weather = fixtureWeather();
+  await page.route('**/api/location', route => route.fulfill({ json: WARREN }));
+  await page.route('**/api/weather?**', route => route.fulfill({ json: weather }));
   await page.route('**/api/status', async route => {
     requestStarted();
     await pending;
@@ -128,6 +167,11 @@ try {
   );
   socket.send(JSON.stringify(snapshot(2000, 'unknown')));
   await page.waitForFunction(() => document.getElementById('unknown-count').textContent === '32');
+  await verifyScrollingCards(page, () => {
+    const unchanged = snapshot(2100, 'unknown');
+    unchanged.history[0] = { ...unchanged.history[0], from: 'outage', to: 'maintenance' };
+    socket.send(JSON.stringify(unchanged));
+  });
   await page.locator('#board').click();
   assert.match(await page.locator('#tv-content .tv-verdict .tv-title').textContent(), /can’t be confirmed/);
   assert.equal(await page.locator('#tv-content .tv-tile.tv-unknown').count(), 32);
@@ -147,28 +191,113 @@ try {
   await page.waitForSelector(chip + '.tv-operational');
   assert.equal(await starts('data-change', chip), 1, 'A changed service highlights its own Board tile');
   assert.equal(await starts('data-change', '.tv-tile'), 1, 'Other service tiles stay still');
-  const [highlight, holding, restored] = await boardMotionFrames(page.locator(chip), 'data-change');
-  assert.match(highlight.shadow, /inset/, 'The changed reading has a painted inset accent');
-  assert.equal(highlight.shadow, holding.shadow, 'The accent holds at full strength before fading');
-  assert.notEqual(holding.shadow, restored.shadow, 'The accent remains visible long enough to read');
+  const chipFrames = await boardFrames(page.locator(chip), 'data-change');
+  assert.ok(
+    chipFrames.some(frame => frame.paint !== chipFrames.at(-1).paint),
+    'The changed service is visibly emphasized'
+  );
+  assert.ok(
+    chipFrames.every(frame => frame.text === 'OpenAI' && frame.readable),
+    'The service stays readable during the update'
+  );
   changed.updatedAt = new Date(base + 120000).toISOString();
   socket.send(JSON.stringify(changed));
   await page.waitForFunction(
     () => document.getElementById('last-updated').textContent === 'Checked Just now'
   );
   assert.equal(await starts('data-change', '.tv-tile'), 1, 'A later identical status does not replay');
+  await verifyHourlyTurn(page);
+  const turns = await starts('page-enter', '.tv-hour');
+  const currentHour = await page.locator('.tv-hour').first().elementHandle();
+  const stamp = Number(await currentHour.getAttribute('data-hour'));
+  const index = weather.conditions.hourly.time.indexOf(stamp);
+  assert.ok(index >= 0);
+  weather.conditions.hourly.temperature_2m[index] = 83;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.locator('.tv-hour-temp').filter({ hasText: /^83°$/ }).first().waitFor();
+  assert.ok(
+    await currentHour.evaluate(el => el.isConnected),
+    'Fresh temperature updates the existing hourly card'
+  );
+  const same = { ...changed, updatedAt: new Date(base + 150000).toISOString(), history: [] };
+  socket.send(JSON.stringify(same));
+  await page
+    .getByText('No changes recorded yet. New status changes will appear here.')
+    .waitFor({ state: 'attached' });
+  assert.equal(
+    await starts('page-enter', '.tv-hour'),
+    turns,
+    'Reading and feed updates never replay the forecast turn'
+  );
+
+  await page.getByRole('button', { name: 'Show network channel', exact: true }).press('Enter');
+  const supportsCuts = await page
+    .locator('#tv-content')
+    .evaluate(el => typeof el.startViewTransition === 'function');
+  if (supportsCuts) {
+    await page.waitForFunction(() => {
+      const active = document.getElementById('tv-content').getAnimations({ subtree: true });
+      return ['tv-report-leave', 'tv-report-arrive'].every(name =>
+        active.some(effect => effect.animationName === name && effect.playState === 'running')
+      );
+    });
+  }
+  for (const channel of ['news', 'weather']) {
+    await page.getByRole('button', { name: `Show ${channel} channel`, exact: true }).press('Enter');
+  }
+  const week = page.getByRole('button', { name: '04 The week ahead', exact: true });
+  await week.press('Enter');
+  await page.locator('.mc-day').first().waitFor();
+  assert.ok(
+    await page.evaluate(() =>
+      window.motionStarts.every(
+        ({ element, animation }) =>
+          element.isConnected ||
+          animation.id !== 'page-enter' ||
+          !['pending', 'running'].includes(animation.playState)
+      )
+    ),
+    'Rapid channel changes release the previous reports'
+  );
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.getByRole('button', { name: 'Show weather channel', exact: true }).click();
+  await page.waitForFunction(
+    () =>
+      !document
+        .querySelector('#tv-content')
+        .getAnimations({ subtree: true })
+        .some(animation => animation.id === 'page-enter')
+  );
+  assert.equal(await week.evaluate(el => el === document.activeElement), true);
+  assert.ok(
+    await page
+      .locator('#tv-content')
+      .evaluate(
+        el =>
+          !el
+            .getAnimations({ subtree: true })
+            .some(
+              effect =>
+                effect.animationName === 'tv-report-leave' || effect.animationName === 'tv-report-arrive'
+            )
+      ),
+    'Interrupting a channel cut discards both old report snapshots'
+  );
+  assert.equal(await page.locator('.mc-day-high strong').first().textContent(), '71°');
+  assert.equal(
+    await page
+      .locator('.mc-day')
+      .first()
+      .evaluate(el => getComputedStyle(el).transform),
+    'none'
+  );
+  const local = page.getByRole('button', { name: '01 Local conditions', exact: true });
+  const before = await starts('page-enter', '.mc-local-now');
+  await local.press('Enter');
   await page.locator('.mc-local-now').waitFor();
   assert.equal(
     await starts('page-enter', '.mc-local-now'),
-    0,
-    'Reduced motion applies on the next Board view'
-  );
-  assert.equal(
-    await page.locator('.mc-local-now').evaluate(el => getComputedStyle(el).clipPath),
-    'none',
-    'Reduced motion shows the full conditions panel immediately'
+    before,
+    'Reduced motion applies to subsequent navigation'
   );
   await page.locator('#tv-exit').click();
   await page.waitForFunction(() => !document.fullscreenElement);
@@ -191,9 +320,13 @@ try {
   sheetReady.resolve();
   await direct.locator('#tv-board').waitFor();
   await direct.getByRole('button', { name: 'Show weather channel', exact: true }).click();
-  assert.match(
-    await direct.locator('.tv-channel-blade').evaluate(el => getComputedStyle(el).clipPath),
-    /^polygon/
+  const localTab = direct.getByRole('button', { name: '01 Local conditions', exact: true });
+  assert.ok(
+    await localTab.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }),
+    'The transitioning report leaves channel controls reachable'
   );
   assert.equal(
     await direct.locator('.tv-tune-rail').evaluate(el => getComputedStyle(el).pointerEvents),
@@ -213,9 +346,7 @@ try {
   assert.equal(direct.url(), `http://127.0.0.1:${port}/?source=preview#services`);
   await direct.close();
   assert.deepEqual(errors, []);
-  console.log(
-    'Status browser regression passed: delayed HTTP and older live snapshots rejected; new outage and unknown accepted in dashboard and Board.'
-  );
+  console.log('Status and motion browser checks passed on dashboard and Board.');
 } finally {
   clearTimeout(deadline);
   await browser?.close();

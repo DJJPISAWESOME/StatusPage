@@ -27,6 +27,16 @@ const safeUrl = value => {
     return null;
   }
 };
+// Report groups contain only markup. Preserve unchanged groups and their active
+// entrances when a poll updates an adjacent column or forecast day.
+export function updateReportGroups(parent, ...groups) {
+  for (const [index, fresh] of groups.entries()) {
+    const current = parent.children[index];
+    if (!current) parent.append(fresh);
+    else if (!current.isEqualNode(fresh)) current.replaceWith(fresh);
+  }
+  while (parent.children.length > groups.length) parent.lastElementChild.remove();
+}
 function storyLink(item, className = '', section = className) {
   const url = safeUrl(item.url);
   const link = el(url ? 'a' : 'strong', className, item.title);
@@ -212,7 +222,10 @@ export function initDashboardExtras({
     }
     const ok = (news.sources || []).filter(s => s.ok).length,
       failed = [...new Set((news.sources || []).filter(s => !s.ok).map(s => s.name))];
-    desk.replaceChildren(
+    const active = document.activeElement;
+    const focusedStory = desk.contains(active) ? active.closest('a') : null;
+    updateReportGroups(
+      desk,
       top,
       sections,
       world,
@@ -222,6 +235,14 @@ export function initDashboardExtras({
         `${ok} of ${news.sources?.length || 0} sources${failed.length ? ` · unavailable: ${failed.join(', ')}` : ''}. Breaking stories come only from these official and news sources, never from service status.`
       )
     );
+    if (focusedStory && !focusedStory.isConnected) {
+      const links = [...desk.querySelectorAll('a')];
+      const replacement =
+        links.find(
+          link => link.dataset.reading === focusedStory.dataset.reading && link.href === focusedStory.href
+        ) ?? links.find(link => link.href === focusedStory.href);
+      replacement?.focus({ preventScroll: true });
+    }
     $('news-updated').textContent = news.fetchedAt ? `Updated ${ago(news.fetchedAt)}` : 'Updated';
   }
   async function refreshNews() {

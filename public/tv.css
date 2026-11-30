@@ -326,7 +326,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Keep the rest of an hourly or daily strip still as the eye scans it. */
-  :is(.mc-local-symbol, .tv-hour[aria-current='time'], .mc-day[aria-current='date']) {
+  :is(.mc-local-symbol, #current-weather-icon, .tv-hour[aria-current='time'], .mc-day[aria-current='date']) {
     & .tv-sun-rays {
       animation: tv-rays 19s linear infinite;
     }

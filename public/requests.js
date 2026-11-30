@@ -130,11 +130,37 @@ function artwork(item) {
   return art;
 }
 let artworkId = null,
+  artworkVersion = 0,
   queueKey = '',
   removing = false;
+const queueList = $('request-queue');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const queueMoves = new Map();
+function stopQueueMoves() {
+  for (const move of queueMoves.values()) move.cancel();
+  queueMoves.clear();
+}
+reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) stopQueueMoves();
+});
+function focusQueueNear(index) {
+  const buttons = [...queueList.children].map(row => row.querySelector('.queue-remove:not(:disabled)'));
+  const nearest = buttons.slice(index).find(Boolean) || buttons.slice(0, index).reverse().find(Boolean);
+  (nearest || $('queue-title')).focus({ preventScroll: true });
+}
 function renderQueue(items) {
-  const list = $('request-queue');
-  const previous = new Map([...list.children].map(row => [row.dataset.requestId, row]));
+  const list = queueList;
+  const oldRows = [...list.children];
+  const previous = new Map(oldRows.map(row => [row.dataset.requestId, row]));
+  const focused = document.activeElement;
+  const focusedIndex = oldRows.indexOf(focused?.closest('[data-request-id]'));
+  // Measure the visible position before the order changes. A second update during
+  // a move starts from the on-screen position instead of jumping to the old target.
+  const previousTops = new Map();
+  if (!reducedMotion.matches && !document.hidden && list.offsetWidth) {
+    for (const row of oldRows) previousTops.set(row, row.getBoundingClientRect().top);
+  }
+  stopQueueMoves();
   const queued = new Set(items.map(item => item.id));
   for (const [id, row] of previous) if (!queued.has(id)) row.remove();
   items.forEach((item, index) => {
@@ -163,6 +189,27 @@ function renderQueue(items) {
     } else button?.remove();
     if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
   });
+  if (focusedIndex >= 0 && document.activeElement === document.body && !removing) {
+    if (focused.isConnected && !focused.disabled) focused.focus({ preventScroll: true });
+    else focusQueueNear(focusedIndex);
+  }
+  for (const [row, previousTop] of previousTops) {
+    if (!row.isConnected) continue;
+    const { top, bottom, height } = row.getBoundingClientRect();
+    const shift = previousTop - top;
+    if (Math.abs(shift) < 1 || top >= innerHeight || bottom <= 0) continue;
+    // Large queue reshuffles should not send controls flying across the player.
+    const from = Math.sign(shift) * Math.min(Math.abs(shift), height);
+    const move = row.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], {
+      id: 'queue-reorder',
+      duration: 240,
+      easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)'
+    });
+    queueMoves.set(row, move);
+    move.onfinish = () => {
+      if (queueMoves.get(row) === move) queueMoves.delete(row);
+    };
+  }
 }
 function quotaUnavailable(message) {
   quota = null;
@@ -208,13 +255,18 @@ function render(data, expectQuota = false) {
   const videoId = data.current?.videoId || '';
   if (videoId !== artworkId) {
     artworkId = videoId;
-    $('request-art').querySelector('img')?.remove();
+    const version = ++artworkVersion;
+    const sleeve = $('request-art');
+    sleeve.querySelector('img')?.remove();
     if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
       const img = document.createElement('img');
       img.alt = '';
+      // Start the sleeve fade when there are pixels to show, even on a slow image
+      // request. A late response for a skipped track must never cover the new one.
+      img.onload = () => {
+        if (artworkVersion === version) sleeve.append(img);
+      };
       img.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-      img.onerror = () => img.remove();
-      $('request-art').append(img);
     }
   }
   $('mini-title').textContent =
@@ -357,6 +409,9 @@ $('request-limit-queue').onclick = () => {
 };
 async function removeSong(item) {
   if (removing) return;
+  const focusedRow = document.activeElement?.closest('[data-request-id]');
+  const focusIndex =
+    focusedRow?.dataset.requestId === item.id ? [...queueList.children].indexOf(focusedRow) : -1;
   removing = true;
   queueRevision++;
   render(latest);
@@ -371,6 +426,7 @@ async function removeSong(item) {
   } finally {
     removing = false;
     document.querySelectorAll('.queue-remove').forEach(button => (button.disabled = false));
+    if (focusIndex >= 0 && document.activeElement === document.body) focusQueueNear(focusIndex);
   }
 }
 async function add(url) {

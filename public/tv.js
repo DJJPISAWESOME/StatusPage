@@ -1,4 +1,5 @@
 import { createPageMotion } from './motion.js';
+import { reconcileForecastCards, weatherCardEntrance } from './board-weather-motion.js';
 import {
   servicePageDuration,
   SERVICE_ROUNDS,
@@ -73,10 +74,11 @@ export function initTV({ api, setAudioDuck }) {
   const screen = $('tv-board'),
     viewport = $('tv-content');
   let content = viewport;
-  const pageMotion = createPageMotion(viewport);
+  const pageMotion = createPageMotion(viewport, { entrance: weatherCardEntrance });
   let displayedPage,
     displayedGroups = new Set(),
-    tuningEffects = [];
+    tuningEffects = [],
+    channelCut;
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const rail = node('div', 'tv-tune-rail'),
     sweep = node('i', 'tv-tune-sweep'),
@@ -92,55 +94,71 @@ export function initTV({ api, setAudioDuck }) {
     for (const effect of tuningEffects) effect.cancel();
     tuningEffects = [];
   }
-  motionPreference.addEventListener('change', () => {
-    if (motionPreference.matches) stopTuningCue();
-  });
-  function playTuningCue(channelChanged) {
+  function skipChannelCut() {
+    channelCut?.transition.skipTransition();
     stopTuningCue();
-    if (motionPreference.matches || document.hidden || !sweep.animate) return;
-    if (channelChanged) {
-      // Both elements use the Board as offset parent, including its zoom on larger TVs.
-      Object.assign(field.style, {
-        left: `${viewport.offsetLeft}px`,
-        top: `${viewport.offsetTop}px`,
-        width: `${viewport.offsetWidth}px`,
-        height: `${viewport.offsetHeight}px`
-      });
-      tuningEffects.push(
-        blade.animate(
-          [
-            { transform: 'translateX(-101%)', opacity: 0 },
-            { opacity: 0.95, offset: 0.15 },
-            { opacity: 0.95, offset: 0.7 },
-            { transform: 'translateX(295%)', opacity: 0 }
-          ],
-          { id: 'board-channel-wipe', duration: 610, easing: 'cubic-bezier(.34,.12,.32,1)' }
-        )
-      );
-    }
+  }
+  motionPreference.addEventListener('change', () => {
+    if (motionPreference.matches) skipChannelCut();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) skipChannelCut();
+  });
+  function playTuningCue() {
+    stopTuningCue();
+    const selected = screen.querySelector('[data-tv-channel].selected');
+    if (!selected || motionPreference.matches || document.hidden || !sweep.animate) return;
+    const track = rail.getBoundingClientRect(),
+      tab = selected.getBoundingClientRect();
+    if (!track.width || !tab.width) return;
+    // Land the underline on the selected tab, even in compact or zoomed layouts.
+    sweep.style.left = `${((tab.left - track.left) / track.width) * 100}%`;
+    sweep.style.width = `${(tab.width / track.width) * 100}%`;
     tuningEffects.push(
       sweep.animate(
         [
-          { transform: 'translateX(-101%)', opacity: 0 },
-          { opacity: 1, offset: 0.16 },
-          { opacity: 1, offset: 0.78 },
-          { transform: 'translateX(265%)', opacity: 0 }
+          { transform: 'scaleX(.18)', opacity: 0.32 },
+          { transform: 'scaleX(1)', opacity: 0.95, offset: 0.55 },
+          { transform: 'scaleX(1)', opacity: 0 }
         ],
-        { id: 'board-tune', duration: 760, easing: 'cubic-bezier(.32,.15,.25,1)' }
+        { id: 'board-tune', duration: 460, easing: 'cubic-bezier(.2,.62,.28,1)' }
       )
     );
-    const heading = viewport.querySelector('.tv-title');
-    if (heading) {
-      tuningEffects.push(
-        heading.animate(
-          [
-            { clipPath: 'inset(-20% 60% -20% -4%)', opacity: 0.54 },
-            { clipPath: 'inset(-20% -4% -20% -4%)', opacity: 1 }
-          ],
-          { id: 'board-title', duration: 540, easing: 'cubic-bezier(.2,.65,.25,1)' }
-        )
-      );
+  }
+  async function traceChannelCut(cut) {
+    if (channelCut !== cut || motionPreference.matches || document.hidden) return;
+    const outgoing = viewport
+      .getAnimations({ subtree: true })
+      .find(effect => effect.animationName === 'tv-report-leave');
+    if (!outgoing || !blade.animate) return;
+    try {
+      await outgoing.ready;
+    } catch {
+      return;
     }
+    if (channelCut !== cut || outgoing.startTime === null || motionPreference.matches || document.hidden)
+      return;
+    // Read local offsets so the divider shares the report's coordinates on zoomed TVs.
+    Object.assign(field.style, {
+      left: `${viewport.offsetLeft}px`,
+      top: `${viewport.offsetTop}px`,
+      width: `${viewport.offsetWidth}px`,
+      height: `${viewport.offsetHeight}px`
+    });
+    const { duration } = outgoing.effect.getTiming();
+    const easing = outgoing.effect.getKeyframes()[0].easing;
+    const edge = blade.animate(
+      [
+        { transform: 'translateX(-8%)', opacity: 0 },
+        { opacity: 0.83, offset: 0.14 },
+        { opacity: 0.83, offset: 0.8 },
+        { transform: 'translateX(100%)', opacity: 0 }
+      ],
+      { id: 'board-channel-wipe', duration, easing }
+    );
+    // The native old/new images and this narrow divider share one timeline.
+    edge.startTime = outgoing.startTime;
+    tuningEffects.push(edge);
   }
   const radio = document.querySelector('.radio-bar'),
     radioHome = radio.parentNode;
@@ -765,15 +783,20 @@ export function initTV({ api, setAudioDuck }) {
     track = $('tv-ticker-track'),
     tickerWindow = $('tv-ticker-window'),
     pauseHeadlines = $('tv-ticker-toggle'),
+    tickerPixelsPerSecond = 44,
     reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   function sizeTicker() {
     if (!active || !track.firstElementChild || !newsBar.clientWidth) return;
-    const width = track.firstElementChild.getBoundingClientRect().width;
-    const overflowing = track.childElementCount > 1 && width > newsBar.clientWidth;
+    const group = track.firstElementChild,
+      last = group.lastElementChild;
+    // Use layout pixels on zoomed TV displays. The gap after the last headline
+    // separates loop copies and need not fit when the whole feed is stationary.
+    const overflowing =
+      track.childElementCount > 1 && last.offsetLeft + last.offsetWidth > newsBar.clientWidth;
     newsBar.toggleAttribute('data-overflow', overflowing);
     pauseHeadlines.hidden = !overflowing || reducedMotion.matches;
     tickerWindow.tabIndex = overflowing && reducedMotion.matches ? 0 : -1;
-    track.style.setProperty('--ticker-duration', `${width / 44}s`);
+    track.style.setProperty('--ticker-duration', `${group.offsetWidth / tickerPixelsPerSecond}s`);
   }
   const tickerSize = new ResizeObserver(sizeTicker);
   pauseHeadlines.onclick = () => {
@@ -788,6 +811,20 @@ export function initTV({ api, setAudioDuck }) {
     $('radio-state').scrollLeft = 0;
     sizeTicker();
   });
+  function tickerReading(nextGroup) {
+    if (!newsBar.hasAttribute('data-overflow')) return null;
+    const viewport = tickerWindow.getBoundingClientRect(),
+      candidates = [...nextGroup.children];
+    // Read from either copy when a headline crosses the loop seam.
+    for (const item of track.querySelectorAll('b, span')) {
+      const bounds = item.getBoundingClientRect();
+      if (bounds.right <= viewport.left || bounds.left >= viewport.right) continue;
+      const match = candidates.find(child => child.isEqualNode(item));
+      if (match)
+        return { match, inset: ((bounds.left - viewport.left) * tickerWindow.clientWidth) / viewport.width };
+    }
+    return null;
+  }
   function paintTicker() {
     const group = node('div', 'tv-ticker-group');
     const urgent = news && !news.error ? news.breaking?.[0] : null;
@@ -832,6 +869,7 @@ export function initTV({ api, setAudioDuck }) {
       );
     // Status updates often arrive between headlines. Keep the running strip in place.
     if (group.isEqualNode(track.firstElementChild)) return;
+    const reading = tickerReading(group);
     track.replaceChildren(group);
     if (hasHeadlines) {
       const repeat = group.cloneNode(true);
@@ -839,6 +877,16 @@ export function initTV({ api, setAudioDuck }) {
       track.append(repeat);
     }
     sizeTicker();
+    // A refreshed item earlier in the strip may have a different length. Keep
+    // the visible headline under the reader's eye, including when paused.
+    const offset = reading ? reading.match.offsetLeft - reading.inset : 0;
+    if (reducedMotion.matches) tickerWindow.scrollLeft = Math.max(0, offset);
+    else {
+      const animation = track.getAnimations()[0];
+      if (animation)
+        animation.currentTime =
+          (((offset + group.offsetWidth) % group.offsetWidth) * 1000) / tickerPixelsPerSecond;
+    }
   }
   const storyMeta = item =>
     [
@@ -1172,9 +1220,9 @@ export function initTV({ api, setAudioDuck }) {
     },
     network: {
       groups:
-        '.tv-heading, .tv-route, .mc-diag > section, .mc-diag-center, .mc-diag-side, .tv-probe, .tv-asn-card, .tv-watch-path, .tv-watch-event, .tv-watch-empty, .tv-watch-coverage',
+        '.tv-heading, .tv-route, .mc-diag > section, .mc-diag-center, .mc-diag-side, .tv-probe, .tv-asn-card, .tv-watch-path, .tv-watch-event, .tv-watch-empty, .tv-content > .tv-watch-coverage',
       values:
-        '.mc-stats b, .mc-check b, .tv-probe-metrics strong, .tv-asn-status, .tv-asn-card > p:first-of-type, .tv-watch-path > strong, .tv-watch-route, .tv-watch-event, .tv-watch-empty h2'
+        '.tv-route > span:not(.tv-route-line), .mc-stats b, .mc-check b, .tv-probe-metrics strong, .tv-watch-coverage strong, .tv-asn-status, .tv-asn-card > p:first-of-type, .tv-watch-path > strong, .tv-watch-route, .tv-watch-event, .tv-watch-empty h2'
     },
     news: {
       groups: '.mc-masthead, .mc-breaking, .mc-related, .mc-lead, .mc-watch, .mc-section, .mc-paper-empty',
@@ -1206,7 +1254,7 @@ export function initTV({ api, setAudioDuck }) {
         element.dataset.serviceId ||
         '';
       const metricLabel = element.matches(
-        '.mc-stats b, .mc-local-stat strong, .mc-local-facts dd, .tv-probe-metrics strong'
+        '.mc-stats b, .mc-local-stat strong, .mc-local-facts dd, .tv-probe-metrics strong, .tv-watch-coverage strong'
       )
         ? element.previousElementSibling?.textContent
         : '';
@@ -1225,13 +1273,20 @@ export function initTV({ api, setAudioDuck }) {
     const arrivals = [];
     for (const element of groups) {
       const selector = groupSelectors.find(candidate => element.matches(candidate));
-      const identity = JSON.stringify([selector, element.dataset.motionContent, element.dataset.state]);
+      const identity = JSON.stringify([
+        selector,
+        element.dataset.motionContent ??
+          element.dataset.hour ??
+          element.dataset.date ??
+          element.dataset.motionKey,
+        element.dataset.state
+      ]);
       nextGroups.add(identity);
       if (!displayedGroups.has(identity)) arrivals.push(element);
     }
     if (displayedPage !== key) {
       pageMotion.enter(key, { groups, values });
-      if (navigated) playTuningCue(displayedPage?.split('/')[0] !== sceneId);
+      if (navigated) playTuningCue();
     } else if (arrivals.length) {
       // Feeds can finish after the channel is already on air. Introduce the arriving
       // sections or a new lead story. Readings inside them start at their baseline.
@@ -1255,14 +1310,53 @@ export function initTV({ api, setAudioDuck }) {
     }
   }
   function changePage(render = channelRenderers[sceneId]) {
+    const interrupted = channelCut;
+    if (interrupted) {
+      // A rapid turn commits only its latest destination. Native callbacks may
+      // still run after skipTransition, so invalidate the previous request first.
+      channelCut = undefined;
+      interrupted.transition.skipTransition();
+      stopTuningCue();
+    }
     if (displayedPage === pageKey()) {
       refreshPage();
       return;
     }
-    render();
-    if (sceneId === 'services') fitSpotlight();
-    content.scrollTop = 0;
-    applyPageMotion(true);
+    function commit() {
+      screen.dataset.scene = sceneId;
+      render();
+      if (sceneId === 'services') fitSpotlight();
+      content.scrollTop = 0;
+      applyPageMotion(true);
+    }
+    const channelChanged = displayedPage && displayedPage.split('/')[0] !== sceneId;
+    if (
+      !channelChanged ||
+      interrupted ||
+      !viewport.startViewTransition ||
+      motionPreference.matches ||
+      document.hidden
+    ) {
+      commit();
+      return;
+    }
+    // Only the report is captured. Chrome, input, notifications and the ticker
+    // continue to run, and the outgoing snapshot includes the viewer's scroll.
+    const cut = { pending: true };
+    channelCut = cut;
+    cut.transition = viewport.startViewTransition(() => {
+      if (channelCut !== cut || !active) return;
+      cut.pending = false;
+      commit();
+    });
+    cut.transition.ready.then(
+      () => traceChannelCut(cut),
+      () => {}
+    );
+    const release = () => {
+      if (channelCut === cut) channelCut = undefined;
+    };
+    cut.transition.finished.then(release, release);
   }
   // Stage a refresh offscreen. Identical sections and their animations, focus and
   // scroll positions stay attached, while a changed section keeps its new handlers.
@@ -1293,12 +1387,23 @@ export function initTV({ api, setAudioDuck }) {
         if (previous.isEqualNode(fresh)) continue;
         delete fresh.dataset.tilesUnavailable;
       }
+      // A changed service can change the tone of its layer. Keep the mounted row
+      // and its other chips so a single status update does not interrupt their entry.
+      if (fresh.matches('.mc-layer') && previous.dataset.layer === fresh.dataset.layer) {
+        previous.className = fresh.className;
+        previous.dataset.motionContent = fresh.dataset.motionContent;
+      }
       if (previous.isEqualNode(fresh)) continue;
+      if (previous.className === fresh.className && fresh.matches('.tv-hourly, .mc-days')) {
+        reconcileForecastCards(previous, fresh, keepPageSections);
+        continue;
+      }
       const wrapper =
         previous.localName === fresh.localName &&
         previous.className === fresh.className &&
+        previous.dataset.motionContent === fresh.dataset.motionContent &&
         fresh.matches(
-          '.mc-stack-view, .mc-paper, .mc-local, .mc-week-layout, .mc-coast, .tv-power-layout, .mc-diag, .mc-diag-center'
+          '.mc-stack-view, .mc-stack, .mc-layer, .mc-chips-row, .mc-paper, .mc-front, .mc-lead, .mc-sections, .mc-world-columns, .mc-section, .mc-local, .mc-week-layout, .mc-coast, .tv-power-layout, .mc-diag, .mc-diag-center, .mc-diag-side, .tv-asn-grid, .tv-watch-paths, .tv-watch-events'
         );
       if (wrapper) keepPageSections(previous, fresh);
       else previous.replaceWith(fresh);
@@ -1306,6 +1411,7 @@ export function initTV({ api, setAudioDuck }) {
     for (const extra of old.slice(nextCount)) extra.remove();
   }
   function refreshPage() {
+    if (channelCut?.pending) return;
     const next = document.createElement('div');
     content = next;
     try {
@@ -1967,7 +2073,7 @@ export function initTV({ api, setAudioDuck }) {
   const diag = createDiagnostics({
     onChange: () => {
       const target = content.querySelector('.mc-diag');
-      if (active && sceneId === 'network' && target) {
+      if (active && sceneId === 'network' && target && !channelCut?.pending) {
         paintDiagnostics(target);
         applyPageMotion(false);
       }
@@ -2280,7 +2386,6 @@ export function initTV({ api, setAudioDuck }) {
     weatherDeadline = Date.now() + channelStep('weather');
     newsPage = 0;
     newsDeadline = Date.now() + channelStep('news');
-    screen.dataset.scene = scene.id;
     document.querySelectorAll('[data-tv-channel]').forEach(el => {
       el.classList.toggle('selected', el.dataset.tvChannel === scene.id);
       el.hidden = el.dataset.tvChannel === 'power' && !powerTest && !power?.active;
@@ -2409,6 +2514,7 @@ export function initTV({ api, setAudioDuck }) {
   addEventListener(
     'resize',
     () => {
+      if (active) skipChannelCut();
       fitDisplay();
       if (active && sceneId === 'services') refreshPage();
     },
@@ -2463,7 +2569,8 @@ export function initTV({ api, setAudioDuck }) {
     pageMotion.reset();
     displayedPage = undefined;
     displayedGroups.clear();
-    stopTuningCue();
+    skipChannelCut();
+    channelCut = undefined;
     radioHome.insertBefore(radio, radioAnchor.nextSibling);
     active = false;
     ++probeVersion;

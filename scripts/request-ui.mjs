@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import { observeMotion } from './observe-motion.mjs';
+import { fixtureNews } from '../test/fixtures.mjs';
 
 async function verifySlowPortal(browser) {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
@@ -344,6 +345,41 @@ export async function verifyRequests(browser) {
   assert.equal(await portal.locator('.queue-remove').count(), 2);
   assert.equal(await portal.locator('#request-queue li').count(), 2);
   await portal.clock.resume();
+  // A server refresh can advance or reorder the queue while a listener is using its controls.
+  const originalOrder = [...items];
+  const followQueue = async order => {
+    items = order;
+    await portal.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await portal.waitForFunction(
+      ids =>
+        [...document.querySelectorAll('#request-queue > li')].map(row => row.dataset.requestId).join(',') ===
+        ids,
+      order.map(item => item.id).join(',')
+    );
+  };
+  await portal.locator('.queue-remove').last().focus();
+  await followQueue([...originalOrder].reverse());
+  assert.equal(
+    await portal.evaluate(() => document.activeElement.closest('li')?.dataset.requestId),
+    originalOrder[1].id
+  );
+  assert.ok(
+    await starts('queue-reorder', '#request-queue > li'),
+    'Moving tracks glide into their queue positions'
+  );
+  await followQueue([originalOrder[0]]);
+  assert.equal(
+    await portal.evaluate(() => document.activeElement.closest('li')?.dataset.requestId),
+    originalOrder[0].id,
+    'When a focused track leaves remotely, keyboard focus follows the queue'
+  );
+  await portal.emulateMedia({ reducedMotion: 'reduce' });
+  const moves = await starts('queue-reorder');
+  await followQueue(originalOrder);
+  await followQueue([...originalOrder].reverse());
+  assert.equal(await starts('queue-reorder'), moves, 'Reduced motion keeps reordered rows still');
+  await followQueue(originalOrder);
+  await portal.emulateMedia({ reducedMotion: 'no-preference' });
   blockNextAdd = true;
   await portal.locator('#request-query').fill('https://youtu.be/bbbbbbbbbbb');
   await portal.locator('#request-submit').click();
@@ -411,6 +447,10 @@ export async function verifyRequests(browser) {
   await portal.getByRole('button', { name: 'Remove Second request from queue', exact: true }).click();
   await portal.waitForFunction(() => document.querySelectorAll('#request-queue li').length === 1);
   assert.match(await portal.locator('#queue-feedback').innerText(), /Song removed/);
+  assert.ok(
+    await portal.locator('.queue-remove:focus').count(),
+    'Removing a request keeps the next action focused'
+  );
   await portal.locator('[data-music-tab=search]').click();
   assert.match(await portal.locator('#request-quota').innerText(), /1 \/ 6 used · 5 remaining/);
   await portal.locator('#request-query').fill('https://music.youtube.com/watch?v=aaaaaaaaaaa');
@@ -437,6 +477,14 @@ export async function verifyRequests(browser) {
   assert.equal(await portal.locator('#mobile-player-sheet').evaluate(e => e.open), false);
   // The portal already installed the context-wide clock; new pages inherit it.
   const board = await context.newPage();
+  const news = fixtureNews();
+  news.lead.title =
+    'The regional weekend forecast brings warmer temperatures and clearing skies, with afternoon showers along the coast';
+  await board.route('**/api/news', route =>
+    route.fulfill({
+      json: { ...news, breaking: [], sections: {}, national: [], local: [] }
+    })
+  );
   board.on('pageerror', e => errors.push(e.message));
   await board.goto('http://127.0.0.1:4173');
   await board.waitForSelector('.service-card');
@@ -461,6 +509,31 @@ export async function verifyRequests(browser) {
   await longTitle.waitFor();
   assert.equal(await longTitle.textContent(), song.title);
   assert.notEqual(await longTitle.evaluate(el => getComputedStyle(el).animationName), 'none');
+  const desktopViewport = board.viewportSize();
+  await board.setViewportSize({ width: 3840, height: 2160 });
+  await board.waitForFunction(() => document.getElementById('tv-board').style.zoom === '2');
+  await board.clock.runFor(50);
+  assert.ok(
+    await longTitle.evaluate(
+      title =>
+        Math.abs(
+          parseFloat(title.style.getPropertyValue('--song-shift')) +
+            title.offsetWidth -
+            title.parentElement.clientWidth
+        ) <= 1
+    ),
+    'On a 4K display the last letters stop at the end of the title window'
+  );
+  const fittingTicker = await headlines.evaluate(view => ({
+    fits: view.querySelector('.tv-ticker-group').offsetWidth <= view.clientWidth,
+    moving: view.parentElement.hasAttribute('data-overflow')
+  }));
+  assert.deepEqual(
+    fittingTicker,
+    { fits: true, moving: false },
+    'A headline that fits stays still at 2× Board zoom'
+  );
+  await board.setViewportSize(desktopViewport);
   await board.emulateMedia({ reducedMotion: 'reduce' });
   const titleText = board.locator('#radio-state > .song-title');
   assert.equal(await titleText.evaluate(el => getComputedStyle(el).animationName), 'none');

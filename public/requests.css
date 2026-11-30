@@ -512,8 +512,11 @@ h2 {
   mask-image: radial-gradient(circle, transparent 35%, #000 37%);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .record::before {
+    animation: vinyl-turn 7s linear infinite paused;
+  }
   .request-now[data-on-air='true'] .now-art:not(:has(> img)) .record::before {
-    animation: vinyl-turn 7s linear infinite;
+    animation-play-state: running;
   }
   .now-art > img {
     animation: sleeve-in 450ms ease-out;

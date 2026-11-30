@@ -416,9 +416,21 @@ main {
   background: radial-gradient(ellipse at 100% 0, var(--warm-surface), transparent 70%), var(--surface);
 }
 .weather-symbol {
-  font-size: 23px;
-  color: var(--warm);
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 36px;
+}
+.dashboard-weather-art {
+  width: 46px;
+  height: 40px;
+}
+.daily-weather-art {
+  width: 32px;
+  height: 28px;
+}
+:root[data-theme='light'] :is(.daily-weather-art, .dashboard-weather-art) {
+  filter: drop-shadow(0 1px 1px #25445b80);
 }
 .weather-panel h2 {
   font-size: 18px;
@@ -765,10 +777,6 @@ td {
 }
 .daily-row:last-child {
   border: 0;
-}
-.daily-row > span:nth-child(2) {
-  color: var(--warm);
-  font-size: 20px;
 }
 .daily-row > span:nth-child(3) {
   font-size: 10px;
@@ -2151,13 +2159,46 @@ body[data-density='compact'] .panel {
   display: none;
 }
 
+/* Keep long policy paragraphs still while the title settles and the reader scrolls. */
+.help-content {
+  max-width: 56rem;
+}
+.help-content h2 {
+  margin-bottom: 0.4em;
+}
+.help-content p + p {
+  margin-top: 0.65em;
+}
 @media screen and (prefers-reduced-motion: no-preference) {
-  .help-content {
-    animation: help-page-in 480ms cubic-bezier(0.24, 0.65, 0.3, 1);
+  .help-content h1 {
+    animation: help-title-in 390ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  @supports (animation-timeline: scroll()) {
+    .help-content::before {
+      content: '';
+      position: fixed;
+      z-index: 1;
+      inset: 0 0 auto;
+      height: 3px;
+      background: var(--accent);
+      pointer-events: none;
+      transform-origin: left;
+      animation: reading-progress linear both;
+      animation-timeline: scroll(root block);
+    }
   }
 }
-@keyframes help-page-in {
+@keyframes help-title-in {
   from {
-    translate: -16px 0;
+    opacity: 0.5;
+    translate: 0 5px;
+  }
+}
+@keyframes reading-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }

@@ -193,7 +193,7 @@ export async function verifyNetworkStates(browser) {
   for (let step = 1; step <= 16; step++) {
     await page.clock.fastForward(45000);
     const scene = cycle[Math.floor(step / 4) % 5];
-    assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), scene);
+    await page.locator(`#tv-board[data-scene="${scene}"]`).waitFor();
     if (scene === 'weather')
       weatherPositions.add(await page.locator('#tv-board').getAttribute('data-weather-page'));
     if (scene === 'network')

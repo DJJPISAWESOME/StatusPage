@@ -331,7 +331,8 @@ try {
     true
   );
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
-  assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'weather');
+  assert.equal(await page.locator('[data-tv-channel].selected').getAttribute('data-tv-channel'), 'weather');
+  await page.locator('#tv-board[data-scene="weather"] .mc-local-now').waitFor();
   assert.equal(
     await page
       .getByRole('button', { name: 'Show weather channel', exact: true })
@@ -393,15 +394,10 @@ try {
       throw error;
     }
     assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), channel);
-    assert.ok(
-      await page.locator('#tv-content').evaluate(el => {
-        const transitions = el.getAnimations();
-        return (
-          transitions.length <= 1 &&
-          transitions.every(animation => animation.effect.getComputedTiming().endTime <= 300)
-        );
-      }),
-      'Rapid channel changes have at most one short transition'
+    assert.equal(
+      await page.locator('[data-tv-channel].selected').getAttribute('data-tv-channel'),
+      channel,
+      'The highlighted channel matches the report on screen'
     );
   }
   await page
@@ -471,7 +467,7 @@ try {
     assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'weather');
     await page.clock.fastForward(1000);
   }
-  assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'power');
+  await page.locator('#tv-board[data-scene="power"] .tv-power-count').waitFor();
   await page.keyboard.press('Shift');
   for (const expectedChannel of ['network', 'news', 'services', 'weather']) {
     await page.locator('#tv-skip').press('Enter');

@@ -2,19 +2,24 @@
 const activeEffects = new Set();
 let preference;
 
-export function createPageMotion(root) {
+export function createPageMotion(root, { entrance } = {}) {
   if (!preference) {
     preference = matchMedia('(prefers-reduced-motion: reduce)');
-    preference.addEventListener('change', () => {
-      if (preference.matches) for (const effect of activeEffects) effect.cancel();
-    });
+    function stopHiddenMotion() {
+      if (preference.matches || document.hidden) for (const effect of activeEffects) effect.cancel();
+    }
+    preference.addEventListener('change', stopHiddenMotion);
+    document.addEventListener('visibilitychange', stopHiddenMotion);
   }
   let page, entered, snapshot;
-  const playing = new Map();
+  const entrances = new Map(),
+    highlights = new Map();
 
   function reset() {
-    for (const effect of playing.values()) effect.cancel();
-    playing.clear();
+    for (const playing of [entrances, highlights]) {
+      for (const effect of playing.values()) effect.cancel();
+      playing.clear();
+    }
     page = undefined;
     entered = false;
     snapshot = undefined;
@@ -22,30 +27,29 @@ export function createPageMotion(root) {
 
   function animate(element, id, index = 0) {
     if (!root.contains(element) || !element.animate || !element.getClientRects().length) return;
-    playing.get(element)?.cancel();
     const entering = id === 'page-enter';
-    const tint = 'var(--mc-accent, var(--gold, var(--accent, currentColor)))';
+    const playing = entering ? entrances : highlights;
+    playing.get(element)?.cancel();
+    const recipe = entering && entrance?.(element, index);
     let frames;
-    // The moving left inset keeps the slide inside its own panel, including on a narrow Board.
     if (entering) {
-      frames = [
-        { translate: '-20px 0', clipPath: 'inset(0 38% 0 20px)' },
-        { translate: '0 0', clipPath: 'inset(0)', offset: 0.94 },
-        {}
-      ];
+      // Lift the whole tile as a single surface. Its labels, focus ring and shadow
+      // all stay intact, including the columns at the edges of a narrow display.
+      frames = recipe?.frames ?? [{ translate: '0 -10px' }, { translate: '0 0' }];
     } else if (element instanceof SVGGeometryElement) {
-      // Emphasize the actual curve, preserving its shape and solid or dashed stroke.
       frames = [{ strokeWidth: `${Number.parseFloat(getComputedStyle(element).strokeWidth) + 2}px` }, {}];
     } else {
-      const highlight = { boxShadow: `inset 0 -3px 0 ${tint}` };
+      const tint = 'var(--mc-accent, var(--gold, var(--accent, currentColor)))';
+      const highlight = { boxShadow: `inset 0 -2px 0 ${tint}` };
       frames = [highlight, { ...highlight, offset: 0.35 }, {}];
     }
     const effect = element.animate(frames, {
-      id,
-      duration: entering ? 510 : 950,
-      delay: entering ? Math.min(index, 5) * 48 : 0,
-      easing: entering ? 'cubic-bezier(0.24, 0.65, 0.3, 1)' : 'ease-out',
-      fill: 'backwards'
+      duration: entering ? 400 : 900,
+      delay: entering ? Math.min(index, 5) * 24 : 0,
+      easing: entering ? 'cubic-bezier(.22,.68,.24,1)' : 'ease-out',
+      fill: 'backwards',
+      ...recipe?.timing,
+      id
     });
     playing.set(element, effect);
     activeEffects.add(effect);
