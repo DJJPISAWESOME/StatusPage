@@ -32,9 +32,9 @@ There are 32 services, each read from its provider's public status source (`src/
 
 Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status.io, the AWS Health feed, and RSS/Atom feeds from Azure, IBM, Fastly and Adobe. Every check runs on the server. The browser never contacts a provider directly.
 
-**US scope.** Status is scoped to the United States. A component, incident or region that names only places outside the US becomes a *notice* and does not change the service's state. Examples are a Quad9 notice for French users, Cloudflare data centers in India, or the AWS Middle East regions. Rerouted CDN points of presence are also notices. Text that names no place always counts.
+**US scope.** Status is scoped to the United States. A component, incident or region that names only places outside the US becomes a _notice_ and does not change the service's state. Examples are a Quad9 notice for French users, Cloudflare data centers in India, or the AWS Middle East regions. Rerouted CDN points of presence are also notices. Text that names no place always counts.
 
-**Honest failures.** A failed check keeps the last confirmed status for up to 15 minutes, labeled as a failed check. After that the service shows as *Unconfirmed*, never as operational. The failure message says what went wrong, such as a timeout, an HTTP status, an unexpected redirect, a size limit or a changed format.
+**Honest failures.** A failed check keeps the last confirmed status for up to 15 minutes, labeled as a failed check. After that the service shows as _Unconfirmed_, never as operational. The failure message says what went wrong, such as a timeout, an HTTP status, an unexpected redirect, a size limit or a changed format.
 
 ## Dashboard
 
@@ -58,13 +58,13 @@ Press **Board** to open it. The board is designed at 1920×1080 and scales up un
 
 Channels rotate every three minutes. Select a channel name to jump to it. **Next channel**, **Exit board**, **Sound alerts**, **Test alert**, **Test power** and **Test breaking** sit in a control bar that fades out when the mouse is idle. Reduced-motion settings turn off the animations.
 
-| Channel | What it shows |
-|---|---|
+| Channel      | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Services** | A verdict ("1 outage and 2 degraded services") above two views. **Layer stack:** the 32 services as chips in four layers, from Classroom apps down through Identity, devices & productivity and Cloud, CDN & email to Network & DNS; each chip has a 7-day history bar, and a layer with a problem lights up with a one-line summary. Layers show where trouble sits, not proven cause. **Spotlight:** one issue at a time with the provider's latest update quoted, its layer, how long it has been open, its stage, what it affects and when it was updated, plus a queue of the other issues. Below: coming maintenance, failed checks, problems resolved this week and notices outside the US. |
-| **Weather** | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI temperature outlook:** ECMWF AIFS vs NOAA AIGFS with a table of daily highs. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts, coast & sky:** NWS alerts, NOAA tides (Providence), Narragansett Bay waves, UV and sun times. |
-| **Power** | Appears only while the regional utility reports outages: Rhode Island Energy for RI, National Grid for MA and NY. It shows the official affected-customer count and the utility's outage map. A regional total is not proof that a particular address has lost power. |
-| **Network** | **Diagnostics** measured by the display itself: latency every 5 seconds (median, p95, jitter, loss), DNS over HTTPS timing for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and an event log. Then **Your ASNs**, **Upstream watch** and **North America**: RIPE RIS routing observations and Cloudflare Radar outage, route-leak and hijack reports for AS25710, AS32145 and AS402280. AS402280 is being launched; see [Network launch](#network-launch). There is no speed test. Routing detections do not prove customer impact. |
-| **News** | Two pages. **Tech front page** (*The Signal Desk*): a lead story, sections for AI, Security, Software updates and Industry, and a watch list that flags vendors you depend on along with the next Patch Tuesday. **National & Rhode Island**: top stories from national outlets, rotated so one outlet can't fill the list, and Rhode Island stories with the East Bay first. The ticker carries breaking news, tech, national and Rhode Island headlines. |
+| **Weather**  | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI temperature outlook:** ECMWF AIFS vs NOAA AIGFS with a table of daily highs. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts, coast & sky:** NWS alerts, NOAA tides (Providence), Narragansett Bay waves, UV and sun times.                                                                                                                                                                                                                                                                                                         |
+| **Power**    | Appears only while the regional utility reports outages: Rhode Island Energy for RI, National Grid for MA and NY. It shows the official affected-customer count and the utility's outage map. A regional total is not proof that a particular address has lost power.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Network**  | **Diagnostics** measured by the display itself: latency every 5 seconds (median, p95, jitter, loss), DNS over HTTPS timing for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and an event log. Then **Your ASNs**, **Upstream watch** and **North America**: RIPE RIS routing observations and Cloudflare Radar outage, route-leak and hijack reports for AS25710, AS32145 and AS402280. AS402280 is being launched; see [Network launch](#network-launch). There is no speed test. Routing detections do not prove customer impact.                                                                                                         |
+| **News**     | Two pages. **Tech front page** (_The Signal Desk_): a lead story, sections for AI, Security, Software updates and Industry, and a watch list that flags vendors you depend on along with the next Patch Tuesday. **National & Rhode Island**: top stories from national outlets, rotated so one outlet can't fill the list, and Rhode Island stories with the East Bay first. The ticker carries breaking news, tech, national and Rhode Island headlines.                                                                                                                                                                                                                                         |
 
 ### News sources
 
@@ -165,18 +165,18 @@ Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──S
 
 All routes are `GET` unless noted, and all are same-origin.
 
-| Route | Purpose |
-|---|---|
-| `/api/status`, `/api/live` (WebSocket) | Current snapshot; live updates |
-| `/api/history?days=1\|7\|30` | Observation intervals |
-| `/api/ping`, `/api/network`, `/api/location` | Latency and server time; edge/ASN/IP version; visitor location |
-| `/api/weather`, `/api/marine`, `/api/tides`, `/api/places` | Forecasts and alerts; waves; NOAA tides; place search |
-| `/api/power` | Regional utility outage totals |
-| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations |
-| `/api/network-route` | This browser's address block in BGP: origin AS, prefix and upstreams |
-| `/api/news` | News: tech front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major/ABC flags, and the latest ABC newscast |
-| `/api/radio` | Now-playing metadata |
-| `POST /api/webhooks/<service>` | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md)) |
+| Route                                                             | Purpose                                                                                                                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/status`, `/api/live` (WebSocket)                            | Current snapshot; live updates                                                                                                                                |
+| `/api/history?days=1\|7\|30`                                      | Observation intervals                                                                                                                                         |
+| `/api/ping`, `/api/network`, `/api/location`                      | Latency and server time; edge/ASN/IP version; visitor location                                                                                                |
+| `/api/weather`, `/api/marine`, `/api/tides`, `/api/places`        | Forecasts and alerts; waves; NOAA tides; place search                                                                                                         |
+| `/api/power`                                                      | Regional utility outage totals                                                                                                                                |
+| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations                                                                           |
+| `/api/network-route`                                              | This browser's address block in BGP: origin AS, prefix and upstreams                                                                                          |
+| `/api/news`                                                       | News: tech front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major/ABC flags, and the latest ABC newscast |
+| `/api/radio`                                                      | Now-playing metadata                                                                                                                                          |
+| `POST /api/webhooks/<service>`                                    | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                                                           |
 
 ## Run locally
 
@@ -215,13 +215,13 @@ If you later move to a local server, the UI is static and the API is one Worker.
 
 ## Configuration and secrets
 
-| Name | Type | Purpose |
-|---|---|---|
-| `WEATHER_CONTACT` | var | Contact URL sent to NWS in the User-Agent |
-| `WEBHOOK_SERVICES` | var | Comma-separated service ids updated by webhook (a matching secret of 32+ characters is required). They are re-checked hourly instead of every 5 minutes. |
-| `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS` | secret | Webhook HMAC secrets and Statuspage callback tokens ([docs/WEBHOOKS.md](docs/WEBHOOKS.md)) |
-| `RADAR_API_TOKEN` | secret | Cloudflare Radar read token for the Network channel; without it, Radar feeds show as unavailable |
-| `OPEN_METEO_API_KEY` | secret | Only for commercial Open-Meteo use, since the free endpoint is non-commercial |
+| Name                                   | Type   | Purpose                                                                                                                                                  |
+| -------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WEATHER_CONTACT`                      | var    | Contact URL sent to NWS in the User-Agent                                                                                                                |
+| `WEBHOOK_SERVICES`                     | var    | Comma-separated service ids updated by webhook (a matching secret of 32+ characters is required). They are re-checked hourly instead of every 5 minutes. |
+| `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS` | secret | Webhook HMAC secrets and Statuspage callback tokens ([docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                               |
+| `RADAR_API_TOKEN`                      | secret | Cloudflare Radar read token for the Network channel; without it, Radar feeds show as unavailable                                                         |
+| `OPEN_METEO_API_KEY`                   | secret | Only for commercial Open-Meteo use, since the free endpoint is non-commercial                                                                            |
 
 Set secrets with `npx wrangler secret put <NAME>`. Never put them in Pages variables or in client code.
 
@@ -266,23 +266,23 @@ CI (`.github/workflows/quality.yml`) runs the backend checks plus the browser su
 
 ## Source map
 
-| Path | Purpose |
-|---|---|
-| `src/worker.js`, `security.js` | Routes, validation, rate limiting, upstream fetching, signatures |
-| `src/hub.js`, `history.js` | StatusHub collector, hold logic, WebSockets, SQL history |
-| `src/catalog.js`, `providers.js`, `relevance.js` | Service list, provider parsers, US relevance rules |
-| `src/news.js` | Tech-news feeds, categories, breaking detection, Patch Tuesday |
-| `src/bgp.js` | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation |
-| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js` | Weather, tides and marine data; utility outages; radio metadata; RIPE and Radar |
-| `functions/api/[[path]].js` | Pages-to-Worker forwarding |
-| `public/app.js`, `enhancements.js`, `preferences.js`, `policy.js` | Dashboard UI, settings and notification policy |
-| `public/dashboard-extras.js`, `news-desk.js` | Dashboard breaking news, News, weather extras, diagnostics and network watch; shared vendor mapping |
-| `public/easter-train.js` | The train Easter egg |
-| `public/tv.js`, `mission-control.css`, `tv.css` | Board channels, rotation and theme |
-| `public/board-services.js`, `board-weather.js`, `board-status.js` | Board data shaping |
-| `public/board-alerts.js`, `board-sound.js`, `board-newscast.js` | Status tones, the breaking sounder and speech, the ABC newscast, radio muting, schedule |
-| `public/diagnostics.js`, `network-*.js`, `power-map.js` | Network diagnostics, network-watch pages, power map |
-| `public/radio-player.js`, `radio-control.js`, `stations.js` | Stream recovery, volume and ducking, stations |
-| `public/_headers` | CSP and security headers |
-| `test/`, `scripts/` | Unit tests, fixtures, preview server, runtime/browser/live checks |
-| `docs/WEBHOOKS.md`, `docs/network-relevance.md` | Webhook setup; which network reports the Board shows and why |
+| Path                                                              | Purpose                                                                                             |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/worker.js`, `security.js`                                    | Routes, validation, rate limiting, upstream fetching, signatures                                    |
+| `src/hub.js`, `history.js`                                        | StatusHub collector, hold logic, WebSockets, SQL history                                            |
+| `src/catalog.js`, `providers.js`, `relevance.js`                  | Service list, provider parsers, US relevance rules                                                  |
+| `src/news.js`                                                     | Tech-news feeds, categories, breaking detection, Patch Tuesday                                      |
+| `src/bgp.js`                                                      | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                            |
+| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`      | Weather, tides and marine data; utility outages; radio metadata; RIPE and Radar                     |
+| `functions/api/[[path]].js`                                       | Pages-to-Worker forwarding                                                                          |
+| `public/app.js`, `enhancements.js`, `preferences.js`, `policy.js` | Dashboard UI, settings and notification policy                                                      |
+| `public/dashboard-extras.js`, `news-desk.js`                      | Dashboard breaking news, News, weather extras, diagnostics and network watch; shared vendor mapping |
+| `public/easter-train.js`                                          | The train Easter egg                                                                                |
+| `public/tv.js`, `mission-control.css`, `tv.css`                   | Board channels, rotation and theme                                                                  |
+| `public/board-services.js`, `board-weather.js`, `board-status.js` | Board data shaping                                                                                  |
+| `public/board-alerts.js`, `board-sound.js`, `board-newscast.js`   | Status tones, the breaking sounder and speech, the ABC newscast, radio muting, schedule             |
+| `public/diagnostics.js`, `network-*.js`, `power-map.js`           | Network diagnostics, network-watch pages, power map                                                 |
+| `public/radio-player.js`, `radio-control.js`, `stations.js`       | Stream recovery, volume and ducking, stations                                                       |
+| `public/_headers`                                                 | CSP and security headers                                                                            |
+| `test/`, `scripts/`                                               | Unit tests, fixtures, preview server, runtime/browser/live checks                                   |
+| `docs/WEBHOOKS.md`, `docs/network-relevance.md`                   | Webhook setup; which network reports the Board shows and why                                        |

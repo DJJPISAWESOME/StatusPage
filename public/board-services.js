@@ -2,16 +2,25 @@ import { boardStatus } from './board-status.js';
 
 export function servicePages(services, size, now = Date.now()) {
   const priority = ['outage', 'degraded', 'maintenance', 'operational', 'unknown'];
-  const sorted = [...services].sort((a, b) => priority.indexOf(boardStatus(a, now)) - priority.indexOf(boardStatus(b, now)) || a.name.localeCompare(b.name));
+  const sorted = [...services].sort(
+    (a, b) =>
+      priority.indexOf(boardStatus(a, now)) - priority.indexOf(boardStatus(b, now)) ||
+      a.name.localeCompare(b.name)
+  );
   const known = sorted.filter(service => boardStatus(service, now) !== 'unknown');
   const unknown = sorted.filter(service => boardStatus(service, now) === 'unknown');
   const pages = [];
   // Unconfirmed services get their own final page(s), never omitted or crowded.
-  for (const group of [known, unknown]) for (let i = 0; i < group.length; i += size) pages.push(group.slice(i, i + size));
+  for (const group of [known, unknown])
+    for (let i = 0; i < group.length; i += size) pages.push(group.slice(i, i + size));
   return pages.length ? pages : [[]];
 }
 export const servicePageDuration = (duration, pages) => duration / (Math.max(1, pages) * 4);
-export const serviceSlot = (elapsed, duration, pages) => Math.min(Math.max(1, pages) * 4 - 1, Math.max(0, Math.floor(elapsed / servicePageDuration(duration, pages))));
+export const serviceSlot = (elapsed, duration, pages) =>
+  Math.min(
+    Math.max(1, pages) * 4 - 1,
+    Math.max(0, Math.floor(elapsed / servicePageDuration(duration, pages)))
+  );
 
 const ISSUE_ORDER = ['outage', 'degraded', 'maintenance'];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -24,26 +33,57 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function boardSummary(services, now = Date.now()) {
   const list = services.map(service => ({ service, state: boardStatus(service, now) }));
   const count = state => list.filter(x => x.state === state).length;
-  const counts = { operational: count('operational'), degraded: count('degraded'), outage: count('outage'), maintenance: count('maintenance'), unknown: count('unknown') };
-  const issues = list.filter(x => ISSUE_ORDER.includes(x.state))
-    .sort((a, b) => ISSUE_ORDER.indexOf(a.state) - ISSUE_ORDER.indexOf(b.state) || a.service.name.localeCompare(b.service.name));
+  const counts = {
+    operational: count('operational'),
+    degraded: count('degraded'),
+    outage: count('outage'),
+    maintenance: count('maintenance'),
+    unknown: count('unknown')
+  };
+  const issues = list
+    .filter(x => ISSUE_ORDER.includes(x.state))
+    .sort(
+      (a, b) =>
+        ISSUE_ORDER.indexOf(a.state) - ISSUE_ORDER.indexOf(b.state) ||
+        a.service.name.localeCompare(b.service.name)
+    );
   const unconfirmed = list.filter(x => x.state === 'unknown');
   const held = list.filter(x => x.service.held && x.state !== 'unknown');
-  const upcoming = services.flatMap(service => (service.upcoming || []).map(item => ({ service, item })))
-    .sort((a, b) => Date.parse(a.item.scheduledFor || a.item.startedAt) - Date.parse(b.item.scheduledFor || b.item.startedAt));
+  const upcoming = services
+    .flatMap(service => (service.upcoming || []).map(item => ({ service, item })))
+    .sort(
+      (a, b) =>
+        Date.parse(a.item.scheduledFor || a.item.startedAt) -
+        Date.parse(b.item.scheduledFor || b.item.startedAt)
+    );
   const notices = services.flatMap(service => (service.notices || []).map(item => ({ service, item })));
   const problems = counts.outage + counts.degraded;
-  const verdict = !services.length ? { tone: 'unknown', title: 'Connecting to the status feed…' }
-    : counts.outage ? { tone: 'outage', title: `${plural(counts.outage, 'outage')}${counts.degraded ? ` and ${plural(counts.degraded, 'degraded service')}` : ''}` }
-    : counts.degraded ? { tone: 'degraded', title: `${plural(counts.degraded, 'service')} degraded` }
-    : counts.maintenance ? { tone: 'maintenance', title: `All clear · ${plural(counts.maintenance, 'service')} in maintenance` }
-    : counts.unknown === services.length ? { tone: 'unknown', title: 'Status can’t be confirmed right now' }
-    : counts.unknown ? { tone: 'unknown', title: `No known issues · ${counts.unknown} unconfirmed` }
-    : { tone: 'operational', title: 'All services operational' };
-  verdict.detail = !services.length ? '' : counts.unknown === services.length ? 'No service has a recent successful check. The dashboard may have lost its connection to the status feed.'
-    : problems || counts.maintenance
-    ? `${counts.operational} of ${services.length} operational for US users`
-    : `${counts.operational} of ${services.length} services confirmed operational${counts.unknown ? '' : ' · issues outside the US are listed as notices'}`;
+  const verdict = !services.length
+    ? { tone: 'unknown', title: 'Connecting to the status feed…' }
+    : counts.outage
+      ? {
+          tone: 'outage',
+          title: `${plural(counts.outage, 'outage')}${counts.degraded ? ` and ${plural(counts.degraded, 'degraded service')}` : ''}`
+        }
+      : counts.degraded
+        ? { tone: 'degraded', title: `${plural(counts.degraded, 'service')} degraded` }
+        : counts.maintenance
+          ? {
+              tone: 'maintenance',
+              title: `All clear · ${plural(counts.maintenance, 'service')} in maintenance`
+            }
+          : counts.unknown === services.length
+            ? { tone: 'unknown', title: 'Status can’t be confirmed right now' }
+            : counts.unknown
+              ? { tone: 'unknown', title: `No known issues · ${counts.unknown} unconfirmed` }
+              : { tone: 'operational', title: 'All services operational' };
+  verdict.detail = !services.length
+    ? ''
+    : counts.unknown === services.length
+      ? 'No service has a recent successful check. The dashboard may have lost its connection to the status feed.'
+      : problems || counts.maintenance
+        ? `${counts.operational} of ${services.length} operational for US users`
+        : `${counts.operational} of ${services.length} services confirmed operational${counts.unknown ? '' : ' · issues outside the US are listed as notices'}`;
   return { counts, issues, unconfirmed, held, upcoming, notices, verdict, total: services.length };
 }
 
@@ -75,21 +115,71 @@ export function until(value, now = Date.now(), timeZone) {
   if (ms < 3600000) return `in ${Math.max(1, Math.round(ms / 60000))} min`;
   if (ms < 12 * 3600000) return `in ${Math.round(ms / 3600000)} h`;
   // A bare weekday is ambiguous a week or more out, so add the date.
-  return new Date(time).toLocaleString([], { weekday: 'short', ...(ms > 6 * 86400000 ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
+  return new Date(time).toLocaleString([], {
+    weekday: 'short',
+    ...(ms > 6 * 86400000 ? { month: 'short', day: 'numeric' } : {}),
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(timeZone ? { timeZone } : {})
+  });
 }
 
 // The Services channel's layer stack, top to bottom: what people use down to how traffic
 // leaves the building. A layer shows where trouble sits, not proven cause: Signal does not
 // know which apps run on which cloud or CDN.
 export const LAYERS = Object.freeze([
-  { id: 'apps', name: 'Classroom apps', detail: 'What students and teachers use', ids: ['i-ready', 'hmh', 'follett', 'incidentiq', 'clever', 'seesaw', 'imagine-learning', 'finalsite'] },
-  { id: 'identity', name: 'Identity, devices & productivity', detail: 'Sign-in, device management, mail and docs', ids: ['jamf', 'duo', 'adobe-cc', 'google-workspace', 'apple-services', 'apple-developer', 'openai', 'dexcom'] },
-  { id: 'cloud', name: 'Cloud, CDN & email', detail: 'Where apps are hosted and delivered from', ids: ['aws', 'azure', 'google-cloud', 'oracle-cloud', 'ibm-cloud', 'akamai', 'fastly', 'bunny-net', 'cachefly', 'mimecast', 'wasabi'] },
-  { id: 'network', name: 'Network & DNS', detail: 'How traffic leaves the building', ids: ['cloudflare', 'tailscale', 'quad9', 'dnsfilter', 'meraki'] }
+  {
+    id: 'apps',
+    name: 'Classroom apps',
+    detail: 'What students and teachers use',
+    ids: ['i-ready', 'hmh', 'follett', 'incidentiq', 'clever', 'seesaw', 'imagine-learning', 'finalsite']
+  },
+  {
+    id: 'identity',
+    name: 'Identity, devices & productivity',
+    detail: 'Sign-in, device management, mail and docs',
+    ids: [
+      'jamf',
+      'duo',
+      'adobe-cc',
+      'google-workspace',
+      'apple-services',
+      'apple-developer',
+      'openai',
+      'dexcom'
+    ]
+  },
+  {
+    id: 'cloud',
+    name: 'Cloud, CDN & email',
+    detail: 'Where apps are hosted and delivered from',
+    ids: [
+      'aws',
+      'azure',
+      'google-cloud',
+      'oracle-cloud',
+      'ibm-cloud',
+      'akamai',
+      'fastly',
+      'bunny-net',
+      'cachefly',
+      'mimecast',
+      'wasabi'
+    ]
+  },
+  {
+    id: 'network',
+    name: 'Network & DNS',
+    detail: 'How traffic leaves the building',
+    ids: ['cloudflare', 'tailscale', 'quad9', 'dnsfilter', 'meraki']
+  }
 ]);
 /** The layer a service belongs to; services not listed fall back by catalog category. */
 export function layerOf(service) {
-  return LAYERS.find(layer => layer.ids.includes(service.id)) || LAYERS[service.category === 'infrastructure' ? 2 : 1];
+  return (
+    LAYERS.find(layer => layer.ids.includes(service.id)) ||
+    LAYERS[service.category === 'infrastructure' ? 2 : 1]
+  );
 }
 /** Services grouped by layer, in layer order, each layer keeping the catalog's order. */
 export function servicesByLayer(services) {
@@ -101,5 +191,5 @@ export function elapsed(value, now = Date.now()) {
   if (!Number.isFinite(minutes) || minutes < 0) return null;
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-  return `${Math.floor(minutes / 1440)}d ${Math.floor(minutes % 1440 / 60)}h`;
+  return `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`;
 }

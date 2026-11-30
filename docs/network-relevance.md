@@ -16,10 +16,10 @@ The 24-hour/six-hour windows and context caps are display policy, not provider s
 
 Recorded production snapshot: **2026-10-01 13:12:44 UTC**, seven-day window ending **13:10 UTC**. All continuations succeeded. Global counts: 5 outage annotations, 1,655 leaks, 230 high-confidence potential hijacks, **1,890 total**. This is later than the original 12:45 investigation and must not be confused with its 852-record regional count.
 
-| View | Before | Proposed |
-| --- | ---: | ---: |
-| North America | 853 reports, 214 four-card pages | 2 reports, one page |
-| Upstream watch | 212 reports, 106 two-card pages | 2 reports, one page |
+| View           |                           Before |            Proposed |
+| -------------- | -------------------------------: | ------------------: |
+| North America  | 853 reports, 214 four-card pages | 2 reports, one page |
+| Upstream watch |  212 reports, 106 two-card pages | 2 reports, one page |
 
 Classification across all source reports: **1,224** ended/stale/no-ongoing historical reports; **574** unrelated ongoing reports; **90** ongoing reports where an upstream appeared only in the transit segment; **2** retained role-qualified recent detections. There were no direct watched-ASN reports in this snapshot. No context was omitted by the cap in this case.
 

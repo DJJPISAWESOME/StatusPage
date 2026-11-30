@@ -18,16 +18,33 @@ export function newscastDue(news, { now = Date.now(), played = [] } = {}) {
   if (!cast?.audio || played.includes(cast.audio)) return null;
   const published = Date.parse(cast.publishedAt);
   if (!Number.isFinite(published) || published < slotStart(now) || now - published > 20 * 60000) return null;
-  const story = (news.breaking || []).find(item => item.major && item.abc && ['national', 'tech'].includes(item.desk) && now - Date.parse(item.publishedAt) < 3 * 3600000);
+  const story = (news.breaking || []).find(
+    item =>
+      item.major &&
+      item.abc &&
+      ['national', 'tech'].includes(item.desk) &&
+      now - Date.parse(item.publishedAt) < 3 * 3600000
+  );
   return story ? { ...cast, story } : null;
 }
 
 /** Remembers played newscasts in this browser so a reload doesn't replay one. */
 export function createNewscastLog(storage = globalThis.localStorage) {
   let played = [];
-  try { played = JSON.parse(storage?.getItem('signal:newscasts-played') || '[]').filter(x => typeof x === 'string').slice(-20); } catch {}
+  try {
+    played = JSON.parse(storage?.getItem('signal:newscasts-played') || '[]')
+      .filter(x => typeof x === 'string')
+      .slice(-20);
+  } catch {}
   return {
-    get played() { return played; },
-    remember(url) { played = [...played.filter(x => x !== url), url].slice(-20); try { storage?.setItem('signal:newscasts-played', JSON.stringify(played)); } catch {} }
+    get played() {
+      return played;
+    },
+    remember(url) {
+      played = [...played.filter(x => x !== url), url].slice(-20);
+      try {
+        storage?.setItem('signal:newscasts-played', JSON.stringify(played));
+      } catch {}
+    }
   };
 }
