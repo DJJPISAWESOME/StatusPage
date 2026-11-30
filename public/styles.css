@@ -2158,7 +2158,6 @@ body[data-density='compact'] .panel {
 }
 @keyframes help-page-in {
   from {
-    opacity: 0.7;
     translate: 0 5px;
   }
 }

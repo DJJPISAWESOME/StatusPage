@@ -1,4 +1,4 @@
-// Keep the displayed reading exact. A brief tint marks an update without moving the text.
+// Mark live changes without moving text or changing its contrast.
 const activeEffects = new Set();
 let preference;
 
@@ -23,21 +23,16 @@ export function createPageMotion(root) {
   function animate(element, id, index = 0) {
     if (!root.contains(element) || !element.animate || !element.getClientRects().length) return;
     playing.get(element)?.cancel();
-    const style = getComputedStyle(element);
-    const opacity = Number(style.opacity);
     const entering = id === 'page-enter';
     const tint = 'var(--mc-accent, var(--gold, var(--accent, currentColor)))';
     let from;
     // Stay inside the final bounds even when the last row meets a scroll container's edge.
-    if (entering) from = { opacity: opacity * 0.65, scale: '0.992' };
+    if (entering) from = { scale: '0.985' };
     else if (element instanceof SVGGeometryElement) {
       // Emphasize the actual curve, preserving its shape and solid or dashed stroke.
-      from = { strokeWidth: `${Number.parseFloat(style.strokeWidth) + 1.5}px` };
+      from = { strokeWidth: `${Number.parseFloat(getComputedStyle(element).strokeWidth) + 1.5}px` };
     } else {
-      from = {
-        opacity: opacity * 0.82,
-        backgroundColor: `color-mix(in srgb, ${tint} 20%, ${style.backgroundColor})`
-      };
+      from = { boxShadow: `inset 0 -2px 0 ${tint}` };
     }
     const effect = element.animate([from, {}], {
       id,
