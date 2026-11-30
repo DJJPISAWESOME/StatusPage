@@ -1922,7 +1922,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-height: 850px) and (min-width: 1101px) {
+@media (max-height: 950px) and (min-width: 1101px) {
   .tv-board[data-scene='network'][data-network-page='0'] .tv-content,
   .tv-board[data-scene='weather'][data-weather-page='3'] .tv-content {
     padding-block: 8px;
