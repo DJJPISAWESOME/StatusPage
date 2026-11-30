@@ -1029,7 +1029,9 @@ function retireApp() {
 async function applyUpdate(version) {
   const reload = async () => {
     const board = document.body.classList.contains('board-mode');
-    if (recovery.active && !audio.paused) {
+    // Hot swap whenever the radio is on, even mid-reconnect: a reload would lose the
+    // permission to play without a click, while the swapped-in copy can reconnect by itself.
+    if (recovery.active) {
       try {
         await hotSwap({ version, retire: retireApp, handoff: { radio: true, board } });
         return;

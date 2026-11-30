@@ -171,7 +171,7 @@ Every open dashboard and board checks `version.json` every 5 minutes and wheneve
 
 - **A hidden tab** updates at once.
 - **A visible page** shows "A new version of Signal is ready" and updates 30 seconds later. If the Board is playing the breaking-news sounder or a newscast, it waits for that to finish, up to 5 minutes.
-- **While the radio plays**, the page is not reloaded at all. It is updated in place (`public/hot-swap.js`) and the music keeps playing:
+- **While the radio is on** (playing or reconnecting), the page is not reloaded at all. It is updated in place (`public/hot-swap.js`) and the music keeps playing:
   1. The new page and its styles are fetched and loaded beside the old ones.
   2. The old copy of the app is retired (`public/lifetime.js`): its timers are cleared, its listeners removed and its API calls stop settling.
   3. The new markup replaces the old around the same `<audio>` element, which never leaves the page.
