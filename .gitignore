@@ -6,3 +6,6 @@ node_modules/
 artifacts/
 # Written by npm run build; connected pages reload when it changes.
 public/version.json
+server/target/
+server/data/
+server/signal.toml
