@@ -240,13 +240,23 @@ function parseAws(service, d) {
   return { status: states.length ? worst(states) : 'operational', incidents: incidents.slice(0, 8), notices: notices.slice(0, 6) };
 }
 
+/**
+ * Apple's status feed has been served both as plain JSON and wrapped in a JSONP callback.
+ * Unwrap only a real callback (a name followed by "(" at the very start): service names such
+ * as "iCloud Web Apps (iCloud.com)" contain parentheses too.
+ */
+export function unwrapCallback(text) {
+  if (text.startsWith('{') || text.startsWith('[')) return text;
+  const call = /^[A-Za-z_$][\w$.]*\s*\(/.exec(text);
+  const close = text.lastIndexOf(')');
+  return call && close > call[0].length ? text.slice(call[0].length, close) : text;
+}
+
 export function parseProvider(service, raw, now = Date.now()) {
   let d;
   if (!['rss', 'statusio-html', 'azure-rss', 'ibm-rss', 'fastly-rss'].includes(service.parser)) {
-    // Apple wraps its JSON in a callback; slice between the first ( and last ) without a regex.
-    const open = raw.indexOf('('), close = raw.lastIndexOf(')');
-    const content = service.parser === 'apple' && open >= 0 && close > open ? raw.slice(open + 1, close) : raw;
-    d = JSON.parse(content.replace(/^\uFEFF/, ''));
+    const text = raw.replace(/^\uFEFF/, '').trim();
+    d = JSON.parse(service.parser === 'apple' ? unwrapCallback(text) : text);
   }
   if (service.parser === 'statuspage') return parseStatuspage(service, d, now);
   if (service.parser === 'google') return parseGoogle(service, d);

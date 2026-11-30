@@ -146,3 +146,15 @@ test('Adobe product histories ignore dismissed events and identify active Creati
  events.incidentEvent.incidents.a.products.ps.history[3]={status:'Open',operationsImpact:'Availability'};
  const result=await collectService(service,fetcher);assert.equal(result.status,'degraded');assert.equal(result.incidents[0].title,'Photoshop');
 });
+
+test('Apple feed parses as plain JSON or JSONP, even with parentheses in service names', async () => {
+ const { parseProvider, unwrapCallback } = await import('../src/providers.js');
+ const { SERVICES } = await import('../src/catalog.js');
+ const apple = SERVICES.find(s => s.id === 'apple-services');
+ const body = '{"drMessage":null,"services":[{"serviceName":"iCloud Web Apps (iCloud.com)","redirectUrl":null,"events":[]},{"serviceName":"Weather","events":[]}],"drpost":false}';
+ assert.equal(parseProvider(apple, body).status, 'operational');
+ assert.equal(parseProvider(apple, `jsonCallback(${body});`).status, 'operational');
+ assert.equal(parseProvider(apple, `﻿  ${body}\n`).status, 'operational');
+ assert.equal(unwrapCallback('cb.x ( {"a":"(b)"} );'), ' {"a":"(b)"} ');
+ assert.throws(() => parseProvider(apple, '<html>(maintenance)</html>'));
+});
