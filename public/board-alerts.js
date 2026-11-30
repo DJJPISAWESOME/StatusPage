@@ -16,8 +16,13 @@ export function preferredAlertVoice(voices=[]){
 // full D-major final chord. Brass and strings are doubled, detuned saw waves through filters.
 const BEAT=60/132;
 const NOTE={G1:49,A1:55,D2:73.4,G2:98,A2:110,B2:123.5,D3:146.8,E3:164.8,G3:196,A3:220,B3:246.9,Cs4:277.2,D4:293.7,E4:329.6,Fs4:370,G4:392,A4:440,D5:587.3,Fs3:185};
-const brass=(frequency,at,length,peak,sweep=[500,3400,.06])=>[-6,6].map(detune=>({frequency,detune,at,length,type:'sawtooth',peak,attack:.025,sweep}));
-const pad=(notes,beat,beats,peak=.032)=>notes.flatMap(n=>brass(NOTE[n],beat*BEAT,beats*BEAT+.15,peak,[250,1500,.3]));
+// Brass: three detuned saws whose filter blooms open on the attack and settles, like a real
+// section, plus a soft sub-octave for body. `bright` is the filter peak; `pan` places it.
+const brass=(frequency,at,length,peak,{bright=3400,pan=0,vibrato=0,attack=.025}={})=>[
+  ...[-7,0,7].map(detune=>({frequency,detune,at,length,type:'sawtooth',peak:peak*.8,attack,sweep:[bright*.16,bright,.07,bright*.55],q:.9,pan,vibrato})),
+  ...(frequency>140?[{frequency:frequency/2,at,length,type:'square',peak:peak*.22,attack:attack*1.5,sweep:[180,800,.1,520],pan}]:[])
+];
+const pad=(notes,beat,beats,peak=.03)=>notes.flatMap((n,i)=>brass(NOTE[n],beat*BEAT,beats*BEAT+.15,peak,{bright:1600,pan:(i-1)*.25,attack:.06}));
 // The fanfare: [note, beat, length in beats].
 const MELODY=[['A3',0,.75],['D4',.75,.25],['E4',1,.5],['Fs4',1.5,.5],['A4',2,1.5],['G4',3.5,.5],['Fs4',4,.5],['E4',4.5,.5],['D4',5,.5],['E4',5.5,.5],['Fs4',6,.75],['A4',6.75,.25],['D5',7,1]];
 // Harmony by beat: D (0-4), G (4-6), A (6-8), then the final D.
@@ -25,50 +30,78 @@ const HARMONY=[[0,4,['D3','A3','Fs3']],[4,2,['G2','D3','B3']],[6,2,['A2','E3','C
 // Staccato strings: sixteenths on each chord's root and fifth.
 const STRINGS=HARMONY.flatMap(([from,beats,[root,fifth]])=>Array.from({length:beats*4},(_,i)=>{
   const frequency=NOTE[i%4===2?fifth:root]*2;
-  return [-5,5].map(detune=>({frequency,detune,at:(from+i/4)*BEAT,length:.09,type:'sawtooth',peak:i%4===0?.03:.02,attack:.005,sweep:[1800,1100,.08]}));
+  // Violins on the left, violas on the right; a warm filter keeps the bow strokes from buzzing.
+  return [[-8,-.35],[8,.35]].map(([detune,pan])=>({frequency,detune,at:(from+i/4)*BEAT,length:.1,type:'sawtooth',peak:i%4===0?.032:.022,attack:.006,sweep:[2600,1300,.07],q:.7,pan}));
 }).flat());
-const TIMPANI=[[0,'D2'],[2,'D2'],[4,'G1'],[6,'A1']].map(([beat,n])=>({frequency:NOTE[n],glide:1.5,at:beat*BEAT,length:.8,type:'sine',peak:.55,attack:.004}));
-const ROLL=Array.from({length:8},(_,i)=>({frequency:NOTE.D2,at:(7+i/8)*BEAT,length:.12,type:'sine',peak:.12+i*.045,attack:.003}));
+// Timpani: the drum's pitch settles after the stroke, with its overtone and a felt-mallet thump.
+const timpani=(frequency,at,peak=.55,length=.9)=>[
+  {frequency,glide:1.12,glideTime:.12,at,length,type:'sine',peak,attack:.003,pan:-.08},
+  {frequency:frequency*1.5,glide:1.08,glideTime:.1,at,length:length*.5,type:'sine',peak:peak*.28,attack:.003,pan:-.08},
+  {type:'noise',at,length:.09,peak:peak*.45,attack:.001,sweep:[700,140,.06],pan:-.08}
+];
+const TIMPANI=[[0,'D2'],[2,'D2'],[4,'G1'],[6,'A1']].flatMap(([beat,n])=>timpani(NOTE[n],beat*BEAT));
+const ROLL=Array.from({length:8},(_,i)=>timpani(NOTE.D2,(7+i/8)*BEAT,.1+i*.04,.16)).flat();
 const END=8*BEAT;
 export const STINGS={
   full:[
-    ...MELODY.flatMap(([n,beat,beats])=>[...brass(NOTE[n],beat*BEAT,beats*BEAT+.06,.07),{frequency:NOTE[n]*2,at:beat*BEAT,length:beats*BEAT+.05,type:'triangle',peak:.028,attack:.02}]),
+    // The trumpets carry the fanfare, slightly right of center, with vibrato on held notes.
+    ...MELODY.flatMap(([n,beat,beats])=>[...brass(NOTE[n],beat*BEAT,beats*BEAT+.06,.075,{bright:4200,pan:.15,vibrato:beats>=1?14:0,attack:.02}),{frequency:NOTE[n]*2,at:beat*BEAT,length:beats*BEAT+.05,type:'triangle',peak:.022,attack:.02,pan:.15}]),
     ...HARMONY.flatMap(([beat,beats,notes])=>pad(notes,beat,beats)),
     ...STRINGS,...TIMPANI,...ROLL,
     // Reverse cymbal into the final chord, then the crash.
-    {type:'noise',at:7*BEAT,length:BEAT+.02,peak:.04,attack:BEAT,sweep:[3000,9000,BEAT],highpass:true,hold:true},
-    ...['D2','A2','D3','Fs3','A3','D4','Fs4','A4'].flatMap(n=>brass(NOTE[n],END,2.1,.045,[400,3200,.2])),
-    {frequency:NOTE.D2,glide:1.6,at:END,length:1.8,type:'sine',peak:.7,attack:.004},
-    {type:'noise',at:END,length:1.7,peak:.14,attack:.005,sweep:[9000,5000,1.3],highpass:true},
-    {frequency:NOTE.D5*2,at:END,length:1.6,type:'triangle',peak:.04,attack:.01}
+    {type:'noise',at:7*BEAT,length:BEAT+.02,peak:.045,attack:BEAT,sweep:[3000,9000,BEAT],highpass:true,hold:true,pan:.3},
+    // The final chord, spread across the orchestra: low brass in the middle, horns and trumpets out wide.
+    ...['D2','A2','D3','Fs3','A3','D4','Fs4','A4'].flatMap((n,i)=>brass(NOTE[n],END,2.2,.045,{bright:3600,pan:i<3?0:(i%2?-.45:.45),vibrato:10,attack:.03})),
+    ...timpani(NOTE.D2,END,.75,1.9),
+    {type:'noise',at:END,length:1.8,peak:.15,attack:.005,sweep:[9000,5000,1.3],highpass:true,pan:.3},
+    {frequency:NOTE.D5*2,at:END,length:1.7,type:'triangle',peak:.035,attack:.01,pan:.2}
   ]
 };
 const noiseBuffers=new WeakMap();
 function noiseBuffer(ctx){let buffer=noiseBuffers.get(ctx);if(!buffer){buffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;noiseBuffers.set(ctx,buffer);}return buffer;}
 /** A compressor and makeup gain: the sounder is loud and punchy without clipping. */
-export function sounderBus(ctx,destination=ctx.destination){
-  const comp=ctx.createDynamicsCompressor(),gain=ctx.createGain(),limiter=ctx.createDynamicsCompressor(),out=ctx.createGain();
-  comp.threshold.value=-20;comp.knee.value=6;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.25;gain.gain.value=2.2;
-  // A fast limiter catches the impacts' transients; the output sits just under full scale.
-  limiter.threshold.value=-8;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.08;out.gain.value=.9;
-  comp.connect(gain);gain.connect(limiter);limiter.connect(out);out.connect(destination);return comp;
+// A synthesized concert-hall impulse: stereo noise with an exponential decay and a short
+// pre-delay, so the reverb blooms behind the attacks instead of smearing them.
+const impulses=new WeakMap();
+function hallImpulse(ctx,seconds=2.4,predelay=.025){
+  let impulse=impulses.get(ctx);if(impulse)return impulse;
+  const rate=ctx.sampleRate,length=Math.floor(rate*seconds);impulse=ctx.createBuffer(2,length,rate);
+  for(let channel=0;channel<2;channel++){const data=impulse.getChannelData(channel);let seed=channel?7:3;
+    for(let i=Math.floor(rate*predelay);i<length;i++){seed=(seed*16807)%2147483647;const t=i/length;data[i]=((seed/2147483647)*2-1)*Math.pow(1-t,3.2)*(t<.04?t/.04:1);}}
+  impulses.set(ctx,impulse);return impulse;
 }
-/** Schedules notes on an audio context; used by the Board and by the offline render. Returns the sources. */
+/** A compressor and makeup gain: the sounder is loud and punchy without clipping. */
+export function sounderBus(ctx,destination=ctx.destination){
+  const comp=ctx.createDynamicsCompressor(),gain=ctx.createGain(),limiter=ctx.createDynamicsCompressor(),out=ctx.createGain(),input=ctx.createGain();
+  comp.threshold.value=-20;comp.knee.value=6;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.25;gain.gain.value=2.2;
+  // A fast limiter catches the transients; the output sits just under full scale.
+  limiter.threshold.value=-8;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.08;out.gain.value=.78;
+  input.connect(comp);
+  // Hall reverb on a send, so the theme sounds like an orchestra in a room rather than dry synthesis.
+  if(ctx.createConvolver){try{const hall=ctx.createConvolver(),wet=ctx.createGain(),tone=ctx.createBiquadFilter();hall.buffer=hallImpulse(ctx);tone.type='lowpass';tone.frequency.value=5200;wet.gain.value=.32;input.connect(hall);hall.connect(tone);tone.connect(wet);wet.connect(comp);}catch{}}
+  comp.connect(gain);gain.connect(limiter);limiter.connect(out);out.connect(destination);return input;
+}
+/**
+ * Schedules notes on an audio context; used by the Board and by the offline render. Returns the
+ * sources. A note may set `pan` (-1 left to 1 right), `vibrato` (cents), and a `sweep` filter of
+ * [from, to, time] or [from, to, time, settle] where the filter blooms open and then settles.
+ */
 export function scheduleNotes(ctx,notes,destination,offset=.05){
   const sources=[];
   for(const note of notes){
-    const start=ctx.currentTime+offset+note.at,attack=note.attack||.015,gain=ctx.createGain();
+    const start=ctx.currentTime+offset+note.at,attack=note.attack||.015,gain=ctx.createGain(),extras=[];
     let source;
     if(note.type==='noise'){source=ctx.createBufferSource();source.buffer=noiseBuffer(ctx);source.loop=true;}
-    else{source=ctx.createOscillator();source.type=note.type;source.frequency.setValueAtTime(note.frequency*(note.glide||1),start);if(note.glide)source.frequency.exponentialRampToValueAtTime(note.frequency,start+.25);if(note.detune)source.detune.value=note.detune;}
+    else{source=ctx.createOscillator();source.type=note.type;source.frequency.setValueAtTime(note.frequency*(note.glide||1),start);if(note.glide)source.frequency.exponentialRampToValueAtTime(note.frequency,start+(note.glideTime||.25));if(note.detune)source.detune.value=note.detune;
+      if(note.vibrato&&note.length>.4){const lfo=ctx.createOscillator(),depth=ctx.createGain();lfo.frequency.value=5.2;depth.gain.setValueAtTime(0,start);depth.gain.linearRampToValueAtTime(note.vibrato,start+Math.min(.5,note.length*.5));lfo.connect(depth);depth.connect(source.detune);lfo.start(start);lfo.stop(start+note.length+.05);extras.push(lfo,depth);}}
     gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(note.peak,start+attack);
-    // `hold` keeps a steady level (a time tone) and then releases quickly; otherwise the note decays.
+    // `hold` keeps a steady level and then releases quickly; otherwise the note decays.
     if(note.hold){gain.gain.setValueAtTime(note.peak,start+note.length-.03);gain.gain.linearRampToValueAtTime(0,start+note.length);}else gain.gain.exponentialRampToValueAtTime(.0008,start+note.length);
-    let filter=null;
-    if(note.sweep){const [from,to,time]=note.sweep;filter=ctx.createBiquadFilter();filter.type=note.highpass?'highpass':'lowpass';filter.Q.value=1.1;filter.frequency.setValueAtTime(from,start);filter.frequency.exponentialRampToValueAtTime(to,start+time);source.connect(filter);filter.connect(gain);}
-    else source.connect(gain);
-    gain.connect(destination);source.start(start);source.stop(start+note.length+.05);
-    source.onended=()=>{source.disconnect();filter?.disconnect();gain.disconnect();};
+    let node=source;
+    if(note.sweep){const [from,to,time,settle]=note.sweep,filter=ctx.createBiquadFilter();filter.type=note.highpass?'highpass':'lowpass';filter.Q.value=note.q||1.1;filter.frequency.setValueAtTime(from,start);filter.frequency.exponentialRampToValueAtTime(to,start+time);if(settle)filter.frequency.exponentialRampToValueAtTime(settle,start+Math.max(time+.05,Math.min(note.length,time+.45)));node.connect(filter);node=filter;extras.push(filter);}
+    if(note.pan&&ctx.createStereoPanner){const panner=ctx.createStereoPanner();panner.pan.value=note.pan;node.connect(panner);node=panner;extras.push(panner);}
+    node.connect(gain);gain.connect(destination);source.start(start);source.stop(start+note.length+.05);
+    source.onended=()=>{source.disconnect();for(const x of extras)x.disconnect();gain.disconnect();};
     sources.push(source);
   }
   return sources;
