@@ -199,7 +199,11 @@ try {
     'services'
   );
   const serviceCards = page.locator('#tv-content .tv-service strong');
-  assert.equal(await serviceCards.count(), 4);
+  // Some engines switch to the physical display size when the Board enters fullscreen.
+  await page.waitForFunction(() => {
+    const perPage = innerWidth < 700 ? 4 : innerHeight < 850 ? 6 : 8;
+    return document.querySelectorAll('#tv-content .tv-service').length === perPage;
+  });
   const firstServices = await serviceCards.allTextContents();
   await page.getByRole('button', { name: 'Next service page' }).click();
   assert.notDeepEqual(await serviceCards.allTextContents(), firstServices);
