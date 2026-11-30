@@ -827,8 +827,10 @@ export function initTV({ api, setAudioDuck }) {
       if (!list.length) column.append(node('p', 'mc-none', 'No stories right now.'));
       for (const item of list.slice(0, 5)) {
         const story = node('div', `mc-story${item.home ? ' mc-home' : ''}`);
+        story.append(node('strong', '', item.title));
+        // A line or two of the feed's own summary makes the story readable from across the room.
+        if (item.summary) story.append(node('p', 'mc-story-summary', item.summary));
         story.append(
-          node('strong', '', item.title),
           node(
             'small',
             '',

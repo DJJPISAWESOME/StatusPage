@@ -2209,3 +2209,61 @@
     display: none;
   }
 }
+
+/* News, sized for reading across a room. */
+.tv-board .mc-section h3 {
+  font-size: clamp(18px, 1.25vw, 24px);
+}
+.tv-board .mc-story {
+  gap: 6px;
+  padding-bottom: 12px;
+}
+.tv-board .mc-story strong {
+  font-size: clamp(21px, 1.45vw, 28px);
+  line-height: 1.2;
+}
+.tv-board .mc-lead small,
+.tv-board .mc-story small {
+  font-size: clamp(14px, 0.95vw, 18px);
+}
+.tv-board .mc-lead p {
+  font-size: clamp(18px, 1.2vw, 23px);
+  line-height: 1.4;
+}
+.tv-board .mc-watch-item {
+  font-size: clamp(16px, 1.1vw, 21px);
+}
+.tv-board .mc-world-columns .mc-story {
+  gap: 8px;
+  padding-bottom: 16px;
+}
+.tv-board .mc-world-columns .mc-story strong {
+  font-size: clamp(24px, 1.8vw, 34px);
+  -webkit-line-clamp: 2;
+}
+.tv-board .mc-story-summary {
+  margin: 0;
+  font:
+    400 clamp(16px, 1.1vw, 21px) / 1.4 Inter,
+    system-ui,
+    sans-serif;
+  color: #3d372e;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tv-board .mc-world-columns .mc-story small {
+  font-size: clamp(15px, 1vw, 19px);
+}
+@media (max-height: 849px) and (min-width: 700px) {
+  .tv-board .mc-story strong {
+    font-size: 19px;
+  }
+  .tv-board .mc-world-columns .mc-story strong {
+    font-size: 22px;
+  }
+  .tv-board .mc-story-summary {
+    -webkit-line-clamp: 1;
+  }
+}
