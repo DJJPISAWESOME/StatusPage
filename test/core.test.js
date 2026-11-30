@@ -133,7 +133,6 @@ test('webhook mode requires configured credentials and does not accidentally dis
 test('radio metadata preserves apostrophes and normalizes station-specific song order',async()=>{
  const {parseRadioTitle}=await import('../src/radio.js');
  assert.deepEqual(parseRadioTitle("StreamTitle='Guns N’ Roses - Don't Cry';StreamUrl='';",{id:'river'}),{title:"Guns N’ Roses — Don't Cry",artist:'Guns N’ Roses',song:"Don't Cry"});
- assert.equal(parseRadioTitle("StreamTitle='Song - Artist';",{id:'x1023'}).title,'Artist — Song');
  assert.equal(parseRadioTitle("StreamTitle='Artist    -   Rock &amp; Roll';",{id:'wocn'}).title,'Artist — Rock & Roll');
 });
 test('Adobe product histories ignore dismissed events and identify active Creative Cloud products',async()=>{

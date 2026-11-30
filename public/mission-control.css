@@ -325,3 +325,14 @@
 /* Logo: the Signal mark beside the wordmark. */
 .tv-board .tv-brand{flex-direction:row;align-items:center;gap:12px}.tv-board .tv-brand-mark{width:46px;height:46px;flex:none;border-radius:12px}
 @media(max-width:1400px){.tv-board .tv-brand-mark{width:38px;height:38px}}
+/* News page 2: National and Rhode Island columns. */
+.tv-board .mc-world-columns{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;padding-top:12px;border-top:2px solid #16140f;overflow:hidden}
+.mc-world-national{--desk:#9f1239}.mc-world-local{--desk:#1d4ed8}
+.tv-board .mc-world-columns .mc-story strong{font-size:23px}
+.tv-board .mc-home small{color:#1d4ed8;font-weight:600}
+@media(max-width:1100px){.tv-board .mc-world-columns{grid-template-columns:minmax(0,1fr)}}
+/* ABC newscast on air: red panel with a Stop button. */
+.tv-notice-newscast{--notice-accent:#f87171}
+.tv-notice-newscast .tv-notice-icon{color:#f87171;animation:mc-pulse 1.6s ease-in-out infinite}
+.tv-newscast-stop{margin-top:16px;pointer-events:auto}
+#tv-notifications .tv-notice-newscast{pointer-events:auto}

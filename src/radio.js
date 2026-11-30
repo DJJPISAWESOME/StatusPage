@@ -6,7 +6,7 @@ export function parseRadioTitle(metadata,station){
  const title=raw.replace(/\s+\w[\w-]*="[^"]*".*$/s,'').replace(/&amp;/gi,'&').replace(/&#0*39;|&apos;/gi,"'").replace(/&quot;/gi,'"').replace(/\s+/g,' ').trim().slice(0,200);
  if(!title)return null;
  const parts=title.split(/\s+[-–—]\s+/);let artist=null,song=null;
- if(parts.length===2){[artist,song]=station.id==='x1023'?[parts[1],parts[0]]:parts;}
+ if(parts.length===2)[artist,song]=parts;
  return {title:artist&&song?`${artist} — ${song}`:title,artist,song};
 }
 // A bounded ICY read, only while a listener is playing. Audio itself never passes through this Worker.
@@ -22,7 +22,7 @@ export async function radioMetadata(id, fetcher = fetch, cache = globalThis.cach
       response = await fetcher(target, { headers: { 'Icy-MetaData': '1', Range: 'bytes=0-131071' }, signal: controller.signal, redirect: 'manual' });
       if (![301,302,303,307,308].includes(response.status)) break;
       const next = new URL(response.headers.get('Location'), target); await response.body?.cancel();
-      if (next.protocol !== 'https:' || !['aiir.com','streamtheworld.com','securenetsystems.net','revma.ihrhls.com','nebcoradio.com','stream.x1023.fm'].some(host => next.hostname === host || next.hostname.endsWith('.'+host))) throw Error('Unexpected stream redirect');
+      if (next.protocol !== 'https:' || !['aiir.com','streamtheworld.com','revma.ihrhls.com','nebcoradio.com'].some(host => next.hostname === host || next.hostname.endsWith('.'+host))) throw Error('Unexpected stream redirect');
       target = next.href;
     }
     if (!response.ok || !response.body) throw Error('Stream unavailable');

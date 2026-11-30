@@ -29,12 +29,12 @@ export function initDashboardExtras({ api, services = () => [], stateOf = s => s
   let news = null, watch = null, route = null, tides = null, newsTimer = null, watchTimer = null, diagOn = false, panelVisible = false;
   const visible = () => !document.hidden && !document.body.classList.contains('board-mode');
 
-  // ---- Tech news -------------------------------------------------------------------
+  // ---- News ------------------------------------------------------------------------
   function renderBreaking() {
     const box = $('breaking'), story = news && !news.error ? news.breaking?.[0] : null;
     $('nav-breaking').hidden = !story; box.hidden = !story;
     if (!story) { box.replaceChildren(); return; }
-    const head = el('div', 'breaking-head'); head.append(el('b', 'breaking-label', 'BREAKING'), storyLink(story, 'breaking-title'));
+    const head = el('div', 'breaking-head'); head.append(el('b', 'breaking-label', story.desk === 'local' ? 'BREAKING · RHODE ISLAND' : 'BREAKING'), storyLink(story, 'breaking-title'));
     box.replaceChildren(head, el('small', 'breaking-meta', storyMeta(story)));
     const related = relatedServices(story, services(), stateOf, labels);
     if (related.length) {
@@ -47,7 +47,7 @@ export function initDashboardExtras({ api, services = () => [], stateOf = s => s
     renderBreaking();
     const desk = $('news-desk');
     if (!news || news.error || !news.lead) {
-      desk.replaceChildren(el('p', 'x-note', !news ? 'Loading headlines…' : 'Tech news is unavailable right now. Feeds are retried every 15 minutes.'));
+      desk.replaceChildren(el('p', 'x-note', !news ? 'Loading headlines…' : 'News is unavailable right now. Feeds are retried every few minutes.'));
       $('news-updated').textContent = news ? 'Unavailable' : 'Loading'; return;
     }
     const top = el('div', 'news-top');
@@ -69,8 +69,15 @@ export function initDashboardExtras({ api, services = () => [], stateOf = s => s
       for (const item of list.slice(0, 4)) { const story = el('div', 'news-story'); story.append(storyLink(item), el('small', 'news-meta', storyMeta(item))); column.append(story); }
       sections.append(column);
     }
+    const world = el('div', 'news-world');
+    for (const [key, label, list] of [['national', 'National', news.national || []], ['local', 'Rhode Island', news.local || []]]) {
+      const column = el('section', `panel news-column news-${key}`); column.append(el('h3', '', label));
+      if (!list.length) column.append(el('p', 'x-note', 'No stories right now.'));
+      for (const item of list.slice(0, 5)) { const story = el('div', 'news-story'); story.append(storyLink(item), el('small', 'news-meta', [item.home ? 'East Bay' : null, item.source, item.publishedAt ? ago(item.publishedAt) : null].filter(Boolean).join(' · '))); column.append(story); }
+      world.append(column);
+    }
     const ok = (news.sources || []).filter(s => s.ok).length, failed = [...new Set((news.sources || []).filter(s => !s.ok).map(s => s.name))];
-    desk.replaceChildren(top, sections, el('p', 'fine-print', `${ok} of ${news.sources?.length || 0} sources${failed.length ? ` · unavailable: ${failed.join(', ')}` : ''}. Breaking stories come only from these official and news sources, never from service status.`));
+    desk.replaceChildren(top, sections, world, el('p', 'fine-print', `${ok} of ${news.sources?.length || 0} sources${failed.length ? ` · unavailable: ${failed.join(', ')}` : ''}. Breaking stories come only from these official and news sources, never from service status.`));
     $('news-updated').textContent = news.fetchedAt ? `Updated ${ago(news.fetchedAt)}` : 'Updated';
   }
   async function refreshNews() {
@@ -203,7 +210,7 @@ export function initDashboardExtras({ api, services = () => [], stateOf = s => s
     running = want; clearInterval(newsTimer); clearInterval(watchTimer); newsTimer = watchTimer = null;
     if (!want) return;
     void refreshNews(); void refreshWatch();
-    newsTimer = setInterval(refreshNews, 15 * 60000); watchTimer = setInterval(refreshWatch, 5 * 60000);
+    newsTimer = setInterval(refreshNews, 2 * 60000); watchTimer = setInterval(refreshWatch, 5 * 60000);
   }
   document.addEventListener('visibilitychange', schedule);
   new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });

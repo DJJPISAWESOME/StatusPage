@@ -5,6 +5,7 @@ import { WARREN, currentHour, localDayIndex, localConditions, weatherEffect, res
 import { renderNetworkWatch } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
 import { breakingMode, createBreakingGate } from './board-sound.js';
+import { newscastDue, createNewscastLog } from './board-newscast.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
 import { weatherInfo, weatherIcon } from './weather-icons.js';
@@ -30,7 +31,7 @@ export function initTV({ api, setAudioDuck }) {
   }
   for (const event of ['pointermove','pointerdown','keydown','focusin']) document.addEventListener(event,wake,{passive:true});
   const audio=$('audio');
-  const sound=createBoardAlerts({setDuckGain:setAudioDuck,button:$('tv-audio')});
+  const sound=createBoardAlerts({setDuckGain:setAudioDuck,button:$('tv-audio'),onNewscast:cast=>showNewscast(cast)});
   function radioState() { radio.dataset.playing=String(!audio.paused&&!audio.ended&&audio.readyState>=3); }
   for (const event of ['playing','pause','waiting','ended','emptied','error']) audio.addEventListener(event,radioState);
   const equalizer=node('div','tv-equalizer');equalizer.setAttribute('aria-hidden','true');for(let i=0;i<5;i++)equalizer.append(node('i',''));radio.append(equalizer);
@@ -229,14 +230,29 @@ export function initTV({ api, setAudioDuck }) {
   // The Signal Desk: tech news from /api/news. Breaking stories come only from official and
   // news sources; service outages are shown on the Services channel and in alerts instead.
   let news = null, newsVersion = 0, newsRefresh;
-  const breakingGate = createBreakingGate();
+  const breakingGate = createBreakingGate(), newscastLog = createNewscastLog();
+  // While ABC's newscast plays, an on-air panel names it, the story behind it, and offers Stop.
+  let newscastPanel = null;
+  function showNewscast(cast) {
+    newscastPanel?.remove(); newscastPanel = null;
+    if (!cast) return;
+    const panel = node('article', 'tv-notice tv-notice-newscast'); panel.dataset.status = 'newscast';
+    const heading = node('div', 'tv-notice-heading'), icon = node('span', 'tv-notice-icon', '●'); icon.setAttribute('aria-hidden', 'true');
+    const label = node('div', ''); label.append(node('span', 'tv-notice-kicker', 'ON AIR · RADIO MUTED'), node('strong', 'tv-notice-title', cast.source)); heading.append(icon, label); panel.append(heading);
+    const row = node('div', 'tv-notice-row'); row.append(node('strong', '', cast.title), node('span', '', `ABC News is covering: ${cast.story.title}`)); panel.append(row);
+    const stop = node('button', 'outline-button tv-newscast-stop', 'Stop newscast'); stop.type = 'button'; stop.onclick = () => sound.stopNewscast(); panel.append(stop);
+    $('tv-notifications').append(panel); newscastPanel = panel;
+  }
   async function refreshNews() {
     if (!active) return; const version = ++newsVersion;
     try {
       const data = await api('/api/news'); if (!active || version !== newsVersion) return; news = data;
-      // New breaking stories get the breaking sound, within quiet hours and limits.
-      const story = breakingGate.pick(news.breaking || []), mode = breakingMode();
+      // Only major breaking stories get the sounder, within sound hours and limits.
+      const story = breakingGate.pick((news.breaking || []).filter(item => item.major)), mode = breakingMode();
       if (story && mode !== 'silent') sound.breaking(story, mode);
+      // ABC News on the hour and half hour while ABC covers a major national or tech story.
+      const cast = newscastDue(news, { played: newscastLog.played });
+      if (cast && mode === 'full' && sound.newscast(cast)) newscastLog.remember(cast.audio);
     }
     catch { if (!active || version !== newsVersion) return; news = news && !news.error ? { ...news, refreshFailed: true } : { error: true }; }
     paintTicker(); if (sceneId === 'news') newsDesk();
@@ -248,17 +264,22 @@ export function initTV({ api, setAudioDuck }) {
     const ticker = $('tv-ticker'); ticker.replaceChildren();
     const urgent = news && !news.error ? news.breaking?.[0] : null;
     if (urgent) {
-      ticker.append(node('b', 'mc-breaking-label', 'BREAKING'), node('span', '', `${urgent.title} · ${urgent.source}`));
+      ticker.append(node('b', 'mc-breaking-label', urgent.desk === 'local' ? 'BREAKING · RI' : 'BREAKING'), node('span', '', `${urgent.title} · ${urgent.source}`));
       for (const related of relatedServices(urgent)) ticker.append(node('span', '', `Your status page · ${related.text}`));
     }
     const items = deskItems().filter(item => item.url !== urgent?.url);
     ticker.append(node('b', '', 'TECH NEWS'));
     if (!items.length && !urgent) { ticker.append(node('span', '', news?.error ? 'headlines unavailable right now' : 'loading headlines…')); return; }
     for (const item of items.slice(0, 6)) ticker.append(node('span', '', `${DESK[item.category]} · ${item.title}`));
+    for (const [label, list] of [['NATIONAL', news?.national], ['RHODE ISLAND', news?.local]]) {
+      const top = (list || []).filter(item => item.url !== urgent?.url).slice(0, 2);
+      if (top.length) { ticker.append(node('b', '', label)); for (const item of top) ticker.append(node('span', '', item.title)); }
+    }
   }
   const storyMeta = item => [item.source, item.publishedAt ? ago(item.publishedAt) : null, item.vendors?.length ? `Your vendor: ${item.vendors.join(', ')}` : null].filter(Boolean).join(' · ');
   function newsDesk() {
-    delete screen.dataset.conditions;
+    delete screen.dataset.conditions; screen.dataset.newsPage = String(newsPage);
+    if (newsPage === 1) { newsWorld(); return; }
     const paper = node('div', 'mc-paper');
     const masthead = node('header', 'tv-heading mc-masthead');
     masthead.append(node('h1', 'tv-title', 'The Signal Desk'), node('p', 'tv-subtitle', `Tech briefing for IT · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone })}`));
@@ -279,9 +300,28 @@ export function initTV({ api, setAudioDuck }) {
     deskFront(paper);
     content.replaceChildren(paper);
   }
+  // National and Rhode Island top stories, with any non-tech breaking story on top.
+  function newsWorld() {
+    const paper = node('div', 'mc-paper mc-world');
+    const masthead = node('header', 'tv-heading mc-masthead');
+    masthead.append(node('h1', 'tv-title', 'National & Rhode Island'), node('p', 'tv-subtitle', 'NPR · ABC · CBS · NBC · PBS · WPRI 12 · Rhode Island Current'));
+    paper.append(masthead);
+    const urgent = news && !news.error ? (news.breaking || []).find(item => item.desk !== 'tech') : null;
+    if (urgent) { const strip = node('div', 'mc-breaking'); strip.append(node('b', '', urgent.desk === 'local' ? 'BREAKING · RHODE ISLAND' : 'BREAKING'), node('span', '', urgent.title), node('small', '', storyMeta(urgent))); paper.append(strip); }
+    if (!news || news.error) { paper.append(node('p', 'tv-empty mc-paper-empty', !news ? 'Loading the news…' : 'News is unavailable right now. Feeds are retried every few minutes.')); content.replaceChildren(paper); return; }
+    const columns = node('div', 'mc-world-columns');
+    for (const [key, label, list] of [['national', 'National', news.national || []], ['local', 'Rhode Island', news.local || []]]) {
+      const column = node('section', `mc-section mc-world-${key}`); column.append(node('h3', '', label));
+      if (!list.length) column.append(node('p', 'mc-none', 'No stories right now.'));
+      for (const item of list.slice(0, 5)) { const story = node('div', `mc-story${item.home ? ' mc-home' : ''}`); story.append(node('strong', '', item.title), node('small', '', [item.home ? 'East Bay' : null, item.source, item.publishedAt ? ago(item.publishedAt) : null].filter(Boolean).join(' · '))); column.append(story); }
+      columns.append(column);
+    }
+    paper.append(columns);
+    content.replaceChildren(paper);
+  }
   function deskFront(paper) {
     if (!news || news.error || !news.lead) {
-      paper.append(node('p', 'tv-empty mc-paper-empty', !news ? 'Loading the news…' : 'Tech news is unavailable right now. Feeds are retried every 15 minutes.'));
+      paper.append(node('p', 'tv-empty mc-paper-empty', !news ? 'Loading the news…' : 'News is unavailable right now. Feeds are retried every few minutes.'));
       return;
     }
     const top = node('div', 'mc-front');
@@ -312,16 +352,18 @@ export function initTV({ api, setAudioDuck }) {
   }
 
   const weatherPages = ['Local conditions', 'Hour by hour', 'AI temperature outlook', 'The week ahead', 'Alerts, coast & sky'];
+  const newsPages = ['Tech front page', 'National & Rhode Island'];
+  let newsPage = 0, newsDeadline = 0;
   let weatherPage = 0, weatherDeadline = 0, networkResult = null, probeVersion = 0, networkPage=0, networkDeadline=0, reportDeadline=0;
   const reportPages={2:0,3:0};
   const reportSize=()=>window.innerWidth<700||networkPage===2?2:window.innerHeight<850?2:4;
   const networkPages=['Your connection','Your ASNs','Upstream watch','North America'];
-  const channelStep = id => ({services:servicePageDuration(SCENES.find(scene=>scene.id==='services').ms,pageCount()),weather:SCENES.find(scene=>scene.id==='weather').ms/weatherPages.length,network:45000,power:SCENES.find(scene=>scene.id==='power').ms,news:SCENES.find(scene=>scene.id==='news').ms})[id];
-  function channelPages(id){return id==='weather'?weatherPages:id==='network'?networkPages:id==='services'?Array.from({length:pageCount()},(_,i)=>`Issues page ${i+1}`):id==='news'?['Front page']:['Local outages'];}
+  const channelStep = id => ({services:servicePageDuration(SCENES.find(scene=>scene.id==='services').ms,pageCount()),weather:SCENES.find(scene=>scene.id==='weather').ms/weatherPages.length,network:45000,power:SCENES.find(scene=>scene.id==='power').ms,news:SCENES.find(scene=>scene.id==='news').ms/newsPages.length})[id];
+  function channelPages(id){return id==='weather'?weatherPages:id==='network'?networkPages:id==='services'?Array.from({length:pageCount()},(_,i)=>`Issues page ${i+1}`):id==='news'?newsPages:['Local outages'];}
   function buildChannelProgress(){
     document.querySelectorAll('[data-tv-channel]').forEach(channel=>{
       const id=channel.dataset.tvChannel,scene=SCENES.find(s=>s.id===id),pages=channelPages(id);
-      const select=node('button','tv-channel-name',({news:'Tech News'})[id]||id[0].toUpperCase()+id.slice(1));
+      const select=node('button','tv-channel-name',({news:'News'})[id]||id[0].toUpperCase()+id.slice(1));
       select.type='button';select.setAttribute('aria-label',`Show ${id} channel`);select.setAttribute('aria-pressed',String(id===sceneId));
       select.onclick=()=>{
         if(!active||id===sceneId)return;
@@ -342,6 +384,7 @@ export function initTV({ api, setAudioDuck }) {
           if(id==='weather'){weatherPage=i%pages.length;weatherDeadline=now+step;changePage(weather);}
           if(id==='network'){rememberNextReport();networkPage=i%pages.length;networkDeadline=now+step;reportDeadline=now+15000;changePage(connection);}
           if(id==='services'){servicePage=i%pages.length;serviceTimelineSlot=i;changePage(services);}
+          if(id==='news'){newsPage=i%pages.length;newsDeadline=now+step;changePage(newsDesk);}
           updatePageProgress();
         };
         track.append(segment);
@@ -599,7 +642,7 @@ export function initTV({ api, setAudioDuck }) {
   function draw() {
     if (!active) return;
     const scene = current();
-    ++probeVersion; networkPage=0;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;weatherPage = 0; weatherDeadline = Date.now() + channelStep('weather');
+    ++probeVersion; networkPage=0;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;weatherPage = 0; weatherDeadline = Date.now() + channelStep('weather'); newsPage = 0; newsDeadline = Date.now() + channelStep('news');
     screen.dataset.scene = scene.id;
     document.querySelectorAll('[data-tv-channel]').forEach(el => { el.classList.toggle('selected',el.dataset.tvChannel===scene.id); el.hidden=el.dataset.tvChannel==='power'&&!powerTest&&!power?.active; });
     servicePage = 0; serviceTimelineSlot=0; ribbon();
@@ -610,7 +653,7 @@ export function initTV({ api, setAudioDuck }) {
     clearTimeout(timer); timer = setTimeout(next, scene.ms);
     tick();
   }
-  function tick() { if (!active) return; ribbon(); if(sceneId==='weather'){if(renderedWeatherHour!==Math.floor(Date.now()/3600000))weather();else updateWeatherTime();} if(sceneId==='network'&&Date.now()>=networkDeadline){rememberNextReport();networkPage=(networkPage+1)%networkPages.length;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;changePage(connection);} if(sceneId==='network'&&networkPage>=2&&Date.now()>=reportDeadline)turnReport(); if (sceneId === 'services') { const duration=current().ms,slot=serviceSlot(duration-(deadline-Date.now()),duration,pageCount());if(slot!==serviceTimelineSlot){servicePage=(servicePage+slot-serviceTimelineSlot+pageCount()*4)%pageCount();serviceTimelineSlot=slot;changePage(services);} } if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn(); updatePageProgress(); const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('tv-next').textContent = $('tv-countdown').textContent = `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; $('tv-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone }); $('tv-clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone }); }
+  function tick() { if (!active) return; ribbon(); if(sceneId==='weather'){if(renderedWeatherHour!==Math.floor(Date.now()/3600000))weather();else updateWeatherTime();} if(sceneId==='network'&&Date.now()>=networkDeadline){rememberNextReport();networkPage=(networkPage+1)%networkPages.length;networkDeadline=Date.now()+45000;reportDeadline=Date.now()+15000;changePage(connection);} if(sceneId==='network'&&networkPage>=2&&Date.now()>=reportDeadline)turnReport(); if (sceneId === 'services') { const duration=current().ms,slot=serviceSlot(duration-(deadline-Date.now()),duration,pageCount());if(slot!==serviceTimelineSlot){servicePage=(servicePage+slot-serviceTimelineSlot+pageCount()*4)%pageCount();serviceTimelineSlot=slot;changePage(services);} } if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn(); if (sceneId === 'news' && Date.now() >= newsDeadline) { newsPage = (newsPage + 1) % newsPages.length; newsDeadline = Date.now() + channelStep('news'); changePage(newsDesk); } updatePageProgress(); const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('tv-next').textContent = $('tv-countdown').textContent = `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; $('tv-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone }); $('tv-clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone }); }
   function next() { const wasTest=powerTest;if(sceneId==='network')rememberNextReport(); const scenes = available(), at = scenes.findIndex(s => s.id === sceneId); sceneId = scenes[(at + 1) % scenes.length].id;if(wasTest)powerTest=false; draw(); }
   async function refreshPower() {
     if (!active) return;
@@ -641,7 +684,7 @@ export function initTV({ api, setAudioDuck }) {
   // layout up uniformly instead of showing 1080p-sized text in a narrow column.
   function fitDisplay() { const scale = Math.min(innerWidth / 1920, innerHeight / 1080); screen.style.zoom = scale > 1.05 ? String(Math.round(scale * 100) / 100) : ''; }
   addEventListener('resize', () => { fitDisplay(); if (active && sceneId === 'services') services(); }, { passive: true });
-  function start() { if (active) return; fitDisplay(); active = true; diag.start(); sound.start(); sceneId = 'services'; screen.hidden = false; $('tv-radio-dock').append(radio); radioState();wake(); draw(); ticker = setInterval(tick, 1000); void refreshPower(); void refreshWeather();void refreshWatch();void refreshNews();void refreshWeek();newsRefresh=setInterval(refreshNews,15*60_000);weekRefresh=setInterval(refreshWeek,30*60_000);watchRefresh=setInterval(refreshWatch,5*60_000); weatherRefresh=setInterval(refreshWeather,15*60_000); powerRefresh = setInterval(refreshPower, 5 * 60_000); }
+  function start() { if (active) return; fitDisplay(); active = true; diag.start(); sound.start(); sceneId = 'services'; screen.hidden = false; $('tv-radio-dock').append(radio); radioState();wake(); draw(); ticker = setInterval(tick, 1000); void refreshPower(); void refreshWeather();void refreshWatch();void refreshNews();void refreshWeek();newsRefresh=setInterval(refreshNews,2*60_000);weekRefresh=setInterval(refreshWeek,30*60_000);watchRefresh=setInterval(refreshWatch,5*60_000); weatherRefresh=setInterval(refreshWeather,15*60_000); powerRefresh = setInterval(refreshPower, 5 * 60_000); }
   function stop() { diag.stop();powerTest=false;++newsVersion;++weekVersion;clearInterval(newsRefresh);clearInterval(weekRefresh);sound.stop();clearTimeout(nameTimer);clearTimeout(watchMoreTimer);++watchVersion;clearInterval(watchRefresh); ++weatherVersion;clearInterval(weatherRefresh);clearTimeout(idleTimer);clearTimeout(noticeTimer);screen.classList.remove('tv-idle');$('tv-notifications').replaceChildren();clearTransition(); radioHome.insertBefore(radio, radioAnchor.nextSibling); active = false; ++probeVersion; ++powerVersion; screen.hidden = true; clearTimeout(timer); clearInterval(ticker); clearInterval(powerRefresh); content.replaceChildren(); }
   function update(data) { if ('snapshot' in data) { snapshot=data.snapshot;const result=boardChanges(previousStates,snapshot?.services||[]);previousStates=result.next;announce(result.changes); } if ('forecast' in data && place?.latitude===WARREN.latitude && place?.longitude===WARREN.longitude && Number.isFinite(localConditions(data.forecast?.conditions).current.temperature_2m)) forecast = data.forecast; if ('place' in data) { place = data.place; power = null; if (active) { if (sceneId === 'power') { sceneId = 'network'; draw(); } void refreshPower(); } } if ('network' in data) network = data.network; if ('snapshot' in data && active) paintTicker(); if (active && sceneId !== 'power') ({ services, weather, network: connection, news: newsDesk })[sceneId](); }
   $('tv-test-power').addEventListener('click',()=>{powerTest=true;sceneId='power';wake();draw();void refreshPower();});

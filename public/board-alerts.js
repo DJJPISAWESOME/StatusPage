@@ -10,26 +10,82 @@ export function preferredAlertVoice(voices=[]){
   };
   return voices.filter(voice=>/^en(?:[-_]|$)/i.test(voice.lang)).sort((a,b)=>score(b)-score(a))[0]||null;
 }
-// Original breaking-news sting, synthesized in the browser: a rising call with a held chord.
+// Original breaking-news sounder, synthesized in the browser: a cinematic network-news open.
+// Sub-bass impacts with a pitch drop and a noise "drum" body, an urgent teletype pulse, a low
+// D-minor brass "braam" whose filter opens, a rising call over a timpani roll, and a full
+// D-major brass chord over four octaves with a second impact and a cymbal-like wash.
+// Brass voices are doubled, detuned saw waves through a sweeping lowpass. Everything runs
+// through a compressor with makeup gain so it is loud without clipping.
+const brass=(frequency,at,length,peak,sweep=[300,2600,.35])=>[-6,6].map(detune=>({frequency,detune,at,length,type:'sawtooth',peak,attack:.06,sweep}));
+const impact=(at,peak=1)=>[
+  {frequency:36.7,glide:3,at,length:1.8,type:'sine',peak:.9*peak,attack:.005},
+  {frequency:73.4,glide:2,at,length:.7,type:'sine',peak:.35*peak,attack:.005},
+  {type:'noise',at,length:.5,peak:.55*peak,attack:.002,sweep:[1400,180,.4]}
+];
 export const STINGS={
-  full:[...[659.3,987.8,1318.5,659.3,987.8,1318.5].map((frequency,i)=>({frequency,at:i*.11,length:.16,type:'triangle',peak:.13})),{frequency:55,at:.66,length:1.2,type:'sine',peak:.35},...[440,659.3,880].map(frequency=>({frequency,at:.7,length:1.9,type:'sawtooth',peak:.035}))]
+  full:[
+    ...impact(0),
+    // Teletype pulse: da-da-dit, da-da-dit-dit (D5).
+    ...[.12,.2,.28,.44,.52,.6,.68].map(at=>({frequency:587.3,at,length:.05,type:'square',peak:.09})),
+    // Braam: low D minor, filter opening as it swells.
+    ...[73.4,110,146.8,174.6,220].flatMap(frequency=>brass(frequency,.8,1.15,.075,[180,1900,.7])),
+    ...impact(.8,.75),
+    // Rising call: D3 F3 A3 D4, over a timpani roll (D2) that builds into the finale.
+    ...[[146.8,1.62],[174.6,1.76],[220,1.9],[293.7,2.04]].flatMap(([frequency,at])=>brass(frequency,at,.24,.11,[400,3000,.12])),
+    ...Array.from({length:8},(_,i)=>({frequency:73.4,at:1.66+i*.065,length:.14,type:'sine',peak:.18+i*.05,attack:.004})),
+    // Finale: D major from D2 to F#4, an impact and a cymbal-like wash.
+    ...[73.4,110,146.8,185,220,293.7,370].flatMap(frequency=>brass(frequency,2.2,2,.06,[500,3400,.25])),
+    ...impact(2.2),
+    {type:'noise',at:2.2,length:1.9,peak:.16,attack:.01,sweep:[9000,5000,1.5],highpass:true},
+    {frequency:1174.7,at:2.24,length:1.7,type:'triangle',peak:.05}
+  ]
 };
+const noiseBuffers=new WeakMap();
+function noiseBuffer(ctx){let buffer=noiseBuffers.get(ctx);if(!buffer){buffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;noiseBuffers.set(ctx,buffer);}return buffer;}
+/** A compressor and makeup gain: the sounder is loud and punchy without clipping. */
+export function sounderBus(ctx,destination=ctx.destination){
+  const comp=ctx.createDynamicsCompressor(),gain=ctx.createGain(),limiter=ctx.createDynamicsCompressor(),out=ctx.createGain();
+  comp.threshold.value=-20;comp.knee.value=6;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.25;gain.gain.value=2.2;
+  // A fast limiter catches the impacts' transients; the output sits just under full scale.
+  limiter.threshold.value=-8;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.08;out.gain.value=1;
+  comp.connect(gain);gain.connect(limiter);limiter.connect(out);out.connect(destination);return comp;
+}
+/** Schedules notes on an audio context; used by the Board and by the offline render. Returns the sources. */
+export function scheduleNotes(ctx,notes,destination,offset=.05){
+  const sources=[];
+  for(const note of notes){
+    const start=ctx.currentTime+offset+note.at,attack=note.attack||.015,gain=ctx.createGain();
+    let source;
+    if(note.type==='noise'){source=ctx.createBufferSource();source.buffer=noiseBuffer(ctx);source.loop=true;}
+    else{source=ctx.createOscillator();source.type=note.type;source.frequency.setValueAtTime(note.frequency*(note.glide||1),start);if(note.glide)source.frequency.exponentialRampToValueAtTime(note.frequency,start+.25);if(note.detune)source.detune.value=note.detune;}
+    gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(note.peak,start+attack);gain.gain.exponentialRampToValueAtTime(.0008,start+note.length);
+    let filter=null;
+    if(note.sweep){const [from,to,time]=note.sweep;filter=ctx.createBiquadFilter();filter.type=note.highpass?'highpass':'lowpass';filter.Q.value=1.1;filter.frequency.setValueAtTime(from,start);filter.frequency.exponentialRampToValueAtTime(to,start+time);source.connect(filter);filter.connect(gain);}
+    else source.connect(gain);
+    gain.connect(destination);source.start(start);source.stop(start+note.length+.05);
+    source.onended=()=>{source.disconnect();filter?.disconnect();gain.disconnect();};
+    sources.push(source);
+  }
+  return sources;
+}
 export const stingLength=style=>Math.max(...STINGS[style].map(n=>n.at+n.length));
-export function spokenBreaking(story){return `Breaking from the Signal Desk. ${story.title}. Reported by ${story.source}.`;}
-export function createBoardAlerts({setDuckGain,button,host=globalThis}) {
-  let context,enabled=true,active=false,queue=[],busy=false,timer,voiceTimer,ducked=false,generation=0,oscillators=[];
+const DESK_INTRO={local:'Breaking local news.',national:'Breaking news.',tech:'Breaking from the Signal Desk.'};
+export function spokenBreaking(story){return `${DESK_INTRO[story.desk]||DESK_INTRO.tech} ${story.title}. Reported by ${story.source}.`;}
+export function createBoardAlerts({setDuckGain,button,host=globalThis,onNewscast=()=>{}}) {
+  let context,enabled=true,active=false,queue=[],busy=false,timer,voiceTimer,ducked=false,generation=0,oscillators=[],playing=null;
   try{enabled=host.localStorage.getItem('signal:board-audio')!=='off';}catch{}
   function paint(){button.textContent=enabled?'Sound alerts on':'Sound alerts off';button.setAttribute('aria-pressed',String(enabled));}
   function duck(){if(!ducked){ducked=true;setDuckGain(.25);}}
   // Breaking news mutes the radio completely for the whole announcement.
   function mute(){ducked=true;setDuckGain(0);}
   function restore(){if(ducked){ducked=false;setDuckGain(1);}}
-  function cancel(){generation++;clearTimeout(timer);clearTimeout(voiceTimer);queue=[];busy=false;for(const osc of oscillators){try{osc.stop();}catch{}}oscillators=[];host.speechSynthesis?.cancel();restore();}
+  function cancel(){generation++;clearTimeout(timer);clearTimeout(voiceTimer);playing?.stop();queue=[];busy=false;for(const osc of oscillators){try{osc.stop();}catch{}}oscillators=[];host.speechSynthesis?.cancel();restore();}
   function unlock(){if(!enabled)return;try{const Audio=host.AudioContext||host.webkitAudioContext;if(Audio){context ||= new Audio();void context.resume().catch(()=>{});}}catch{}}
   function next(){
     if(!active||!enabled||busy||!queue.length)return;
     busy=true;let finished=false;const item=queue.shift(),version=generation;
     if(item.kind==='breaking')return breaking(item,version);
+    if(item.kind==='newscast')return newscast(item,version);
     const notes=tones[item.to]||tones.unknown;
     if(context?.state==='running')duck();
     if(context?.state==='running')notes.forEach((frequency,i)=>{const osc=context.createOscillator(),gain=context.createGain(),start=context.currentTime+i*.18;osc.type='sine';osc.frequency.value=frequency;gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(.12,start+.02);gain.gain.exponentialRampToValueAtTime(.001,start+.16);osc.connect(gain);gain.connect(context.destination);osc.start(start);osc.stop(start+.18);oscillators.push(osc);osc.onended=()=>{osc.disconnect();gain.disconnect();oscillators=oscillators.filter(x=>x!==osc);};});
@@ -43,7 +99,20 @@ export function createBoardAlerts({setDuckGain,button,host=globalThis}) {
   }
   function play(notes){
     if(context?.state!=='running')return;
-    for(const note of notes){const osc=context.createOscillator(),gain=context.createGain(),start=context.currentTime+.05+note.at;osc.type=note.type;osc.frequency.value=note.frequency;gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(note.peak,start+.015);gain.gain.exponentialRampToValueAtTime(.0008,start+note.length);osc.connect(gain);gain.connect(context.destination);osc.start(start);osc.stop(start+note.length+.05);oscillators.push(osc);osc.onended=()=>{osc.disconnect();gain.disconnect();oscillators=oscillators.filter(x=>x!==osc);};}
+    const sources=scheduleNotes(context,notes,sounderBus(context));oscillators.push(...sources);
+    for(const source of sources){const done=source.onended;source.onended=()=>{done();oscillators=oscillators.filter(x=>x!==source);};}
+  }
+  // A newscast opens with the sounder, then plays with the radio muted until it ends.
+  function newscast(item,version){
+    let finished=false,limit;const audio=new host.Audio();audio.preload='auto';
+    const finish=()=>{if(finished)return;finished=true;clearTimeout(limit);playing=null;try{audio.pause();audio.removeAttribute('src');audio.load();}catch{}onNewscast(null);if(version!==generation)return;busy=false;restore();timer=setTimeout(next,250);};
+    playing={stop:finish};mute();play(STINGS.full);onNewscast(item.cast);
+    timer=setTimeout(()=>{
+      if(version!==generation||finished)return;
+      audio.src=item.cast.audio;audio.onended=finish;audio.onerror=finish;
+      limit=setTimeout(finish,((item.cast.seconds||360)+45)*1000);
+      audio.play().catch(finish);
+    },stingLength('full')*1000+300);
   }
   // Breaking news: the radio is muted from the sting until the headline has been spoken.
   function breaking(item,version){
@@ -61,5 +130,5 @@ export function createBoardAlerts({setDuckGain,button,host=globalThis}) {
     },stingLength(item.style)*1000+150);
   }
   button.onclick=()=>{enabled=!enabled;try{host.localStorage.setItem('signal:board-audio',enabled?'on':'off');}catch{}if(enabled)unlock();else cancel();paint();};paint();
-  return {start(){active=true;host.speechSynthesis?.getVoices?.();unlock();},stop(){active=false;cancel();void context?.suspend().catch(()=>{});},breaking(story,style){if(!active||!enabled||!STINGS[style]||!story?.title)return;queue=queue.filter(x=>x.kind!=='breaking');queue.unshift({kind:'breaking',story,style});next();},announce(changes){if(!active||!enabled)return;for(const change of changes){const i=queue.findIndex(x=>x.name===change.name);if(i>=0)queue[i]=change;else queue.push(change);}queue=queue.slice(-32);next();}};
+  return {newscast(cast){if(!active||!enabled||!cast?.audio||playing||queue.some(x=>x.kind==='newscast'))return false;queue.push({kind:'newscast',cast});next();return true;},stopNewscast(){playing?.stop();},start(){active=true;host.speechSynthesis?.getVoices?.();unlock();},stop(){active=false;cancel();void context?.suspend().catch(()=>{});},breaking(story,style){if(!active||!enabled||!STINGS[style]||!story?.title)return;queue=queue.filter(x=>x.kind!=='breaking');queue.unshift({kind:'breaking',story,style});next();},announce(changes){if(!active||!enabled)return;for(const change of changes){const i=queue.findIndex(x=>x.name===change.name);if(i>=0)queue[i]=change;else queue.push(change);}queue=queue.slice(-32);next();}};
 }

@@ -41,8 +41,8 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status
 - **Services.** Every service with its state, incidents (title, latest update, stage, affected components), scheduled maintenance and notices outside the US. You can search, filter and mark favorites.
 - **Settings (gear).** Show or hide services, pick exact components or regions, reorder panels, set the density and choose notifications. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.
 - **History.** Observation history for 24 hours, 7 days or 30 days. You can filter it by provider or state, page through it and export it. Coverage is shown separately from uptime; missing observations never count as uptime.
-- **Breaking news.** A banner at the top of the overview shows the current breaking story, linked to its source, with the status-page state of the vendor it names. The **Tech news** link in the sidebar is flagged while a story is breaking. The dashboard never plays sound for news.
-- **Tech news.** The Signal Desk as a page section: lead story, watch list with the next Patch Tuesday, and AI, Security, Software updates and Industry columns. Every headline links to its source.
+- **Breaking news.** A banner at the top of the overview shows the current breaking story (Rhode Island, national or tech), linked to its source. For tech stories, the status-page state of the vendor it names appears beneath it. The **News** link in the sidebar is flagged while a story is breaking. The dashboard never plays sound for news.
+- **News.** The Signal Desk as a page section: lead story, watch list with the next Patch Tuesday, AI, Security, Software updates and Industry columns, then National and Rhode Island columns. Every headline links to its source. It refreshes every 2 minutes while the page is open.
 - **Weather.** Current conditions plus gusts, dew point, pressure, visibility, UV and air quality. Also an hourly table with rain and gusts, a 7-day outlook, NWS alerts, and a **Sky, air & coast** panel with sunrise, sunset, daylight, UV and rain. NOAA tides appear for locations within 60 km of Providence. An AI model comparison sets ECMWF AIFS against NOAA AIGFS, and coastal data loads on request. Location comes from the visitor's IP, a saved city or the device location. Coordinates are rounded to two decimals.
 - **Connection.** Edge location, ASN, HTTP/TLS details and a latency test against the dashboard.
 - **Live diagnostics.** While the panel is on screen: latency every 10 seconds (median, p95, jitter, loss, a sparkline), clock drift, DNS over HTTPS for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, and an event log. It pauses when scrolled away or hidden, to stay within the per-IP rate limit.
@@ -64,17 +64,50 @@ Channels rotate every three minutes. Select a channel name to jump to it. **Next
 | **Weather** | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI temperature outlook:** ECMWF AIFS vs NOAA AIGFS with a table of daily highs. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts, coast & sky:** NWS alerts, NOAA tides (Providence), Narragansett Bay waves, UV and sun times. |
 | **Power** | Appears only while the regional utility reports outages: Rhode Island Energy for RI, National Grid for MA and NY. It shows the official affected-customer count and the utility's outage map. A regional total is not proof that a particular address has lost power. |
 | **Network** | **Diagnostics** measured by the display itself: latency every 5 seconds (median, p95, jitter, loss), DNS over HTTPS timing for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, clock drift, IPv4/IPv6, and an event log. Then **Your ASNs**, **Upstream watch** and **North America**: RIPE RIS routing observations and Cloudflare Radar outage, route-leak and hijack reports for AS25710, AS32145 and AS402280. AS402280 is being launched; see [Network launch](#network-launch). There is no speed test. Routing detections do not prove customer impact. |
-| **Tech News** | *The Signal Desk*, a newspaper-style front page. It has a lead story, breaking news, sections for AI, Security, Software updates and Industry, and a watch list that flags vendors you depend on along with the next Patch Tuesday. |
+| **News** | Two pages. **Tech front page** (*The Signal Desk*): a lead story, sections for AI, Security, Software updates and Industry, and a watch list that flags vendors you depend on along with the next Patch Tuesday. **National & Rhode Island**: top stories from national outlets, rotated so one outlet can't fill the list, and Rhode Island stories with the East Bay first. The ticker carries breaking news, tech, national and Rhode Island headlines. |
+
+### News sources
+
+News comes from 21 public feeds in three desks (`FEEDS` in `src/news.js`). The server refreshes them every 3 minutes and the board checks every 2, so a breaking story reaches the screen within about five minutes of publication.
+
+- **Tech:** CISA, BleepingComputer, The Hacker News, Krebs on Security, SecurityWeek, The Verge, Ars Technica, TechCrunch, The Register, EdSurge, Chrome Releases, Google Workspace Updates, Apple Developer.
+- **National:** NPR, ABC News, CBS News, NBC News, PBS News.
+- **Rhode Island:** WPRI 12 local news and Rhode Island Current. Stories naming a Rhode Island city or town rank first, and the East Bay (Warren, Bristol, Barrington, East Providence) ranks highest.
+
+Large full-text feeds are trimmed to their 25 newest entries before parsing to keep server CPU time low.
 
 ### Breaking news
 
-Breaking stories come **only from official and news sources**. These are CISA, BleepingComputer, The Hacker News, The Verge, Ars Technica, Chrome Releases and Apple Developer. A story qualifies when it is recent and reports an outage, a zero-day, an actively exploited flaw or an emergency update. Service status never creates breaking news. When a breaking story names a vendor behind a watched service, that service's own status-page state is shown beneath the story.
+Breaking stories come **only from official and news sources**, never from service status.
 
-A new breaking story plays an original synthesized sting and reads the headline aloud. **The radio is muted for the whole announcement** and then restored.
+- **Tech:** within 36 hours, an outage, zero-day, actively exploited flaw, emergency update or critical vulnerability. When it names a vendor behind a watched service, that service's own status-page state is shown beneath it.
+- **National:** within 6 hours, an urgent headline: breaking or live updates, an earthquake, tsunami, hurricane, tornado, explosion, mass shooting, active shooter, terror attack, evacuation, state of emergency, plane crash or derailment.
+- **Rhode Island:** within 6 hours, community safety and school disruption only: school closings, closures or delays, delayed openings, early dismissals, lockdowns, shelter-in-place orders, evacuations, boil-water orders, snow emergencies, states of emergency and Amber alerts.
+
+Breaking stories appear on screen in this order: Rhode Island, national, then tech.
+
+**Only major stories make sound.** A story is major when:
+
+- **National:** at least three different outlets report the same story within three hours.
+- **Tech:** it names a watched vendor and at least two outlets report it.
+- **Rhode Island:** it is in Rhode Island, not Massachusetts.
+
+Ordinary news, a single outlet's headline, and everyday crashes, fires and politics never sound.
+
+A major story plays an original synthesized sounder and reads the headline aloud ("Breaking local news", "Breaking news" or "Breaking from the Signal Desk"). **The radio is muted for the whole announcement** and then restored. The sounder is about 4.6 seconds: a sub-bass impact, a teletype pulse, a low brass swell, a rising brass call over a timpani roll, and a full brass finale. It runs through a compressor and limiter at about broadcast loudness (−13 LUFS).
 
 - **When:** weekdays from 7 AM to 6 PM Eastern. At other times and on weekends the story only appears on screen.
 - **Limits:** each story plays once, at most once every 15 minutes and three times an hour, and only within two hours of publication.
-- **Settings:** the schedule is `SOUND_SCHEDULE` in `public/board-sound.js`. The **Sound alerts** button turns off breaking-news sound and status alerts together.
+- **Settings:** the schedule is `SOUND_SCHEDULE` in `public/board-sound.js`. The **Sound alerts** button turns off all board sound.
+
+### ABC News on the hour
+
+While a major national or tech story is breaking and ABC News is covering it (an ABC News headline about the same story), the board plays ABC Audio's latest **ABC News Update** newscast at the top or bottom of the hour.
+
+- The newscast comes from ABC's public podcast feed and plays unmodified from ABC's own servers.
+- It opens with the sounder, plays with the radio muted, then the radio comes back.
+- It plays only during sound hours, only when the episode was published in the current half-hour and less than 20 minutes ago, and only once per episode on each display.
+- An **On air** panel names the newscast and the story behind it, with a **Stop newscast** button.
 
 ### Network launch
 
@@ -105,8 +138,6 @@ The stations are listed in `public/stations.js`:
 
 - 92.5 The River (the default)
 - 105.7 WROR
-- Cape Cod's X
-- Ocean 104.7
 - 94HJY
 
 The station, play state and volume are remembered in this browser. If a stream drops, it reconnects up to three times with backoff, then tries the station's fallback stream. Each new stream fades in. Now-playing text comes from the stream's metadata through `/api/radio` when the station provides it. Audio streams directly from the broadcaster.
@@ -126,7 +157,7 @@ Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──S
 - **Cron** runs every 5 minutes. Webhooks can trigger refreshes sooner.
 - **Caching** uses the Cache API in each data center:
   - Weather models: 30 minutes. Current conditions: 15 minutes. NWS alerts: 5 minutes.
-  - News: 15 minutes. Power outages: 5 minutes. Radar: 5 minutes. RIPE: 15 minutes.
+  - News: 3 minutes. Power outages: 5 minutes. Radar: 5 minutes. RIPE: 15 minutes.
 - **Upstream safety:** `upstream()` in `src/security.js` fetches only allowlisted hosts. It handles redirects manually, limits response size and decodes UTF-16. Provider text is reduced to plain text, and links must be https.
 - **Free-tier conscious:** there is no KV, D1, R2 or paid AI. One collector serves every viewer.
 
@@ -143,7 +174,7 @@ All routes are `GET` unless noted, and all are same-origin.
 | `/api/power` | Regional utility outage totals |
 | `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations |
 | `/api/network-route` | This browser's address block in BGP: origin AS, prefix and upstreams |
-| `/api/news` | Signal Desk front page (lead, breaking, sections, watch list) |
+| `/api/news` | News: tech front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major/ABC flags, and the latest ABC newscast |
 | `/api/radio` | Now-playing metadata |
 | `POST /api/webhooks/<service>` | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md)) |
 
@@ -245,11 +276,11 @@ CI (`.github/workflows/quality.yml`) runs the backend checks plus the browser su
 | `src/weather.js`, `power.js`, `radio.js`, `network-watch.js` | Weather, tides and marine data; utility outages; radio metadata; RIPE and Radar |
 | `functions/api/[[path]].js` | Pages-to-Worker forwarding |
 | `public/app.js`, `enhancements.js`, `preferences.js`, `policy.js` | Dashboard UI, settings and notification policy |
-| `public/dashboard-extras.js`, `news-desk.js` | Dashboard breaking news, Tech news, weather extras, diagnostics and network watch; shared vendor mapping |
+| `public/dashboard-extras.js`, `news-desk.js` | Dashboard breaking news, News, weather extras, diagnostics and network watch; shared vendor mapping |
 | `public/easter-train.js` | The train Easter egg |
 | `public/tv.js`, `mission-control.css`, `tv.css` | Board channels, rotation and theme |
 | `public/board-services.js`, `board-weather.js`, `board-status.js` | Board data shaping |
-| `public/board-alerts.js`, `board-sound.js` | Status and breaking-news sound and speech, radio muting, schedule |
+| `public/board-alerts.js`, `board-sound.js`, `board-newscast.js` | Status tones, the breaking sounder and speech, the ABC newscast, radio muting, schedule |
 | `public/diagnostics.js`, `network-*.js`, `power-map.js` | Network diagnostics, network-watch pages, power map |
 | `public/radio-player.js`, `radio-control.js`, `stations.js` | Stream recovery, volume and ducking, stations |
 | `public/_headers` | CSP and security headers |
