@@ -1,3 +1,4 @@
+import { lifetime } from './lifetime.js';
 // The Board's newer features, laid out for the everyday dashboard: breaking news and the
 // Signal Desk, expanded weather, live network diagnostics and the network watch
 // (including the AS402280 launch state and this browser's upstream in BGP).
@@ -573,7 +574,7 @@ export function initDashboardExtras({
     newsTimer = setInterval(refreshNews, 2 * 60000);
     watchTimer = setInterval(refreshWatch, 5 * 60000);
   }
-  document.addEventListener('visibilitychange', schedule);
+  document.addEventListener('visibilitychange', schedule, { signal: lifetime });
   new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   schedule();
   return {

@@ -65,10 +65,10 @@ export async function verifyNetworkStates(browser) {
     await activate(page, page.getByRole('button', { name: 'Show network channel', exact: true }));
     await page.clock.runFor(100);
     await page.waitForFunction(() => document.getElementById('tv-board').dataset.scene === 'network');
-    await activate(page, page.getByRole('button', { name: '03 Upstream watch', exact: true }));
+    await activate(page, page.getByRole('button', { name: '03 Routing timeline', exact: true }));
     await page.clock.runFor(100);
     await page
-      .locator(failed ? '.tv-watch-empty[data-state=error]' : '.tv-watch-path')
+      .locator(failed ? '.tv-watch-empty[data-state=error]' : '.net-timeline')
       .first()
       .waitFor();
     return page;
@@ -94,7 +94,7 @@ export async function verifyNetworkStates(browser) {
         scene
       );
     }
-    await before.getByRole('button', { name: '03 Upstream watch', exact: true }).press('Enter');
+    await before.getByRole('button', { name: '03 Routing timeline', exact: true }).press('Enter');
     await before.locator('.tv-empty').waitFor();
     await before.mouse.move(1, 1);
     await before.clock.fastForward(5000);
@@ -111,14 +111,10 @@ export async function verifyNetworkStates(browser) {
     await page.screenshot({ path, animations: 'disabled' });
   }
   await page.locator('.tv-watch-empty[data-state=empty]').waitFor();
-  assert.equal(await page.locator('.tv-watch-path').count(), 3);
+  assert.equal(await page.locator('#tv-content .net-lane').count(), 5);
   assert.match(
-    await page.locator('.tv-watch-path').nth(1).innerText(),
-    /7 observed network links[\s\S]*5 other observed links/
-  );
-  assert.equal(
-    await page.locator('.tv-watch-paths').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
-    true
+    await page.locator('#tv-content .net-lane').nth(3).textContent(),
+    /Our upstreams[\s\S]*Meganet Communications[\s\S]*\+4/
   );
   assert.equal(
     await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
@@ -128,14 +124,17 @@ export async function verifyNetworkStates(browser) {
   await page.bringToFront();
   await page.mouse.move(500, 200);
   await page.clock.runFor(500);
-  await activate(page, page.getByRole('button', { name: '02 Your ASNs', exact: true }));
+  await activate(page, page.getByRole('button', { name: '01 At a glance', exact: true }));
   await page.clock.runFor(100);
-  assert.match(await page.locator('.tv-asn-card').first().innerText(), /i3 Broadband/);
+  assert.match(
+    await page.locator('#tv-content .net-group').nth(1).textContent(),
+    /i3 Broadband[\s\S]*7 neighbours/
+  );
   assert.equal(
     await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
     true
   );
-  await capture('artifacts/network-after-asns.png');
+  await capture('artifacts/network-after-glance.png');
   async function refresh(next, error = false) {
     report = next;
     failed = error;
@@ -145,7 +144,7 @@ export async function verifyNetworkStates(browser) {
     await activate(page, page.getByRole('button', { name: 'Show network channel', exact: true }));
     await page.clock.runFor(100);
     await page.waitForFunction(() => document.getElementById('tv-board').dataset.scene === 'network');
-    await activate(page, page.getByRole('button', { name: '04 North America', exact: true }));
+    await activate(page, page.getByRole('button', { name: '03 Routing timeline', exact: true }));
     await page.clock.runFor(100);
   }
   report = structuredClone(empty);
@@ -184,7 +183,7 @@ export async function verifyNetworkStates(browser) {
       .count(),
     0
   );
-  // One complete unattended twelve-minute rotation, including Power and all network pages.
+  // One complete unattended twelve-minute rotation, including Power and all four network pages.
   await activate(page, page.getByRole('button', { name: 'Show services channel', exact: true }));
   await page.clock.runFor(100);
   const weatherPositions = new Set(),
@@ -204,7 +203,7 @@ export async function verifyNetworkStates(browser) {
   await activate(page, page.getByRole('button', { name: 'Show network channel', exact: true }));
   await page.clock.runFor(100);
   await page.waitForFunction(() => document.getElementById('tv-board').dataset.scene === 'network');
-  await activate(page, page.getByRole('button', { name: '03 Upstream watch', exact: true }));
+  await activate(page, page.getByRole('button', { name: '03 Routing timeline', exact: true }));
   await page.clock.runFor(100);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
@@ -218,7 +217,7 @@ export async function verifyNetworkStates(browser) {
   await page.locator('#board').click({ delay: 100 });
   await page.clock.runFor(1000);
   await page.getByRole('button', { name: 'Show network channel', exact: true }).press('Enter');
-  await activate(page, page.getByRole('button', { name: '03 Upstream watch', exact: true }));
+  await activate(page, page.getByRole('button', { name: '03 Routing timeline', exact: true }));
   await page.clock.runFor(100);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await capture('artifacts/network-after-mobile.png');

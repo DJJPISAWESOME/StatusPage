@@ -18,6 +18,8 @@
     <!-- Every module app.js imports, so the browser fetches them in parallel instead of level by
          level. Kept in step with the imports by test/performance.test.js (npm run modules lists them). -->
     <link rel="modulepreload" href="/radio-control.js" />
+    <link rel="modulepreload" href="/lifetime.js" />
+    <link rel="modulepreload" href="/hot-swap.js" />
     <link rel="modulepreload" href="/preferences.js" />
     <link rel="modulepreload" href="/policy.js" />
     <link rel="modulepreload" href="/enhancements.js" />
@@ -29,6 +31,7 @@
     <link rel="modulepreload" href="/network-relevance.js" />
     <link rel="modulepreload" href="/network-report.js" />
     <link rel="modulepreload" href="/board-weather.js" />
+    <link rel="modulepreload" href="/network-board.js" />
     <link rel="modulepreload" href="/network-channel.js" />
     <link rel="modulepreload" href="/diagnostics.js" />
     <link rel="modulepreload" href="/board-sound.js" />
@@ -40,6 +43,7 @@
     <link rel="modulepreload" href="/dashboard-extras.js" />
     <link rel="modulepreload" href="/easter-train.js" />
     <link rel="modulepreload" href="/status-snapshot.js" />
+    <link rel="modulepreload" href="/update-check.js" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to dashboard</a>
@@ -108,6 +112,7 @@
               </div>
             </div>
             <div id="notice" class="notice" role="status" hidden></div>
+            <div id="update-notice" class="notice" role="status" hidden></div>
             <section id="breaking" class="breaking" aria-label="Breaking tech news" hidden></section>
             <div class="hero-grid">
               <section class="panel health-panel" aria-labelledby="health-title">

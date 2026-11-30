@@ -1,6 +1,7 @@
 // A small Easter egg: type "train" (or "choo") anywhere outside a text field, or click the
 // Signal logo five times, and a steam train crosses the bottom of the screen. Its freight
 // cars carry the services that need attention, or "All systems on time" when none do.
+import { lifetime } from './lifetime.js';
 const WORDS = ['train', 'choo'];
 
 /** True when the typed letters end with a trigger word. */
@@ -145,25 +146,29 @@ export function installTrain({ cars = () => [], logo = null, sound = () => true,
     );
     ride.finished.then(finish, finish);
   }
-  document.addEventListener('keydown', event => {
-    const target = event.target;
-    if (
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey ||
-      target?.closest?.('input,textarea,select,[contenteditable="true"]')
-    )
-      return;
-    if (!/^[a-z]$/i.test(event.key)) {
-      typed = '';
-      return;
-    }
-    typed = (typed + event.key).slice(-8);
-    if (trainCode(typed)) {
-      typed = '';
-      run();
-    }
-  });
+  document.addEventListener(
+    'keydown',
+    event => {
+      const target = event.target;
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        target?.closest?.('input,textarea,select,[contenteditable="true"]')
+      )
+        return;
+      if (!/^[a-z]$/i.test(event.key)) {
+        typed = '';
+        return;
+      }
+      typed = (typed + event.key).slice(-8);
+      if (trainCode(typed)) {
+        typed = '';
+        run();
+      }
+    },
+    { signal: lifetime }
+  );
   for (const element of [logo].flat().filter(Boolean))
     element.addEventListener('click', event => {
       const now = Date.now();

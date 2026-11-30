@@ -358,7 +358,8 @@ export function fixtureNews() {
       url: 'https://example.com/national',
       source,
       publishedAt: at(hours),
-      summary: '',
+      summary:
+        'Synthetic preview summary: a sentence or two from the feed describing the story, so the page can be checked without live news.',
       desk: 'national',
       breaking: false
     })),
@@ -371,7 +372,7 @@ export function fixtureNews() {
       url: 'https://example.com/local',
       source,
       publishedAt: at(hours),
-      summary: '',
+      summary: 'Synthetic preview summary of a Rhode Island story, shown under the headline.',
       desk: 'local',
       breaking: false,
       home

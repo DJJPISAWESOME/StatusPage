@@ -2,7 +2,13 @@ export class RadioRecovery {
   constructor(
     audio,
     onState,
-    { setTimer = setTimeout, clearTimer = clearTimeout, onConnecting = () => {}, onPlaying = () => {} } = {}
+    {
+      setTimer = setTimeout,
+      clearTimer = clearTimeout,
+      onConnecting = () => {},
+      onPlaying = () => {},
+      signal
+    } = {}
   ) {
     this.onConnecting = onConnecting;
     this.onPlaying = onPlaying;
@@ -12,22 +18,28 @@ export class RadioRecovery {
     this.clearTimer = id => clearTimer(id);
     this.active = false;
     this.generation = 0;
-    audio.addEventListener('error', () => this.retry());
-    audio.addEventListener('stalled', () => this.watch());
-    audio.addEventListener('waiting', () => this.watch());
-    audio.addEventListener('playing', () => {
-      if (!this.active) {
-        audio.pause();
-        return;
-      }
-      this.clear();
-      this.onPlaying();
-      this.onState('Live stream');
-      this.timer = this.setTimer(() => {
-        this.attempt = 0;
-      }, 30000);
-    });
-    audio.addEventListener('ended', () => this.retry());
+    // The signal removes these listeners when this copy of Signal is retired by a hot swap.
+    const on = { signal };
+    audio.addEventListener('error', () => this.retry(), on);
+    audio.addEventListener('stalled', () => this.watch(), on);
+    audio.addEventListener('waiting', () => this.watch(), on);
+    audio.addEventListener(
+      'playing',
+      () => {
+        if (!this.active) {
+          audio.pause();
+          return;
+        }
+        this.clear();
+        this.onPlaying();
+        this.onState('Live stream');
+        this.timer = this.setTimer(() => {
+          this.attempt = 0;
+        }, 30000);
+      },
+      on
+    );
+    audio.addEventListener('ended', () => this.retry(), on);
   }
   clear() {
     this.clearTimer(this.timer);
@@ -40,17 +52,32 @@ export class RadioRecovery {
     this.clear();
     this.audio.pause();
   }
-  start(station) {
-    this.stop();
-    this.active = true;
-    this.attempt = 0;
-    this.sources = [
+  sourcesFor(station) {
+    return [
       station.stream,
       ...(station.fallbacks || [])
         .filter(x => x.verified === true && /^https:\/\//.test(x.url))
         .map(x => x.url)
     ];
+  }
+  start(station) {
+    this.stop();
+    this.active = true;
+    this.attempt = 0;
+    this.sources = this.sourcesFor(station);
     this.connect();
+  }
+  /** Takes over a stream that is already playing (after a hot swap) without interrupting it. */
+  adopt(station) {
+    this.generation++;
+    this.clear();
+    this.active = true;
+    this.retryPending = false;
+    this.attempt = 0;
+    this.sources = this.sourcesFor(station);
+    if (this.audio.paused || this.audio.error) return this.connect();
+    this.onPlaying();
+    this.onState('Live stream');
   }
   watch() {
     if (!this.active || this.retryPending) return;

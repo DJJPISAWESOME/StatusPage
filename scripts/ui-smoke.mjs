@@ -9,9 +9,9 @@ import { stubExternalProbes } from './stub-network.mjs';
 let preview;
 const suiteDeadline = setTimeout(() => {
   preview?.kill();
-  console.error('Browser suite exceeded 120 seconds');
+  console.error('Browser suite exceeded 180 seconds');
   process.exit(1);
-}, 120000);
+}, 180000);
 if (process.env.SIGNAL_START_PREVIEW) {
   preview = spawn(process.execPath, ['scripts/preview.mjs']);
   await new Promise((resolve, reject) => {
@@ -527,8 +527,12 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'network'
   );
-  await page.getByRole('button', { name: 'Run again', exact: true }).waitFor();
-  assert.match(await page.locator('#tv-content .tv-probe-metrics').innerText(), /5 \/ 5/);
+  await page.locator('#tv-content .net-verdict').waitFor();
+  assert.equal(await page.locator('#tv-content .net-group').count(), 3);
+  assert.match(
+    await page.locator('#tv-content .net-columns').innerText(),
+    /AS25710 · Example network AS25710[\s\S]*AS402280[\s\S]*launch pending/
+  );
   await page.screenshot({ path: 'artifacts/board-network.png', animations: 'disabled' });
   assert.equal(
     await page.locator('[data-tv-channel].selected .tv-channel-progress').getAttribute('data-duration'),
@@ -536,24 +540,29 @@ try {
   );
   await page.clock.fastForward(46000);
   assert.equal(await page.locator('#tv-board').getAttribute('data-network-page'), '1');
-  await page.locator('#tv-content .tv-asn-card').first().waitFor();
-  assert.equal(await page.locator('#tv-content .tv-asn-card').count(), 3);
-  await page.screenshot({ path: 'artifacts/board-asns.png', animations: 'disabled' });
+  await page.locator('#tv-content .net-hop').first().waitFor();
+  assert.equal(await page.locator('#tv-content .net-hop').count(), 5);
+  assert.match(
+    await page.locator('#tv-content .net-hop[data-kind=upstream]').innerText(),
+    /AS65002 · Example upstream\s+70%/
+  );
+  assert.match(
+    await page.locator('#tv-content .net-hop[data-kind=network]').innerText(),
+    /AS25710[\s\S]*198\.51\.100\.0\/22 · seen by 312 collector paths/
+  );
+  await page.screenshot({ path: 'artifacts/board-path.png', animations: 'disabled' });
   await page.keyboard.press('Shift');
-  await page.getByRole('button', { name: '03 Upstream watch' }).click();
+  await page.getByRole('button', { name: '03 Routing timeline' }).click();
+  assert.equal(await page.locator('#tv-content .net-lane').count(), 5);
+  assert.match(
+    await page.locator('#tv-content .net-lane-pending').innerText(),
+    /AS402280[\s\S]*Not yet announced/
+  );
+  assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /Synthetic ISP/);
   assert.match(
     await page.locator('#tv-content .tv-watch-events').innerText(),
-    /observer-side neighbour of AS25710/
+    /AS65002 · Example upstream[\s\S]*observer-side neighbour of AS25710/
   );
-  assert.match(
-    await page.locator('#tv-content .tv-watch-route').innerText(),
-    /This display · AS25710[\s\S]*Upstream in BGP: AS65002 · Example upstream \(204 of 312 collector paths\)/
-  );
-  assert.match(
-    await page.locator('#tv-content .tv-watch-path.tv-asn-launch').textContent(),
-    /AS402280[\s\S]*Launch pending[\s\S]*Upstreams to be determined/
-  );
-  await page.screenshot({ path: 'artifacts/board-upstream.png', animations: 'disabled' });
   assert.equal(
     await page.locator('#tv-content .tv-watch-events').evaluate(el => {
       for (const a of el.getAnimations({ subtree: true }))
@@ -562,11 +571,8 @@ try {
       return [...el.children].every(card => card.getBoundingClientRect().bottom <= box.bottom + 1);
     }),
     true,
-    'Upstream reports overflow their panel'
+    'Timeline reports overflow their panel'
   );
-  await page.getByRole('button', { name: '04 North America' }).click();
-  assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /Synthetic ISP/);
-  assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /AS65002 · Example upstream/);
   const reportFirst = await page.locator('#tv-content .tv-watch-events').innerText();
   const reportPageCount = Math.ceil(13 / (await page.locator('#tv-content .tv-watch-event').count()));
   await page.clock.fastForward(16000);
@@ -588,7 +594,11 @@ try {
     await page.locator('#tv-content .tv-report-paging').innerText(),
     new RegExp(`PAGE 1 OF ${reportPageCount}`)
   );
-  await page.screenshot({ path: 'artifacts/board-north-america.png', animations: 'disabled' });
+  await page.screenshot({ path: 'artifacts/board-timeline.png', animations: 'disabled' });
+  await page.getByRole('button', { name: '04 Launch control' }).click();
+  assert.equal(await page.locator('#tv-content .net-step').count(), 5);
+  assert.match(await page.locator('#tv-content .net-steps').innerText(), /Routes announced[\s\S]*Waiting/);
+  await page.screenshot({ path: 'artifacts/board-launch.png', animations: 'disabled' });
   await page.route('**/api/power?**', route =>
     route.fulfill({
       json: {
@@ -638,6 +648,134 @@ try {
   await page.reload();
   await page.waitForSelector('.service-card');
   assert.equal(await page.locator('.service-card img').count(), 0);
+  // A deploy changes /version.json: a visible page says so and reloads 30 seconds later,
+  // and a Board comes back as a Board.
+  {
+    const updating = await context.newPage();
+    let served = 'deploy-a';
+    await updating.route('**/version.json*', route => route.fulfill({ json: { version: served } }));
+    await updating.clock.install();
+    await updating.goto('http://127.0.0.1:4173');
+    await updating.waitForSelector('.service-card');
+    await updating.locator('#board').click();
+    await updating.waitForFunction(() => document.body.classList.contains('board-mode'));
+    served = 'deploy-b';
+    const reloaded = updating.waitForEvent('load', { timeout: 60000 });
+    // The regular check runs every five minutes. A visible page announces the update and waits
+    // 30 seconds; a hidden one (some headless browsers report hidden) reloads at once.
+    await updating.clock.fastForward(5 * 60000 + 1000);
+    if (!(await updating.evaluate(() => document.hidden))) {
+      await updating.waitForFunction(() =>
+        /new version of Signal/.test(document.getElementById('update-notice').textContent)
+      );
+      await updating.clock.fastForward(31000);
+    }
+    await reloaded;
+    await updating.waitForFunction(() => document.body.classList.contains('board-mode'));
+    assert.equal(await updating.locator('#tv-board').isVisible(), true, 'the Board resumes after an update');
+    await updating.close();
+  }
+  // While the radio plays, an update swaps the page in place instead of reloading it:
+  // the same <audio> element keeps playing and the new version takes it over.
+  {
+    const swapping = await context.newPage();
+    let served = 'deploy-a';
+    await swapping.route('**/version.json*', route => route.fulfill({ json: { version: served } }));
+    // Two minutes of quiet 8 kHz audio stands in for the station's stream.
+    const rate = 8000,
+      samples = rate * 120,
+      wav = Buffer.alloc(44 + samples * 2);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(36 + samples * 2, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(rate, 24);
+    wav.writeUInt32LE(rate * 2, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(samples * 2, 40);
+    for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(200 * Math.sin(i / 9)), 44 + i * 2);
+    await swapping.route('https://stream.aiir.com/**', route =>
+      route.fulfill({ status: 200, contentType: 'audio/wav', body: wav })
+    );
+    await swapping.clock.install();
+    await swapping.goto('http://127.0.0.1:4173');
+    await swapping.waitForSelector('.service-card');
+    await swapping.locator('#station').selectOption('river');
+    await swapping.locator('#radio-play').click();
+    await swapping.waitForFunction(() => !document.getElementById('audio').paused);
+    await swapping.locator('#board').click();
+    await swapping.waitForFunction(() => document.body.classList.contains('board-mode'));
+    await swapping.evaluate(() => {
+      window.signalNotReloaded = true;
+      document.getElementById('audio').dataset.original = 'yes';
+    });
+    served = 'deploy-b';
+    let reloads = 0,
+      swapped = false;
+    swapping.on('load', () => reloads++);
+    swapping.on('request', r => {
+      if (r.method() === 'GET' && r.url().endsWith('/v/deploy-b/app.js')) swapped = true;
+    });
+    // The regular check runs every five minutes. A visible page then waits 30 seconds, and longer
+    // while a sounder plays; a hidden one (some headless browsers report hidden) updates at once.
+    await swapping.clock.fastForward(5 * 60000 + 1000);
+    for (let i = 0; i < 40 && !swapped; i++) {
+      await swapping.clock.fastForward(10000);
+      await swapping.waitForTimeout(250);
+    }
+    if (!swapped)
+      assert.fail(
+        `No hot swap happened: ${JSON.stringify(
+          await swapping.evaluate(() => {
+            const audio = document.getElementById('audio');
+            return {
+              reloaded: window.signalNotReloaded !== true,
+              hidden: document.hidden,
+              notice: document.getElementById('update-notice').textContent,
+              radio: document.getElementById('radio-state').textContent,
+              control: document.getElementById('radio-play').getAttribute('aria-label'),
+              paused: audio.paused,
+              readyState: audio.readyState,
+              error: audio.error?.code ?? null
+            };
+          })
+        )}`
+      );
+    // The new version's modules came from /v/deploy-b/; its page renders fully.
+    await swapping.waitForFunction(() => document.querySelector('.service-card'));
+    await swapping.waitForFunction(() => document.body.classList.contains('board-mode'));
+    const after = await swapping.evaluate(() => ({
+      notReloaded: window.signalNotReloaded === true,
+      sameAudio: document.getElementById('audio').dataset.original === 'yes',
+      audios: document.querySelectorAll('audio').length,
+      // The radio is still on in the same element. (The stand-in stream is a finished file, so with
+      // this much simulated time the radio may have moved on to a backup source.)
+      control: document.getElementById('radio-play').getAttribute('aria-label'),
+      notice: document.getElementById('update-notice').hidden
+    }));
+    assert.deepEqual(after, {
+      notReloaded: true,
+      sameAudio: true,
+      audios: 1,
+      control: 'Stop radio',
+      notice: true
+    });
+    assert.equal(reloads, 0, 'the page must not reload while the radio plays');
+    assert.equal(
+      await swapping.locator('#tv-board').isVisible(),
+      true,
+      'the Board stays on after a hot swap'
+    );
+    // The new version works: stopping the radio from the new controls stops the same element.
+    await swapping.keyboard.press('Shift');
+    await swapping.locator('#radio-play').click();
+    await swapping.waitForFunction(() => document.getElementById('audio').paused);
+    await swapping.close();
+  }
   await context.close();
   const isolated = await browserType.launch({
     timeout: 30000,
