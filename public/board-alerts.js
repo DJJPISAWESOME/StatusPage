@@ -22,22 +22,33 @@ const impact=(at,peak=1)=>[
   {frequency:73.4,glide:2,at,length:.7,type:'sine',peak:.35*peak,attack:.005},
   {type:'noise',at,length:.5,peak:.55*peak,attack:.002,sweep:[1400,180,.4]}
 ];
+// A bell buoy: a struck bell with inharmonic partials (hum, prime, minor third, fifth, octave
+// and upper partials), each decaying at its own rate, plus the click of the clapper.
+const BELL=[[.5,.3,1.4],[1,1,1],[1.19,.42,.8],[1.5,.3,.7],[2,.45,.55],[2.51,.22,.45],[2.99,.18,.38],[4.18,.1,.28],[5.43,.06,.2]];
+const bell=(fundamental,at,peak,decay)=>[
+  ...BELL.map(([ratio,amp,fade])=>({frequency:fundamental*ratio,at,length:decay*fade,type:'sine',peak:peak*amp,attack:.002})),
+  {type:'noise',at,length:.04,peak:peak*.5,attack:.001,sweep:[2500,6000,.03],highpass:true}
+];
+// Sea wash under the opening bells: soft noise swelling and falling through a low filter.
+const wash={type:'noise',at:0,length:1.6,peak:.12,attack:.6,sweep:[300,900,1.2]};
+const T=1.05; // The cinematic open starts after the bell buoy tolls twice.
 export const STINGS={
   full:[
-    ...impact(0),
+    wash,...bell(293.7,0,.32,3),...bell(293.7,.55,.22,2.6),
+    ...impact(T),
     // Teletype pulse: da-da-dit, da-da-dit-dit (D5).
-    ...[.12,.2,.28,.44,.52,.6,.68].map(at=>({frequency:587.3,at,length:.05,type:'square',peak:.09})),
+    ...[.12,.2,.28,.44,.52,.6,.68].map(at=>({frequency:587.3,at:T+at,length:.05,type:'square',peak:.09})),
     // Braam: low D minor, filter opening as it swells.
-    ...[73.4,110,146.8,174.6,220].flatMap(frequency=>brass(frequency,.8,1.15,.075,[180,1900,.7])),
-    ...impact(.8,.75),
+    ...[73.4,110,146.8,174.6,220].flatMap(frequency=>brass(frequency,T+.8,1.15,.075,[180,1900,.7])),
+    ...impact(T+.8,.75),
     // Rising call: D3 F3 A3 D4, over a timpani roll (D2) that builds into the finale.
-    ...[[146.8,1.62],[174.6,1.76],[220,1.9],[293.7,2.04]].flatMap(([frequency,at])=>brass(frequency,at,.24,.11,[400,3000,.12])),
-    ...Array.from({length:8},(_,i)=>({frequency:73.4,at:1.66+i*.065,length:.14,type:'sine',peak:.18+i*.05,attack:.004})),
-    // Finale: D major from D2 to F#4, an impact and a cymbal-like wash.
-    ...[73.4,110,146.8,185,220,293.7,370].flatMap(frequency=>brass(frequency,2.2,2,.06,[500,3400,.25])),
-    ...impact(2.2),
-    {type:'noise',at:2.2,length:1.9,peak:.16,attack:.01,sweep:[9000,5000,1.5],highpass:true},
-    {frequency:1174.7,at:2.24,length:1.7,type:'triangle',peak:.05}
+    ...[[146.8,1.62],[174.6,1.76],[220,1.9],[293.7,2.04]].flatMap(([frequency,at])=>brass(frequency,T+at,.24,.11,[400,3000,.12])),
+    ...Array.from({length:8},(_,i)=>({frequency:73.4,at:T+1.66+i*.065,length:.14,type:'sine',peak:.18+i*.05,attack:.004})),
+    // Finale: D major from D2 to F#4, an impact, a cymbal-like wash and the buoy bell once more.
+    ...[73.4,110,146.8,185,220,293.7,370].flatMap(frequency=>brass(frequency,T+2.2,2,.06,[500,3400,.25])),
+    ...impact(T+2.2),
+    {type:'noise',at:T+2.2,length:1.9,peak:.16,attack:.01,sweep:[9000,5000,1.5],highpass:true},
+    ...bell(587.3,T+2.25,.16,1.7)
   ]
 };
 const noiseBuffers=new WeakMap();
@@ -47,7 +58,7 @@ export function sounderBus(ctx,destination=ctx.destination){
   const comp=ctx.createDynamicsCompressor(),gain=ctx.createGain(),limiter=ctx.createDynamicsCompressor(),out=ctx.createGain();
   comp.threshold.value=-20;comp.knee.value=6;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.25;gain.gain.value=2.2;
   // A fast limiter catches the impacts' transients; the output sits just under full scale.
-  limiter.threshold.value=-8;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.08;out.gain.value=1;
+  limiter.threshold.value=-8;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.08;out.gain.value=.9;
   comp.connect(gain);gain.connect(limiter);limiter.connect(out);out.connect(destination);return comp;
 }
 /** Schedules notes on an audio context; used by the Board and by the offline render. Returns the sources. */

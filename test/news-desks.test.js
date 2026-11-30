@@ -126,7 +126,8 @@ test('the spoken intro names the desk, and the sounder is a short cinematic open
   assert.match(spokenBreaking({ desk: 'national', title: 'T', source: 'NPR' }), /^Breaking news\./);
   assert.match(spokenBreaking({ title: 'T', source: 'X' }), /^Breaking from the Signal Desk\./);
   const length = stingLength('full');
-  assert.ok(length > 3 && length < 4.5, `length ${length}`);
+  assert.ok(length > 3 && length < 6.5, `length ${length}`);
+  assert.ok(STINGS.full.filter(n => n.type === 'sine' && Math.abs(n.frequency - 293.7) < .1 && n.at < 1).length >= 2, 'opens with the bell buoy tolling twice');
   assert.ok(STINGS.full.some(n => n.frequency < 40), 'has a sub-bass impact');
   assert.ok(STINGS.full.some(n => n.type === 'noise'), 'has a drum-like noise body');
 });

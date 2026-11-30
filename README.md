@@ -94,7 +94,7 @@ Breaking stories appear on screen in this order: Rhode Island, national, then te
 
 Ordinary news, a single outlet's headline, and everyday crashes, fires and politics never sound.
 
-A major story plays an original synthesized sounder and reads the headline aloud ("Breaking local news", "Breaking news" or "Breaking from the Signal Desk"). **The radio is muted for the whole announcement** and then restored. The sounder is about 4.6 seconds: a sub-bass impact, a teletype pulse, a low brass swell, a rising brass call over a timpani roll, and a full brass finale. It runs through a compressor and limiter at about broadcast loudness (−13 LUFS).
+A major story plays an original synthesized sounder and reads the headline aloud ("Breaking local news", "Breaking news" or "Breaking from the Signal Desk"). **The radio is muted for the whole announcement** and then restored. The sounder is about 6 seconds. A bell buoy tolls twice over a soft sea wash, then come a sub-bass impact, a teletype pulse, a low brass swell, a rising brass call over a timpani roll, and a full brass finale with the bell ringing once more. It runs through a compressor and limiter at about broadcast loudness (−13 LUFS).
 
 - **When:** weekdays from 7 AM to 6 PM Eastern. At other times and on weekends the story only appears on screen.
 - **Limits:** each story plays once, at most once every 15 minutes and three times an hour, and only within two hours of publication.
