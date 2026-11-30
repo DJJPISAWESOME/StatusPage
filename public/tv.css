@@ -1,200 +1,2693 @@
 /* Board-only broadcast presentation. */
-.tv-board{--tv-ink:#f5f8fc;--tv-muted:#c1d3e3;--tv-gold:#ffda85;position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;isolation:isolate;overflow:hidden;color:var(--tv-ink);background:radial-gradient(ellipse at 100% 5%,#477da077,transparent 65%),linear-gradient(120deg,#091e32,#214b6b);font-family:'Segoe UI',Arial,sans-serif}
-.board-mode .content{display:none}.board-mode{overflow:hidden}
- .tv-header{order:0;z-index:3;flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:24px;padding:14px 4vw;background:#071a2baa;border-bottom:1px solid #7093ad55}#tv-clock{font-size:clamp(34px,3.2vw,56px);line-height:1.1;font-weight:350;font-variant-numeric:tabular-nums;white-space:nowrap}.tv-brand{display:flex;flex-direction:column;align-items:center;justify-self:end;line-height:1}.tv-brand strong{font-size:clamp(30px,3vw,52px);font-weight:750;font-style:italic;letter-spacing:-.06em}.tv-brand>span{font-size:clamp(11px,1vw,17px);letter-spacing:.45em;padding-left:.45em;color:var(--tv-gold);margin-top:5px}.tv-actions{display:flex;gap:10px;align-items:center}.tv-actions span{color:var(--tv-muted);font-size:13px}.tv-board button{color:var(--tv-ink);background:#163b57;border:1px solid #7694ac;border-radius:3px;padding:7px 12px;font-size:13px}.tv-board button:hover{background:#315b79}.tv-board button:focus-visible,.tv-board a:focus-visible,.tv-board select:focus-visible{outline:3px solid var(--tv-gold);outline-offset:3px}
-.tv-content{order:1;position:relative;z-index:1;flex:1;min-height:0;width:100%;max-width:2200px;margin:0 auto;padding:22px 4vw;display:flex;flex-direction:column;gap:14px;overflow:auto}.tv-heading{display:flex;align-items:baseline;justify-content:space-between;gap:20px;flex:none;border-bottom:1px solid #9db6c955;padding-bottom:12px}.tv-title{font-size:clamp(32px,3.4vw,60px);font-weight:350;line-height:1.1;letter-spacing:-.04em;color:var(--tv-ink)}.tv-subtitle{font-size:clamp(14px,1.25vw,22px);color:var(--tv-muted);text-align:right;max-width:50%}.tv-muted{font-size:clamp(12px,1vw,17px);color:var(--tv-muted);line-height:1.4;flex:none}.tv-empty{margin:auto;font-size:clamp(22px,3vw,42px)}.tv-outgoing{z-index:2;background:linear-gradient(120deg,#102a40,#224b6b);pointer-events:none;overflow:hidden!important;max-width:none}.tv-outgoing *{animation:none!important}
-.tv-program{display:flex;align-items:stretch;justify-content:center;gap:4px;min-width:0}.tv-program>[data-tv-channel]{font-size:clamp(13px,1.2vw,20px);padding:12px 16px;color:var(--tv-muted);border-bottom:3px solid transparent;white-space:nowrap}.tv-program>.selected{color:white;border-bottom-color:var(--tv-gold);background:#244762}
-#tv-radio-dock{order:4;z-index:3;flex:none;background:#061a2c;border-top:2px solid var(--tv-gold)}.board-mode #tv-radio-dock .radio-bar{position:static;transform:none;max-width:none;width:100%;margin:0;padding:10px 4vw;border:0;border-radius:0;background:transparent;box-shadow:none;display:flex;gap:18px;color:var(--tv-ink)}#tv-radio-dock .radio-info{flex:1;min-width:0;display:grid;grid-template-columns:minmax(140px,.6fr) minmax(0,1fr);column-gap:22px;align-items:center}#tv-radio-dock .tiny-label{grid-column:1;color:var(--tv-gold);font-size:9px}#tv-radio-dock #station{grid-column:1;grid-row:2;color:var(--tv-ink);font-size:clamp(16px,1.4vw,24px);max-width:100%;width:100%}#tv-radio-dock #station option{background:#102f50;color:white}#tv-radio-dock #radio-state{grid-column:2;grid-row:1/3;color:var(--tv-ink);font-size:clamp(16px,1.6vw,27px);line-height:1.25;overflow-wrap:anywhere}#tv-radio-dock .radio-art{background:#284b66;color:var(--tv-gold)}#tv-radio-dock .station-link{color:var(--tv-muted)}#tv-radio-dock .play-button{width:40px;height:40px;flex:none}#tv-radio-dock .volume{color:var(--tv-ink)}#tv-progress{height:100%;width:0;background:var(--tv-gold)}@keyframes tv-progress{to{width:100%}}
-.tv-paging{display:flex;align-items:center;gap:8px;flex:none}.tv-paging span{margin-right:auto;font-size:clamp(11px,1vw,16px);color:var(--tv-muted);letter-spacing:.05em}.tv-paging button{padding:2px 12px;font-size:20px}.tv-degraded{--status:#ffda85}.tv-outage{--status:#ffb6bc}.tv-maintenance{--status:#afd7ff}.tv-unknown{--status:#d3dbe5}.tv-content>.tv-muted{order:4}.tv-weather-alert{order:3;flex:none;padding:7px 14px;background:#63471e;border-left:4px solid var(--tv-gold);font-size:clamp(14px,1.25vw,20px);line-height:1.3}
-.tv-current-stage{display:grid;grid-template-columns:1fr 1fr;gap:5vw;align-items:center;flex:1;min-height:0}.tv-weather-now{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px}.tv-temperature{font-size:clamp(90px,12vw,210px);font-weight:300;letter-spacing:-.07em;line-height:1}.tv-weather-now h2{grid-column:1/-1;font-size:clamp(28px,3vw,50px);font-weight:400}.tv-current-metrics{display:grid;grid-template-columns:1fr 1fr;gap:16px}.tv-weather-icon{display:block;overflow:visible;filter:drop-shadow(0 4px 3px #061a2c55);flex:none}.tv-weather-symbol{width:clamp(100px,12vw,200px);height:auto}.tv-forecast-symbol{width:clamp(70px,8vw,140px);height:clamp(61px,7vw,122px);margin:8px auto}.tv-sun-rays{transform-box:fill-box;transform-origin:center;animation:tv-rays 24s linear infinite}.tv-cloud-shape{animation:tv-cloud 7s ease-in-out infinite}.tv-rain-drops{animation:tv-rain 1.5s ease-in-out infinite}.tv-snow-flakes{animation:tv-snow 4s ease-in-out infinite}.tv-fog-lines{animation:tv-fog 6s ease-in-out infinite}
-.tv-hourly{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;flex:1;min-height:0;align-items:stretch}.tv-hour,.tv-extended-day{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;text-align:center;background:#091f34a6;border:0;box-shadow:none;padding:0 12px 14px;gap:6px;min-width:0;transform-origin:left center;backface-visibility:hidden}.tv-hour:first-child,.tv-extended-day:first-child{background:#244a65cc}.tv-hour h2,.tv-extended-day h2{align-self:stretch;padding:10px 0;font-size:clamp(21px,2vw,34px);font-weight:500;letter-spacing:.03em;line-height:1.1;text-transform:uppercase;border-bottom:1px solid #95aec344}.tv-hour-temp,.tv-day-high{font-size:clamp(42px,5.3vw,88px);font-weight:300;line-height:1;letter-spacing:-.05em;color:white}.tv-hour p,.tv-extended-day p{font-size:clamp(16px,1.4vw,24px);line-height:1.25;min-height:2.5em;display:flex;align-items:center;justify-content:center}.tv-hour span,.tv-day-low{font-size:clamp(16px,1.6vw,28px);color:#d4e1ed}.tv-hour small,.tv-extended-day small{font-size:clamp(13px,1.15vw,20px);color:var(--tv-muted)}.tv-day-low{font-weight:300;font-size:clamp(27px,3vw,46px)}
-.tv-model-legend{display:flex;gap:32px;font-size:clamp(16px,1.4vw,24px);font-weight:600}.tv-model-0{color:#ffda85;stroke:#ffda85}.tv-model-1{color:#a5e4ff;stroke:#a5e4ff}.tv-model-chart{width:100%;flex:1;min-height:180px;max-height:48vh;background:#091f3477;border:0}.tv-model-chart text{fill:#d7e9f9;font:20px Arial,sans-serif}.tv-chart-grid{stroke:#557b9b;stroke-width:1;stroke-dasharray:4 6}.tv-model-line{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;animation:tv-chart-draw 1.5s .3s ease-out both}.tv-model-line.tv-model-1{stroke-width:3}
-.tv-network{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-content:center}.tv-network-card{padding:20px;background:#0b263bb3;border:0;display:grid;gap:10px}.tv-network-card span{font-size:clamp(14px,1.2vw,20px);color:var(--tv-muted)}.tv-network-card strong{font-size:clamp(24px,2.2vw,38px);overflow-wrap:anywhere;line-height:1.2;font-weight:500}.tv-route{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:#0b263bb3;gap:16px;font-size:clamp(16px,1.5vw,26px)}.tv-route-line{color:var(--tv-gold);animation:tv-flow 3s ease-in-out infinite}.tv-probe{padding:14px 20px;background:#0b263bb3;border-left:3px solid var(--tv-gold);display:grid;gap:10px;flex:1;align-content:center}.tv-probe-heading{display:flex;justify-content:space-between;align-items:center;gap:16px}.tv-probe-heading h2{font-size:clamp(20px,1.8vw,30px);font-weight:500}.tv-probe-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.tv-probe-metrics .tv-network-card{padding:8px 0;background:none;gap:8px}.tv-probe-metrics strong{font-size:clamp(24px,2vw,34px);color:var(--tv-gold)}.tv-probe-bars{display:flex;gap:10px}.tv-probe-sample{position:relative;isolation:isolate;flex:1;background:#153a55;padding:8px 12px;font-size:14px}.tv-probe-sample:before{content:'';position:absolute;inset:0 auto 0 0;width:var(--sample-width);background:#356380;z-index:-1;transform-origin:left;animation:tv-bar-grow .7s ease-out both}
-.tv-power-count{font-size:clamp(22px,2.5vw,40px);font-weight:400}.tv-map{width:100%;flex:1;min-height:180px;background:#e3eaf2;border:1px solid #8eb8de}.tv-map-link{color:var(--tv-gold);font-size:17px;text-decoration:underline}
-@keyframes tv-rays{to{transform:rotate(360deg)}}@keyframes tv-cloud{50%{transform:translateX(3px)}}@keyframes tv-rain{50%{transform:translateY(4px);opacity:.65}}@keyframes tv-snow{50%{transform:translate(2px,3px)}}@keyframes tv-fog{50%{transform:translateX(-4px)}}@keyframes tv-flow{50%{opacity:.5;transform:translateX(4px)}}@keyframes tv-chart-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes tv-bar-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@media(max-width:1100px){.tv-actions #tv-next{display:none}.tv-subtitle{font-size:14px}#tv-radio-dock .volume,#tv-radio-dock .station-link{display:none}}
-@media(min-width:700px) and (max-height:849px){.tv-header{padding-top:8px;padding-bottom:8px}.tv-content{padding-top:14px;padding-bottom:14px;gap:10px}.tv-heading{padding-bottom:8px}.tv-title{font-size:34px}.tv-program>[data-tv-channel]{padding:6px 16px;font-size:12px}.tv-forecast-symbol{width:80px;height:70px;margin:4px auto}.tv-hour,.tv-extended-day{padding-bottom:8px;gap:4px}.tv-hour h2,.tv-extended-day h2{font-size:22px;padding:8px 0}.tv-hour-temp,.tv-day-high{font-size:48px}.tv-hour p,.tv-extended-day p{font-size:17px}.tv-hour span{font-size:16px}.tv-hour small,.tv-extended-day small{font-size:13px}.tv-route{padding:8px 16px;font-size:17px}.tv-probe{padding:10px 16px;gap:6px}.tv-probe-metrics strong{font-size:24px}.tv-model-chart{max-height:40vh}}
-@media(max-width:699px){.tv-header{padding:10px 16px;gap:8px}.tv-actions{gap:6px}.tv-actions button{font-size:11px;padding:7px}.tv-content{padding:16px;gap:12px}.tv-heading{display:block}.tv-title{font-size:31px}.tv-subtitle{text-align:left;max-width:none;font-size:14px;margin-top:6px}.tv-paging span{font-size:10px;letter-spacing:0}.tv-current-stage{grid-template-columns:1fr;gap:20px;min-height:auto}.tv-current-metrics{gap:10px}.tv-current-metrics .tv-network-card{padding:16px}.tv-temperature{font-size:100px}.tv-weather-symbol{width:100px}.tv-hourly{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:none;min-height:auto}.tv-hour,.tv-extended-day{padding:0 10px 12px;gap:8px}.tv-forecast-symbol{width:80px;height:70px}.tv-model-legend{font-size:14px;gap:14px;flex-wrap:wrap}.tv-model-chart{min-height:230px}.tv-route{flex-wrap:wrap;padding:12px;font-size:15px;gap:8px}.tv-probe{padding:14px}.tv-probe-metrics{grid-template-columns:1fr 1fr}.tv-probe-bars{flex-wrap:wrap}.tv-probe-sample{min-width:70px;font-size:12px}.board-mode #tv-radio-dock .radio-bar{padding:8px 16px;gap:10px}#tv-radio-dock .radio-info{display:flex;flex-direction:column;align-items:stretch;gap:4px}#tv-radio-dock .radio-art{display:none}#tv-radio-dock #station,#tv-radio-dock #radio-state{font-size:16px}.tv-map{min-height:260px}}
-@media(prefers-reduced-motion:reduce){.tv-board *,.tv-board *:before{animation:none!important;transition:none!important}}
+.tv-board {
+  --tv-ink: #f5f8fc;
+  --tv-muted: #c1d3e3;
+  --tv-gold: #ffda85;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--tv-ink);
+  background:
+    radial-gradient(ellipse at 100% 5%, #477da077, transparent 65%), linear-gradient(120deg, #091e32, #214b6b);
+  font-family: 'Segoe UI', Arial, sans-serif;
+}
+.board-mode .content {
+  display: none;
+}
+.board-mode {
+  overflow: hidden;
+}
+.tv-header {
+  order: 0;
+  z-index: 3;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 4vw;
+  background: #071a2baa;
+  border-bottom: 1px solid #7093ad55;
+}
+#tv-clock {
+  font-size: clamp(34px, 3.2vw, 56px);
+  line-height: 1.1;
+  font-weight: 350;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tv-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-self: end;
+  line-height: 1;
+}
+.tv-brand strong {
+  font-size: clamp(30px, 3vw, 52px);
+  font-weight: 750;
+  font-style: italic;
+  letter-spacing: -0.06em;
+}
+.tv-brand > span {
+  font-size: clamp(11px, 1vw, 17px);
+  letter-spacing: 0.45em;
+  padding-left: 0.45em;
+  color: var(--tv-gold);
+  margin-top: 5px;
+}
+.tv-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.tv-actions span {
+  color: var(--tv-muted);
+  font-size: 13px;
+}
+.tv-board button {
+  color: var(--tv-ink);
+  background: #163b57;
+  border: 1px solid #7694ac;
+  border-radius: 3px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.tv-board button:hover {
+  background: #315b79;
+}
+.tv-board button:focus-visible,
+.tv-board a:focus-visible,
+.tv-board select:focus-visible {
+  outline: 3px solid var(--tv-gold);
+  outline-offset: 3px;
+}
+.tv-content {
+  order: 1;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 2200px;
+  margin: 0 auto;
+  padding: 22px 4vw;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+}
+.tv-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  flex: none;
+  border-bottom: 1px solid #9db6c955;
+  padding-bottom: 12px;
+}
+.tv-title {
+  font-size: clamp(32px, 3.4vw, 60px);
+  font-weight: 350;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: var(--tv-ink);
+}
+.tv-subtitle {
+  font-size: clamp(14px, 1.25vw, 22px);
+  color: var(--tv-muted);
+  text-align: right;
+  max-width: 50%;
+}
+.tv-muted {
+  font-size: clamp(12px, 1vw, 17px);
+  color: var(--tv-muted);
+  line-height: 1.4;
+  flex: none;
+}
+.tv-empty {
+  margin: auto;
+  font-size: clamp(22px, 3vw, 42px);
+}
+.tv-outgoing {
+  z-index: 2;
+  background: linear-gradient(120deg, #102a40, #224b6b);
+  pointer-events: none;
+  overflow: hidden !important;
+  max-width: none;
+}
+.tv-outgoing * {
+  animation: none !important;
+}
+.tv-program {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tv-program > [data-tv-channel] {
+  font-size: clamp(13px, 1.2vw, 20px);
+  padding: 12px 16px;
+  color: var(--tv-muted);
+  border-bottom: 3px solid transparent;
+  white-space: nowrap;
+}
+.tv-program > .selected {
+  color: white;
+  border-bottom-color: var(--tv-gold);
+  background: #244762;
+}
+#tv-radio-dock {
+  order: 4;
+  z-index: 3;
+  flex: none;
+  background: #061a2c;
+  border-top: 2px solid var(--tv-gold);
+}
+.board-mode #tv-radio-dock .radio-bar {
+  position: static;
+  transform: none;
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 10px 4vw;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  gap: 18px;
+  color: var(--tv-ink);
+}
+#tv-radio-dock .radio-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(140px, 0.6fr) minmax(0, 1fr);
+  column-gap: 22px;
+  align-items: center;
+}
+#tv-radio-dock .tiny-label {
+  grid-column: 1;
+  color: var(--tv-gold);
+  font-size: 9px;
+}
+#tv-radio-dock #station {
+  grid-column: 1;
+  grid-row: 2;
+  color: var(--tv-ink);
+  font-size: clamp(16px, 1.4vw, 24px);
+  max-width: 100%;
+  width: 100%;
+}
+#tv-radio-dock #station option {
+  background: #102f50;
+  color: white;
+}
+#tv-radio-dock #radio-state {
+  grid-column: 2;
+  grid-row: 1/3;
+  color: var(--tv-ink);
+  font-size: clamp(16px, 1.6vw, 27px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+#tv-radio-dock .radio-art {
+  background: #284b66;
+  color: var(--tv-gold);
+}
+#tv-radio-dock .station-link {
+  color: var(--tv-muted);
+}
+#tv-radio-dock .play-button {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+#tv-radio-dock .volume {
+  color: var(--tv-ink);
+}
+#tv-progress {
+  height: 100%;
+  width: 0;
+  background: var(--tv-gold);
+}
+@keyframes tv-progress {
+  to {
+    width: 100%;
+  }
+}
+.tv-paging {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.tv-paging span {
+  margin-right: auto;
+  font-size: clamp(11px, 1vw, 16px);
+  color: var(--tv-muted);
+  letter-spacing: 0.05em;
+}
+.tv-paging button {
+  padding: 2px 12px;
+  font-size: 20px;
+}
+.tv-degraded {
+  --status: #ffda85;
+}
+.tv-outage {
+  --status: #ffb6bc;
+}
+.tv-maintenance {
+  --status: #afd7ff;
+}
+.tv-unknown {
+  --status: #d3dbe5;
+}
+.tv-content > .tv-muted {
+  order: 4;
+}
+.tv-weather-alert {
+  order: 3;
+  flex: none;
+  padding: 7px 14px;
+  background: #63471e;
+  border-left: 4px solid var(--tv-gold);
+  font-size: clamp(14px, 1.25vw, 20px);
+  line-height: 1.3;
+}
+.tv-current-stage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5vw;
+  align-items: center;
+  flex: 1;
+  min-height: 0;
+}
+.tv-weather-now {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.tv-temperature {
+  font-size: clamp(90px, 12vw, 210px);
+  font-weight: 300;
+  letter-spacing: -0.07em;
+  line-height: 1;
+}
+.tv-weather-now h2 {
+  grid-column: 1/-1;
+  font-size: clamp(28px, 3vw, 50px);
+  font-weight: 400;
+}
+.tv-current-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.tv-weather-icon {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 4px 3px #061a2c55);
+  flex: none;
+}
+.tv-weather-symbol {
+  width: clamp(100px, 12vw, 200px);
+  height: auto;
+}
+.tv-forecast-symbol {
+  width: clamp(70px, 8vw, 140px);
+  height: clamp(61px, 7vw, 122px);
+  margin: 8px auto;
+}
+.tv-sun-rays {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tv-rays 24s linear infinite;
+}
+.tv-cloud-shape {
+  animation: tv-cloud 7s ease-in-out infinite;
+}
+.tv-rain-drops {
+  animation: tv-rain 1.5s ease-in-out infinite;
+}
+.tv-snow-flakes {
+  animation: tv-snow 4s ease-in-out infinite;
+}
+.tv-fog-lines {
+  animation: tv-fog 6s ease-in-out infinite;
+}
+.tv-hourly {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.tv-hour,
+.tv-extended-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  text-align: center;
+  background: #091f34a6;
+  border: 0;
+  box-shadow: none;
+  padding: 0 12px 14px;
+  gap: 6px;
+  min-width: 0;
+  transform-origin: left center;
+  backface-visibility: hidden;
+}
+.tv-hour:first-child,
+.tv-extended-day:first-child {
+  background: #244a65cc;
+}
+.tv-hour h2,
+.tv-extended-day h2 {
+  align-self: stretch;
+  padding: 10px 0;
+  font-size: clamp(21px, 2vw, 34px);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  border-bottom: 1px solid #95aec344;
+}
+.tv-hour-temp,
+.tv-day-high {
+  font-size: clamp(42px, 5.3vw, 88px);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: white;
+}
+.tv-hour p,
+.tv-extended-day p {
+  font-size: clamp(16px, 1.4vw, 24px);
+  line-height: 1.25;
+  min-height: 2.5em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tv-hour span,
+.tv-day-low {
+  font-size: clamp(16px, 1.6vw, 28px);
+  color: #d4e1ed;
+}
+.tv-hour small,
+.tv-extended-day small {
+  font-size: clamp(13px, 1.15vw, 20px);
+  color: var(--tv-muted);
+}
+.tv-day-low {
+  font-weight: 300;
+  font-size: clamp(27px, 3vw, 46px);
+}
+.tv-model-legend {
+  display: flex;
+  gap: 32px;
+  font-size: clamp(16px, 1.4vw, 24px);
+  font-weight: 600;
+}
+.tv-model-0 {
+  color: #ffda85;
+  stroke: #ffda85;
+}
+.tv-model-1 {
+  color: #a5e4ff;
+  stroke: #a5e4ff;
+}
+.tv-model-chart {
+  width: 100%;
+  flex: 1;
+  min-height: 180px;
+  max-height: 48vh;
+  background: #091f3477;
+  border: 0;
+}
+.tv-model-chart text {
+  fill: #d7e9f9;
+  font:
+    20px Arial,
+    sans-serif;
+}
+.tv-chart-grid {
+  stroke: #557b9b;
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+}
+.tv-model-line {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: tv-chart-draw 1.5s 0.3s ease-out both;
+}
+.tv-model-line.tv-model-1 {
+  stroke-width: 3;
+}
+.tv-network {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-content: center;
+}
+.tv-network-card {
+  padding: 20px;
+  background: #0b263bb3;
+  border: 0;
+  display: grid;
+  gap: 10px;
+}
+.tv-network-card span {
+  font-size: clamp(14px, 1.2vw, 20px);
+  color: var(--tv-muted);
+}
+.tv-network-card strong {
+  font-size: clamp(24px, 2.2vw, 38px);
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  font-weight: 500;
+}
+.tv-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px;
+  background: #0b263bb3;
+  gap: 16px;
+  font-size: clamp(16px, 1.5vw, 26px);
+}
+.tv-route-line {
+  color: var(--tv-gold);
+  animation: tv-flow 3s ease-in-out infinite;
+}
+.tv-probe {
+  padding: 14px 20px;
+  background: #0b263bb3;
+  border-left: 3px solid var(--tv-gold);
+  display: grid;
+  gap: 10px;
+  flex: 1;
+  align-content: center;
+}
+.tv-probe-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.tv-probe-heading h2 {
+  font-size: clamp(20px, 1.8vw, 30px);
+  font-weight: 500;
+}
+.tv-probe-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.tv-probe-metrics .tv-network-card {
+  padding: 8px 0;
+  background: none;
+  gap: 8px;
+}
+.tv-probe-metrics strong {
+  font-size: clamp(24px, 2vw, 34px);
+  color: var(--tv-gold);
+}
+.tv-probe-bars {
+  display: flex;
+  gap: 10px;
+}
+.tv-probe-sample {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  background: #153a55;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.tv-probe-sample:before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--sample-width);
+  background: #356380;
+  z-index: -1;
+  transform-origin: left;
+  animation: tv-bar-grow 0.7s ease-out both;
+}
+.tv-power-count {
+  font-size: clamp(22px, 2.5vw, 40px);
+  font-weight: 400;
+}
+.tv-map {
+  width: 100%;
+  flex: 1;
+  min-height: 180px;
+  background: #e3eaf2;
+  border: 1px solid #8eb8de;
+}
+.tv-map-link {
+  color: var(--tv-gold);
+  font-size: 17px;
+  text-decoration: underline;
+}
+@keyframes tv-rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes tv-cloud {
+  50% {
+    transform: translateX(3px);
+  }
+}
+@keyframes tv-rain {
+  50% {
+    transform: translateY(4px);
+    opacity: 0.65;
+  }
+}
+@keyframes tv-snow {
+  50% {
+    transform: translate(2px, 3px);
+  }
+}
+@keyframes tv-fog {
+  50% {
+    transform: translateX(-4px);
+  }
+}
+@keyframes tv-flow {
+  50% {
+    opacity: 0.5;
+    transform: translateX(4px);
+  }
+}
+@keyframes tv-chart-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes tv-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (max-width: 1100px) {
+  .tv-actions #tv-next {
+    display: none;
+  }
+  .tv-subtitle {
+    font-size: 14px;
+  }
+  #tv-radio-dock .volume,
+  #tv-radio-dock .station-link {
+    display: none;
+  }
+}
+@media (min-width: 700px) and (max-height: 849px) {
+  .tv-header {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .tv-content {
+    padding-top: 14px;
+    padding-bottom: 14px;
+    gap: 10px;
+  }
+  .tv-heading {
+    padding-bottom: 8px;
+  }
+  .tv-title {
+    font-size: 34px;
+  }
+  .tv-program > [data-tv-channel] {
+    padding: 6px 16px;
+    font-size: 12px;
+  }
+  .tv-forecast-symbol {
+    width: 80px;
+    height: 70px;
+    margin: 4px auto;
+  }
+  .tv-hour,
+  .tv-extended-day {
+    padding-bottom: 8px;
+    gap: 4px;
+  }
+  .tv-hour h2,
+  .tv-extended-day h2 {
+    font-size: 22px;
+    padding: 8px 0;
+  }
+  .tv-hour-temp,
+  .tv-day-high {
+    font-size: 48px;
+  }
+  .tv-hour p,
+  .tv-extended-day p {
+    font-size: 17px;
+  }
+  .tv-hour span {
+    font-size: 16px;
+  }
+  .tv-hour small,
+  .tv-extended-day small {
+    font-size: 13px;
+  }
+  .tv-route {
+    padding: 8px 16px;
+    font-size: 17px;
+  }
+  .tv-probe {
+    padding: 10px 16px;
+    gap: 6px;
+  }
+  .tv-probe-metrics strong {
+    font-size: 24px;
+  }
+  .tv-model-chart {
+    max-height: 40vh;
+  }
+}
+@media (max-width: 699px) {
+  .tv-header {
+    padding: 10px 16px;
+    gap: 8px;
+  }
+  .tv-actions {
+    gap: 6px;
+  }
+  .tv-actions button {
+    font-size: 11px;
+    padding: 7px;
+  }
+  .tv-content {
+    padding: 16px;
+    gap: 12px;
+  }
+  .tv-heading {
+    display: block;
+  }
+  .tv-title {
+    font-size: 31px;
+  }
+  .tv-subtitle {
+    text-align: left;
+    max-width: none;
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .tv-paging span {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .tv-current-stage {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    min-height: auto;
+  }
+  .tv-current-metrics {
+    gap: 10px;
+  }
+  .tv-current-metrics .tv-network-card {
+    padding: 16px;
+  }
+  .tv-temperature {
+    font-size: 100px;
+  }
+  .tv-weather-symbol {
+    width: 100px;
+  }
+  .tv-hourly {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    flex: none;
+    min-height: auto;
+  }
+  .tv-hour,
+  .tv-extended-day {
+    padding: 0 10px 12px;
+    gap: 8px;
+  }
+  .tv-forecast-symbol {
+    width: 80px;
+    height: 70px;
+  }
+  .tv-model-legend {
+    font-size: 14px;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .tv-model-chart {
+    min-height: 230px;
+  }
+  .tv-route {
+    flex-wrap: wrap;
+    padding: 12px;
+    font-size: 15px;
+    gap: 8px;
+  }
+  .tv-probe {
+    padding: 14px;
+  }
+  .tv-probe-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tv-probe-bars {
+    flex-wrap: wrap;
+  }
+  .tv-probe-sample {
+    min-width: 70px;
+    font-size: 12px;
+  }
+  .board-mode #tv-radio-dock .radio-bar {
+    padding: 8px 16px;
+    gap: 10px;
+  }
+  #tv-radio-dock .radio-info {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  #tv-radio-dock .radio-art {
+    display: none;
+  }
+  #tv-radio-dock #station,
+  #tv-radio-dock #radio-state {
+    font-size: 16px;
+  }
+  .tv-map {
+    min-height: 260px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-board *,
+  .tv-board *:before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 
-@media(max-width:1400px){.tv-actions #tv-next{display:none}.tv-header{gap:18px}.tv-program>[data-tv-channel]{padding:10px 12px}}
-@media(max-width:1100px){.tv-header{grid-template-columns:auto 1fr auto;gap:10px 18px}.tv-brand{grid-column:3;grid-row:1}.tv-actions{grid-column:2;grid-row:1;justify-self:center}.tv-program{grid-column:1/-1;grid-row:2;justify-content:flex-start}.tv-program>[data-tv-channel]{padding:6px 16px;font-size:15px}}
-@media(max-width:699px){.tv-header{grid-template-columns:1fr auto;padding:10px 16px;gap:9px}#tv-clock{font-size:34px}.tv-brand{grid-column:2;grid-row:1}.tv-brand strong{font-size:32px}.tv-brand>span{font-size:10px}.tv-program{grid-column:1;grid-row:2;gap:0;flex-wrap:wrap}.tv-program>[data-tv-channel]{font-size:11px;padding:5px 6px}.tv-actions{grid-column:2;grid-row:2;gap:5px}.tv-actions button{font-size:10px;padding:6px}.tv-actions #tv-skip{font-size:0}.tv-actions #tv-skip:after{content:'Next →';font-size:11px}}
+@media (max-width: 1400px) {
+  .tv-actions #tv-next {
+    display: none;
+  }
+  .tv-header {
+    gap: 18px;
+  }
+  .tv-program > [data-tv-channel] {
+    padding: 10px 12px;
+  }
+}
+@media (max-width: 1100px) {
+  .tv-header {
+    grid-template-columns: auto 1fr auto;
+    gap: 10px 18px;
+  }
+  .tv-brand {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .tv-actions {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+  }
+  .tv-program {
+    grid-column: 1/-1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+  .tv-program > [data-tv-channel] {
+    padding: 6px 16px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 699px) {
+  .tv-header {
+    grid-template-columns: 1fr auto;
+    padding: 10px 16px;
+    gap: 9px;
+  }
+  #tv-clock {
+    font-size: 34px;
+  }
+  .tv-brand {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .tv-brand strong {
+    font-size: 32px;
+  }
+  .tv-brand > span {
+    font-size: 10px;
+  }
+  .tv-program {
+    grid-column: 1;
+    grid-row: 2;
+    gap: 0;
+    flex-wrap: wrap;
+  }
+  .tv-program > [data-tv-channel] {
+    font-size: 11px;
+    padding: 5px 6px;
+  }
+  .tv-actions {
+    grid-column: 2;
+    grid-row: 2;
+    gap: 5px;
+  }
+  .tv-actions button {
+    font-size: 10px;
+    padding: 6px;
+  }
+  .tv-actions #tv-skip {
+    font-size: 0;
+  }
+  .tv-actions #tv-skip:after {
+    content: 'Next →';
+    font-size: 11px;
+  }
+}
 /* Live broadcast chrome and player. */
-.tv-header{grid-template-columns:auto minmax(0,1fr) auto auto;gap:28px;position:relative}.tv-header .tv-brand{grid-column:1;grid-row:1;justify-self:start}.tv-header .tv-program{grid-column:2;grid-row:1;justify-content:center}.tv-header #tv-clock{grid-column:4;grid-row:1;justify-self:end}.tv-top-summary{grid-column:3;grid-row:1;display:grid;gap:4px;font-size:clamp(13px,1.15vw,20px);color:var(--tv-muted);padding-left:24px;border-left:1px solid #7694ac55;white-space:nowrap}.tv-top-summary #tv-local-weather{color:var(--tv-ink);font-size:clamp(16px,1.45vw,25px)}.tv-header .tv-actions{position:absolute;top:calc(100% + 10px);right:4vw;z-index:6;display:flex;gap:10px;align-items:center;padding:8px 10px;background:#071a2bef;border:1px solid #7694ac77;border-radius:8px;box-shadow:0 4px 20px #0004;transition:opacity .3s,transform .3s}.tv-header .tv-actions #tv-next{display:none}.tv-board.tv-idle,.tv-board.tv-idle *{cursor:none!important}.tv-idle .tv-actions{opacity:0;pointer-events:none;transform:translateY(-6px)}.tv-idle .tv-map{pointer-events:none}.tv-actions:focus-within{transition:none}
-.tv-equalizer{display:none}.board-mode #tv-radio-dock{border-top:1px solid #7093ad66;padding:12px 4vw;background:linear-gradient(90deg,#071827,#102c42)}.board-mode #tv-radio-dock .radio-bar{padding:12px 18px;gap:22px;border:1px solid #6c8da644;border-radius:14px;background:#14334999;box-shadow:0 8px 25px #0002}.board-mode #tv-radio-dock .radio-art{order:0;display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;height:64px;border-radius:14px;border:1px solid #e5c27b77;background:radial-gradient(circle at 30% 25%,#41617a,#142f45);color:var(--tv-gold);font-size:29px;flex:none}.board-mode #tv-radio-dock .radio-art span{position:static;font-size:11px;letter-spacing:2px}.board-mode #tv-radio-dock .radio-info{order:1;grid-template-columns:minmax(180px,.7fr) minmax(0,1.5fr);gap:5px 30px}.board-mode #tv-radio-dock .radio-info:after{content:'PLAYER STATUS';grid-column:2;grid-row:1;color:var(--tv-muted);font-size:10px;letter-spacing:2px}.board-mode #tv-radio-dock [data-playing=true] .radio-info:after{content:'NOW PLAYING';color:#a0efc9}.board-mode #tv-radio-dock #radio-state{grid-column:2;grid-row:2;font-size:clamp(18px,1.7vw,30px);font-weight:400}.board-mode #tv-radio-dock #station{font-size:clamp(18px,1.5vw,26px);background:transparent}.board-mode #tv-radio-dock .tiny-label{font-size:9px;letter-spacing:1.7px}.board-mode #tv-radio-dock .radio-controls{order:3;gap:18px}.board-mode #tv-radio-dock .play-button{width:52px;height:52px;border-radius:50%;border:1px solid #f7da9a;background:var(--tv-gold);color:#112b41;font-size:21px;box-shadow:0 3px 14px #0003}.board-mode #tv-radio-dock .tv-equalizer{order:2;display:flex;align-items:center;gap:4px;height:34px;flex:none}.tv-equalizer i{display:block;width:4px;height:8px;border-radius:3px;background:#93b2c7;transform-origin:center}.tv-equalizer i:nth-child(2n){height:20px}.tv-equalizer i:nth-child(3){height:30px}.radio-bar[data-playing=true] .tv-equalizer i{background:#a0efc9;animation:tv-equalize 1s ease-in-out infinite alternate}.radio-bar[data-playing=true] .tv-equalizer i:nth-child(2n){animation-delay:-.4s}.radio-bar[data-playing=true] .tv-equalizer i:nth-child(3){animation-delay:-.7s}@keyframes tv-equalize{to{transform:scaleY(.3)}}
-.tv-power-layout{display:grid;grid-template-columns:minmax(220px,.65fr) minmax(0,2fr);gap:22px;flex:1;min-height:0}.tv-power-details{padding:26px;background:#0a2236b3;display:flex;flex-direction:column;gap:20px;border-top:4px solid var(--tv-gold)}.tv-power-label{font-size:12px;color:var(--tv-gold);letter-spacing:.13em}.tv-power-count{font-size:clamp(30px,3.4vw,58px);line-height:1.15;letter-spacing:-.04em}.tv-power-region{font-size:clamp(20px,2vw,30px);color:var(--tv-muted)}.tv-power-details .tv-map-link{margin-top:auto;display:block;padding:14px 16px;border:1px solid #c7aa70;background:#31495a;font-size:18px;text-decoration:none;text-align:center;border-radius:5px}.tv-map-panel{display:flex;flex-direction:column;min-height:0;background:#0b263b;border:1px solid #587b98}.tv-map-toolbar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 16px;flex:none}.tv-map-toolbar strong{font-size:17px;font-weight:500}.tv-map-panel .tv-map{display:block;flex:1;min-height:250px;border:0;background:#e6edf3}
-#tv-notifications{position:absolute;right:4vw;bottom:140px;z-index:10;width:min(480px,calc(100% - 32px));pointer-events:none}.tv-notice{position:relative;padding:20px 44px 20px 24px;background:#102d46f7;border:1px solid #83a9c5;border-left:5px solid var(--tv-gold);box-shadow:0 12px 40px #0006;border-radius:10px;pointer-events:auto;animation:tv-notice-in .5s cubic-bezier(.16,1,.3,1)}.tv-notice-kicker{font-size:11px;letter-spacing:.15em;color:var(--tv-gold)}.tv-notice-row{display:grid;gap:4px;margin-top:12px}.tv-notice-row strong{font-size:23px;overflow-wrap:anywhere}.tv-notice-row span,.tv-notice p{font-size:16px;color:var(--tv-muted)}.tv-notice p{margin-top:12px}.tv-notice-row.tv-outage span{color:#ffb6bc}.tv-notice-row.tv-operational span{color:#a0efc9}.tv-notice-row.tv-degraded span{color:var(--tv-gold)}.tv-notice .tv-notice-close{position:absolute;right:8px;top:8px;padding:2px 8px;border:0;background:none;font-size:24px}@keyframes tv-notice-in{from{transform:translateX(50px);opacity:0}to{transform:translateX(0);opacity:1}}
-@media(max-width:1400px){.tv-header{gap:18px}.tv-header .tv-program>[data-tv-channel]{padding:10px}.tv-top-summary{padding-left:16px;font-size:12px}.tv-top-summary #tv-local-weather{font-size:17px}.tv-header #tv-clock{font-size:36px}.tv-header .tv-brand strong{font-size:36px}.board-mode #tv-radio-dock{padding-top:9px;padding-bottom:9px}.board-mode #tv-radio-dock .radio-bar{padding:10px 14px}.board-mode #tv-radio-dock .radio-art{height:52px;width:52px}.tv-power-details{padding:20px;gap:16px}}
-@media(max-width:1100px){.tv-header{grid-template-columns:auto 1fr auto;gap:8px 18px}.tv-header .tv-brand{grid-column:1;grid-row:1}.tv-header #tv-clock{grid-column:3;grid-row:1}.tv-header .tv-program{grid-column:2;grid-row:1;flex-wrap:wrap}.tv-top-summary{grid-column:1/-1;grid-row:2;border:0;padding:0;display:flex;justify-content:center;gap:24px;align-items:center}.tv-header .tv-actions{grid-column:auto;grid-row:auto}.board-mode #tv-radio-dock .tv-equalizer{display:none}.board-mode #tv-radio-dock .radio-info{column-gap:16px}.tv-power-layout{grid-template-columns:240px minmax(0,1fr)}}
-@media(max-width:699px){.tv-header{grid-template-columns:1fr auto;gap:7px}.tv-header .tv-brand{grid-column:1;grid-row:1}.tv-header .tv-brand strong{font-size:30px}.tv-header #tv-clock{grid-column:2;grid-row:1;font-size:32px}.tv-header .tv-program{grid-column:1/-1;grid-row:2;justify-content:center}.tv-header .tv-program>[data-tv-channel]{padding:4px 10px;font-size:12px}.tv-top-summary{grid-row:3;gap:12px;font-size:10px}.tv-top-summary #tv-local-weather{font-size:12px}.tv-header .tv-actions{right:16px;top:calc(100% + 6px)}.board-mode #tv-radio-dock{padding:8px 12px}.board-mode #tv-radio-dock .radio-bar{padding:10px;gap:12px}.board-mode #tv-radio-dock .radio-art{display:none}.board-mode #tv-radio-dock .radio-info{display:flex;gap:4px}.board-mode #tv-radio-dock .radio-info:after{display:none}.board-mode #tv-radio-dock #station,.board-mode #tv-radio-dock #radio-state{font-size:16px}.board-mode #tv-radio-dock .play-button{width:44px;height:44px}.tv-power-layout{display:flex;flex-direction:column;min-height:auto}.tv-power-details{padding:16px;gap:12px}.tv-power-count{font-size:32px}.tv-map-panel{min-height:350px;flex:none}.tv-map-panel .tv-map{min-height:300px}#tv-notifications{right:16px;bottom:125px}.tv-notice-row strong{font-size:20px}}
-@media(prefers-reduced-motion:reduce){.tv-board *,.tv-board *:before{animation:none!important;transition:none!important}}
+.tv-header {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 28px;
+  position: relative;
+}
+.tv-header .tv-brand {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+.tv-header .tv-program {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: center;
+}
+.tv-header #tv-clock {
+  grid-column: 4;
+  grid-row: 1;
+  justify-self: end;
+}
+.tv-top-summary {
+  grid-column: 3;
+  grid-row: 1;
+  display: grid;
+  gap: 4px;
+  font-size: clamp(13px, 1.15vw, 20px);
+  color: var(--tv-muted);
+  padding-left: 24px;
+  border-left: 1px solid #7694ac55;
+  white-space: nowrap;
+}
+.tv-top-summary #tv-local-weather {
+  color: var(--tv-ink);
+  font-size: clamp(16px, 1.45vw, 25px);
+}
+.tv-header .tv-actions {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 4vw;
+  z-index: 6;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  background: #071a2bef;
+  border: 1px solid #7694ac77;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px #0004;
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.tv-header .tv-actions #tv-next {
+  display: none;
+}
+.tv-board.tv-idle,
+.tv-board.tv-idle * {
+  cursor: none !important;
+}
+.tv-idle .tv-actions {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px);
+}
+.tv-idle .tv-map {
+  pointer-events: none;
+}
+.tv-actions:focus-within {
+  transition: none;
+}
+.tv-equalizer {
+  display: none;
+}
+.board-mode #tv-radio-dock {
+  border-top: 1px solid #7093ad66;
+  padding: 12px 4vw;
+  background: linear-gradient(90deg, #071827, #102c42);
+}
+.board-mode #tv-radio-dock .radio-bar {
+  padding: 12px 18px;
+  gap: 22px;
+  border: 1px solid #6c8da644;
+  border-radius: 14px;
+  background: #14334999;
+  box-shadow: 0 8px 25px #0002;
+}
+.board-mode #tv-radio-dock .radio-art {
+  order: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  border: 1px solid #e5c27b77;
+  background: radial-gradient(circle at 30% 25%, #41617a, #142f45);
+  color: var(--tv-gold);
+  font-size: 29px;
+  flex: none;
+}
+.board-mode #tv-radio-dock .radio-art span {
+  position: static;
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+.board-mode #tv-radio-dock .radio-info {
+  order: 1;
+  grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.5fr);
+  gap: 5px 30px;
+}
+.board-mode #tv-radio-dock .radio-info:after {
+  content: 'PLAYER STATUS';
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--tv-muted);
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+.board-mode #tv-radio-dock [data-playing='true'] .radio-info:after {
+  content: 'NOW PLAYING';
+  color: #a0efc9;
+}
+.board-mode #tv-radio-dock #radio-state {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: clamp(18px, 1.7vw, 30px);
+  font-weight: 400;
+}
+.board-mode #tv-radio-dock #station {
+  font-size: clamp(18px, 1.5vw, 26px);
+  background: transparent;
+}
+.board-mode #tv-radio-dock .tiny-label {
+  font-size: 9px;
+  letter-spacing: 1.7px;
+}
+.board-mode #tv-radio-dock .radio-controls {
+  order: 3;
+  gap: 18px;
+}
+.board-mode #tv-radio-dock .play-button {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1px solid #f7da9a;
+  background: var(--tv-gold);
+  color: #112b41;
+  font-size: 21px;
+  box-shadow: 0 3px 14px #0003;
+}
+.board-mode #tv-radio-dock .tv-equalizer {
+  order: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  flex: none;
+}
+.tv-equalizer i {
+  display: block;
+  width: 4px;
+  height: 8px;
+  border-radius: 3px;
+  background: #93b2c7;
+  transform-origin: center;
+}
+.tv-equalizer i:nth-child(2n) {
+  height: 20px;
+}
+.tv-equalizer i:nth-child(3) {
+  height: 30px;
+}
+.radio-bar[data-playing='true'] .tv-equalizer i {
+  background: #a0efc9;
+  animation: tv-equalize 1s ease-in-out infinite alternate;
+}
+.radio-bar[data-playing='true'] .tv-equalizer i:nth-child(2n) {
+  animation-delay: -0.4s;
+}
+.radio-bar[data-playing='true'] .tv-equalizer i:nth-child(3) {
+  animation-delay: -0.7s;
+}
+@keyframes tv-equalize {
+  to {
+    transform: scaleY(0.3);
+  }
+}
+.tv-power-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.65fr) minmax(0, 2fr);
+  gap: 22px;
+  flex: 1;
+  min-height: 0;
+}
+.tv-power-details {
+  padding: 26px;
+  background: #0a2236b3;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-top: 4px solid var(--tv-gold);
+}
+.tv-power-label {
+  font-size: 12px;
+  color: var(--tv-gold);
+  letter-spacing: 0.13em;
+}
+.tv-power-count {
+  font-size: clamp(30px, 3.4vw, 58px);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+.tv-power-region {
+  font-size: clamp(20px, 2vw, 30px);
+  color: var(--tv-muted);
+}
+.tv-power-details .tv-map-link {
+  margin-top: auto;
+  display: block;
+  padding: 14px 16px;
+  border: 1px solid #c7aa70;
+  background: #31495a;
+  font-size: 18px;
+  text-decoration: none;
+  text-align: center;
+  border-radius: 5px;
+}
+.tv-map-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #0b263b;
+  border: 1px solid #587b98;
+}
+.tv-map-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  flex: none;
+}
+.tv-map-toolbar strong {
+  font-size: 17px;
+  font-weight: 500;
+}
+.tv-map-panel .tv-map {
+  display: block;
+  flex: 1;
+  min-height: 250px;
+  border: 0;
+  background: #e6edf3;
+}
+#tv-notifications {
+  position: absolute;
+  right: 4vw;
+  bottom: 140px;
+  z-index: 10;
+  width: min(480px, calc(100% - 32px));
+  pointer-events: none;
+}
+.tv-notice {
+  position: relative;
+  padding: 20px 44px 20px 24px;
+  background: #102d46f7;
+  border: 1px solid #83a9c5;
+  border-left: 5px solid var(--tv-gold);
+  box-shadow: 0 12px 40px #0006;
+  border-radius: 10px;
+  pointer-events: auto;
+  animation: tv-notice-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tv-notice-kicker {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: var(--tv-gold);
+}
+.tv-notice-row {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
+.tv-notice-row strong {
+  font-size: 23px;
+  overflow-wrap: anywhere;
+}
+.tv-notice-row span,
+.tv-notice p {
+  font-size: 16px;
+  color: var(--tv-muted);
+}
+.tv-notice p {
+  margin-top: 12px;
+}
+.tv-notice-row.tv-outage span {
+  color: #ffb6bc;
+}
+.tv-notice-row.tv-operational span {
+  color: #a0efc9;
+}
+.tv-notice-row.tv-degraded span {
+  color: var(--tv-gold);
+}
+.tv-notice .tv-notice-close {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  font-size: 24px;
+}
+@keyframes tv-notice-in {
+  from {
+    transform: translateX(50px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@media (max-width: 1400px) {
+  .tv-header {
+    gap: 18px;
+  }
+  .tv-header .tv-program > [data-tv-channel] {
+    padding: 10px;
+  }
+  .tv-top-summary {
+    padding-left: 16px;
+    font-size: 12px;
+  }
+  .tv-top-summary #tv-local-weather {
+    font-size: 17px;
+  }
+  .tv-header #tv-clock {
+    font-size: 36px;
+  }
+  .tv-header .tv-brand strong {
+    font-size: 36px;
+  }
+  .board-mode #tv-radio-dock {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .board-mode #tv-radio-dock .radio-bar {
+    padding: 10px 14px;
+  }
+  .board-mode #tv-radio-dock .radio-art {
+    height: 52px;
+    width: 52px;
+  }
+  .tv-power-details {
+    padding: 20px;
+    gap: 16px;
+  }
+}
+@media (max-width: 1100px) {
+  .tv-header {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px 18px;
+  }
+  .tv-header .tv-brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .tv-header #tv-clock {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .tv-header .tv-program {
+    grid-column: 2;
+    grid-row: 1;
+    flex-wrap: wrap;
+  }
+  .tv-top-summary {
+    grid-column: 1/-1;
+    grid-row: 2;
+    border: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    align-items: center;
+  }
+  .tv-header .tv-actions {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .board-mode #tv-radio-dock .tv-equalizer {
+    display: none;
+  }
+  .board-mode #tv-radio-dock .radio-info {
+    column-gap: 16px;
+  }
+  .tv-power-layout {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+@media (max-width: 699px) {
+  .tv-header {
+    grid-template-columns: 1fr auto;
+    gap: 7px;
+  }
+  .tv-header .tv-brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .tv-header .tv-brand strong {
+    font-size: 30px;
+  }
+  .tv-header #tv-clock {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 32px;
+  }
+  .tv-header .tv-program {
+    grid-column: 1/-1;
+    grid-row: 2;
+    justify-content: center;
+  }
+  .tv-header .tv-program > [data-tv-channel] {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .tv-top-summary {
+    grid-row: 3;
+    gap: 12px;
+    font-size: 10px;
+  }
+  .tv-top-summary #tv-local-weather {
+    font-size: 12px;
+  }
+  .tv-header .tv-actions {
+    right: 16px;
+    top: calc(100% + 6px);
+  }
+  .board-mode #tv-radio-dock {
+    padding: 8px 12px;
+  }
+  .board-mode #tv-radio-dock .radio-bar {
+    padding: 10px;
+    gap: 12px;
+  }
+  .board-mode #tv-radio-dock .radio-art {
+    display: none;
+  }
+  .board-mode #tv-radio-dock .radio-info {
+    display: flex;
+    gap: 4px;
+  }
+  .board-mode #tv-radio-dock .radio-info:after {
+    display: none;
+  }
+  .board-mode #tv-radio-dock #station,
+  .board-mode #tv-radio-dock #radio-state {
+    font-size: 16px;
+  }
+  .board-mode #tv-radio-dock .play-button {
+    width: 44px;
+    height: 44px;
+  }
+  .tv-power-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: auto;
+  }
+  .tv-power-details {
+    padding: 16px;
+    gap: 12px;
+  }
+  .tv-power-count {
+    font-size: 32px;
+  }
+  .tv-map-panel {
+    min-height: 350px;
+    flex: none;
+  }
+  .tv-map-panel .tv-map {
+    min-height: 300px;
+  }
+  #tv-notifications {
+    right: 16px;
+    bottom: 125px;
+  }
+  .tv-notice-row strong {
+    font-size: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-board *,
+  .tv-board *:before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 
 /* Warren local forecast: current-time cues and a fuller conditions desk. */
-.tv-hour.tv-hour-now{background:linear-gradient(160deg,#466079,#173e5d);box-shadow:inset 0 4px var(--tv-gold),inset 0 0 0 2px #ffda8566}
-.tv-hour .tv-hour-label{align-self:stretch;font-size:clamp(10px,.85vw,15px);font-weight:700;letter-spacing:.16em;color:#bed1e2;padding-top:12px}
-.tv-hour-now .tv-hour-label{color:var(--tv-gold)}
-.tv-model-chart .tv-now-marker line{stroke:#fff;stroke-width:2;stroke-dasharray:5 5}
-.tv-model-chart .tv-now-marker circle{fill:var(--tv-gold);stroke:#102a40;stroke-width:2}
-.tv-model-chart .tv-now-marker rect{fill:var(--tv-gold)}
-.tv-model-chart .tv-now-marker text{fill:#102a40;font:bold 16px Arial,sans-serif}
-.tv-current-stage{grid-template-columns:1fr 1.15fr;gap:24px;align-items:stretch;flex:1}
-.tv-weather-now{background:linear-gradient(135deg,#3b607a99,#102a4088);border-top:3px solid var(--tv-gold);padding:clamp(18px,2vw,34px);gap:8px 18px;align-content:center;position:relative;overflow:hidden}
-.tv-now-kicker{grid-column:1/-1;color:var(--tv-gold);letter-spacing:.16em;font-size:clamp(12px,1vw,17px);font-weight:700}
-.tv-weather-now .tv-temperature{font-size:clamp(80px,9vw,170px)}
-.tv-weather-now .tv-weather-symbol{width:clamp(90px,10vw,175px)}
-.tv-weather-now h2{font-size:clamp(25px,2.3vw,42px)}
-.tv-feels{grid-column:1/-1;color:var(--tv-muted);font-size:clamp(17px,1.5vw,26px)}
-.tv-today-range{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #a1bed144;margin-top:14px;padding-top:12px;gap:18px}
-.tv-today-range .tv-network-card{background:none;border:0;padding:0}
-.tv-today-range .tv-network-card strong{font-size:clamp(25px,2.5vw,44px)}
-.tv-current-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.tv-current-metrics .tv-network-card{display:flex;flex-direction:column;justify-content:center;background:#091f3499;border:0;padding:clamp(12px,1.6vw,26px)}
-.tv-current-metrics .tv-network-card span{font-size:clamp(12px,1.05vw,18px)}
-.tv-current-metrics .tv-network-card strong{font-size:clamp(23px,2.1vw,38px)}
-.tv-daylight{display:grid;grid-template-columns:1fr 1fr 2fr;gap:20px;flex:none;background:#102b42aa;border-left:3px solid var(--tv-gold);padding:14px 24px}
-.tv-daylight .tv-network-card{padding:0;background:none;border:0}
-.tv-daylight .tv-network-card strong{font-size:clamp(18px,1.6vw,28px)}
-@media(min-width:700px) and (max-height:849px){.tv-weather-now{padding:14px 22px}.tv-weather-now .tv-temperature{font-size:88px}.tv-weather-now .tv-weather-symbol{width:100px}.tv-today-range{margin-top:4px;padding-top:6px}.tv-daylight{padding:8px 18px}.tv-current-metrics .tv-network-card{padding:12px}.tv-weather-now h2{font-size:28px}}
-@media(max-width:900px){.tv-current-stage{grid-template-columns:1fr;flex:none;gap:12px}.tv-current-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.tv-weather-now .tv-weather-symbol{justify-self:end}.tv-daylight{gap:12px;padding:12px}.tv-daylight .tv-network-card span{font-size:11px}}
-@media(max-width:480px){.tv-current-metrics{grid-template-columns:1fr 1fr}.tv-daylight{grid-template-columns:1fr 1fr}.tv-daylight>.tv-network-card:last-child{grid-column:1/-1}.tv-today-range .tv-network-card{padding:0}}
+.tv-hour.tv-hour-now {
+  background: linear-gradient(160deg, #466079, #173e5d);
+  box-shadow:
+    inset 0 4px var(--tv-gold),
+    inset 0 0 0 2px #ffda8566;
+}
+.tv-hour .tv-hour-label {
+  align-self: stretch;
+  font-size: clamp(10px, 0.85vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #bed1e2;
+  padding-top: 12px;
+}
+.tv-hour-now .tv-hour-label {
+  color: var(--tv-gold);
+}
+.tv-model-chart .tv-now-marker line {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+}
+.tv-model-chart .tv-now-marker circle {
+  fill: var(--tv-gold);
+  stroke: #102a40;
+  stroke-width: 2;
+}
+.tv-model-chart .tv-now-marker rect {
+  fill: var(--tv-gold);
+}
+.tv-model-chart .tv-now-marker text {
+  fill: #102a40;
+  font:
+    bold 16px Arial,
+    sans-serif;
+}
+.tv-current-stage {
+  grid-template-columns: 1fr 1.15fr;
+  gap: 24px;
+  align-items: stretch;
+  flex: 1;
+}
+.tv-weather-now {
+  background: linear-gradient(135deg, #3b607a99, #102a4088);
+  border-top: 3px solid var(--tv-gold);
+  padding: clamp(18px, 2vw, 34px);
+  gap: 8px 18px;
+  align-content: center;
+  position: relative;
+  overflow: hidden;
+}
+.tv-now-kicker {
+  grid-column: 1/-1;
+  color: var(--tv-gold);
+  letter-spacing: 0.16em;
+  font-size: clamp(12px, 1vw, 17px);
+  font-weight: 700;
+}
+.tv-weather-now .tv-temperature {
+  font-size: clamp(80px, 9vw, 170px);
+}
+.tv-weather-now .tv-weather-symbol {
+  width: clamp(90px, 10vw, 175px);
+}
+.tv-weather-now h2 {
+  font-size: clamp(25px, 2.3vw, 42px);
+}
+.tv-feels {
+  grid-column: 1/-1;
+  color: var(--tv-muted);
+  font-size: clamp(17px, 1.5vw, 26px);
+}
+.tv-today-range {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid #a1bed144;
+  margin-top: 14px;
+  padding-top: 12px;
+  gap: 18px;
+}
+.tv-today-range .tv-network-card {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.tv-today-range .tv-network-card strong {
+  font-size: clamp(25px, 2.5vw, 44px);
+}
+.tv-current-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tv-current-metrics .tv-network-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #091f3499;
+  border: 0;
+  padding: clamp(12px, 1.6vw, 26px);
+}
+.tv-current-metrics .tv-network-card span {
+  font-size: clamp(12px, 1.05vw, 18px);
+}
+.tv-current-metrics .tv-network-card strong {
+  font-size: clamp(23px, 2.1vw, 38px);
+}
+.tv-daylight {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr;
+  gap: 20px;
+  flex: none;
+  background: #102b42aa;
+  border-left: 3px solid var(--tv-gold);
+  padding: 14px 24px;
+}
+.tv-daylight .tv-network-card {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.tv-daylight .tv-network-card strong {
+  font-size: clamp(18px, 1.6vw, 28px);
+}
+@media (min-width: 700px) and (max-height: 849px) {
+  .tv-weather-now {
+    padding: 14px 22px;
+  }
+  .tv-weather-now .tv-temperature {
+    font-size: 88px;
+  }
+  .tv-weather-now .tv-weather-symbol {
+    width: 100px;
+  }
+  .tv-today-range {
+    margin-top: 4px;
+    padding-top: 6px;
+  }
+  .tv-daylight {
+    padding: 8px 18px;
+  }
+  .tv-current-metrics .tv-network-card {
+    padding: 12px;
+  }
+  .tv-weather-now h2 {
+    font-size: 28px;
+  }
+}
+@media (max-width: 900px) {
+  .tv-current-stage {
+    grid-template-columns: 1fr;
+    flex: none;
+    gap: 12px;
+  }
+  .tv-current-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tv-weather-now .tv-weather-symbol {
+    justify-self: end;
+  }
+  .tv-daylight {
+    gap: 12px;
+    padding: 12px;
+  }
+  .tv-daylight .tv-network-card span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 480px) {
+  .tv-current-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tv-daylight {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tv-daylight > .tv-network-card:last-child {
+    grid-column: 1/-1;
+  }
+  .tv-today-range .tv-network-card {
+    padding: 0;
+  }
+}
 
 /* Idle navigation collapses so report cards can fill the freed space. */
 
-.tv-idle .tv-model-chart{max-height:none}
-.tv-report-paging button{transition:opacity .3s}.tv-idle .tv-report-paging button{visibility:hidden;pointer-events:none}
-.tv-board[data-conditions]{transition:background 1.4s ease;background:linear-gradient(120deg,#163d59,#386986)}
-.tv-board[data-conditions=sunny]{background:radial-gradient(ellipse at 78% 20%,#997b48 0,transparent 48%),linear-gradient(125deg,#143957,#326385)}
-.tv-board[data-conditions=night],.tv-board[data-conditions=night-cloudy]{background:linear-gradient(125deg,#070f29,#1e345b)}
-.tv-board[data-conditions=cloudy],.tv-board[data-conditions=fog]{background:linear-gradient(125deg,#263e51,#516976)}
-.tv-board[data-conditions=rain],.tv-board[data-conditions=storm]{background:linear-gradient(125deg,#122b42,#344b65)}
-.tv-board[data-conditions=snow]{background:linear-gradient(125deg,#203d59,#526e85)}
-.tv-weather-effects{position:fixed;inset:100px 0 100px;pointer-events:none;overflow:hidden;z-index:-1;opacity:.4}
-.tv-weather-effects i{position:absolute;left:calc(var(--i)*6.7%);top:-15%;width:2px;height:60px;background:#c5e5ff;opacity:0;animation:tv-weather-fall 1.4s linear infinite;animation-delay:calc(var(--i)*-.23s)}
-.tv-weather-effects i:nth-child(3n){animation-duration:1.8s}
-.tv-board[data-conditions=rain] .tv-weather-effects i,.tv-board[data-conditions=storm] .tv-weather-effects i{opacity:.4;transform:rotate(14deg)}
-.tv-board[data-conditions=snow] .tv-weather-effects i{opacity:.65;width:6px;height:6px;border-radius:50%;animation:tv-weather-snow 11s linear infinite;animation-delay:calc(var(--i)*-.8s)}
-.tv-board[data-conditions=cloudy] .tv-weather-effects,.tv-board[data-conditions=partly-cloudy] .tv-weather-effects,.tv-board[data-conditions=night-cloudy] .tv-weather-effects,.tv-board[data-conditions=fog] .tv-weather-effects{background:radial-gradient(ellipse at 20% 20%,#c9d9e32b,transparent 48%),radial-gradient(ellipse at 80% 50%,#e8f1ff26,transparent 55%);animation:tv-weather-clouds 24s ease-in-out infinite alternate}
-.tv-board[data-conditions=sunny] .tv-weather-effects{background:radial-gradient(circle at 80% 18%,#ffdc8380 0,transparent 45%);animation:tv-weather-glow 9s ease-in-out infinite alternate}
-.tv-board[data-conditions=night] .tv-weather-effects{background-image:radial-gradient(circle,#fff7 1px,transparent 2px);background-size:150px 125px}
-.tv-board[data-conditions] .tv-current-metrics .tv-network-card{background:#091f34c9}
-.tv-board[data-conditions] .tv-weather-now{background:linear-gradient(135deg,#365970ed,#102a40dd)}
-@keyframes tv-weather-fall{to{translate:-80px 95vh}}
-@keyframes tv-weather-snow{to{translate:80px 95vh;rotate:180deg}}
-@keyframes tv-weather-clouds{to{translate:4% 2%;scale:1.12}}
-@keyframes tv-weather-glow{to{opacity:.7;scale:1.04}}
-@media(prefers-reduced-motion:reduce){.tv-board,.tv-board *,.tv-board *:before{animation:none!important;transition:none!important}.tv-weather-effects i{display:none}}
-.tv-asn-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;flex:1;min-height:0}
-.tv-asn-card{display:flex;flex-direction:column;gap:18px;background:#091f34bb;padding:26px;border-top:3px solid #91cbe7;min-width:0;overflow:auto}
-.tv-asn-card h2{font-size:clamp(22px,2vw,34px);line-height:1.2;overflow-wrap:anywhere}
-.tv-asn-card p{font-size:clamp(16px,1.2vw,22px)}
-.tv-asn-status{color:var(--tv-gold);font-size:clamp(22px,1.8vw,32px);margin:auto 0}
-.tv-asn-card .tv-map-link{margin-top:auto}
-.tv-watch-warning{color:#ffe2a5;background:#55432688;padding:10px 16px;border-left:3px solid var(--tv-gold);font-size:clamp(14px,1vw,18px)}
-.tv-watch-paths{display:flex;gap:20px;flex-wrap:wrap;font-size:clamp(16px,1.3vw,22px);color:#c8e7fb;max-height:100px;overflow:auto}
-.tv-watch-events{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1;min-height:0;overflow:auto}
-.tv-watch-events>.tv-empty{grid-column:1/-1}
-.tv-watch-event{background:#091f34bb;padding:18px;border-left:3px solid #dcb674;min-width:0}
-.tv-watch-event h2{font-size:clamp(20px,1.7vw,30px);margin-bottom:8px}
-.tv-watch-event p{font-size:clamp(15px,1.2vw,21px);line-height:1.3;margin-bottom:8px;overflow-wrap:anywhere}
-.tv-watch-state{float:right;color:var(--tv-gold);font-size:14px;padding:4px 8px}
-.tv-watch-sources{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:auto}
-.tv-watch-sources .tv-map-link{font-size:14px;padding:7px 12px}
-@media(max-width:900px){.tv-asn-grid,.tv-watch-events{grid-template-columns:1fr;flex:none}.tv-asn-card{padding:18px;gap:12px}.tv-watch-sources{gap:10px}}
+.tv-idle .tv-model-chart {
+  max-height: none;
+}
+.tv-report-paging button {
+  transition: opacity 0.3s;
+}
+.tv-idle .tv-report-paging button {
+  visibility: hidden;
+  pointer-events: none;
+}
+.tv-board[data-conditions] {
+  transition: background 1.4s ease;
+  background: linear-gradient(120deg, #163d59, #386986);
+}
+.tv-board[data-conditions='sunny'] {
+  background:
+    radial-gradient(ellipse at 78% 20%, #997b48 0, transparent 48%), linear-gradient(125deg, #143957, #326385);
+}
+.tv-board[data-conditions='night'],
+.tv-board[data-conditions='night-cloudy'] {
+  background: linear-gradient(125deg, #070f29, #1e345b);
+}
+.tv-board[data-conditions='cloudy'],
+.tv-board[data-conditions='fog'] {
+  background: linear-gradient(125deg, #263e51, #516976);
+}
+.tv-board[data-conditions='rain'],
+.tv-board[data-conditions='storm'] {
+  background: linear-gradient(125deg, #122b42, #344b65);
+}
+.tv-board[data-conditions='snow'] {
+  background: linear-gradient(125deg, #203d59, #526e85);
+}
+.tv-weather-effects {
+  position: fixed;
+  inset: 100px 0 100px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: -1;
+  opacity: 0.4;
+}
+.tv-weather-effects i {
+  position: absolute;
+  left: calc(var(--i) * 6.7%);
+  top: -15%;
+  width: 2px;
+  height: 60px;
+  background: #c5e5ff;
+  opacity: 0;
+  animation: tv-weather-fall 1.4s linear infinite;
+  animation-delay: calc(var(--i) * -0.23s);
+}
+.tv-weather-effects i:nth-child(3n) {
+  animation-duration: 1.8s;
+}
+.tv-board[data-conditions='rain'] .tv-weather-effects i,
+.tv-board[data-conditions='storm'] .tv-weather-effects i {
+  opacity: 0.4;
+  transform: rotate(14deg);
+}
+.tv-board[data-conditions='snow'] .tv-weather-effects i {
+  opacity: 0.65;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  animation: tv-weather-snow 11s linear infinite;
+  animation-delay: calc(var(--i) * -0.8s);
+}
+.tv-board[data-conditions='cloudy'] .tv-weather-effects,
+.tv-board[data-conditions='partly-cloudy'] .tv-weather-effects,
+.tv-board[data-conditions='night-cloudy'] .tv-weather-effects,
+.tv-board[data-conditions='fog'] .tv-weather-effects {
+  background:
+    radial-gradient(ellipse at 20% 20%, #c9d9e32b, transparent 48%),
+    radial-gradient(ellipse at 80% 50%, #e8f1ff26, transparent 55%);
+  animation: tv-weather-clouds 24s ease-in-out infinite alternate;
+}
+.tv-board[data-conditions='sunny'] .tv-weather-effects {
+  background: radial-gradient(circle at 80% 18%, #ffdc8380 0, transparent 45%);
+  animation: tv-weather-glow 9s ease-in-out infinite alternate;
+}
+.tv-board[data-conditions='night'] .tv-weather-effects {
+  background-image: radial-gradient(circle, #fff7 1px, transparent 2px);
+  background-size: 150px 125px;
+}
+.tv-board[data-conditions] .tv-current-metrics .tv-network-card {
+  background: #091f34c9;
+}
+.tv-board[data-conditions] .tv-weather-now {
+  background: linear-gradient(135deg, #365970ed, #102a40dd);
+}
+@keyframes tv-weather-fall {
+  to {
+    translate: -80px 95vh;
+  }
+}
+@keyframes tv-weather-snow {
+  to {
+    translate: 80px 95vh;
+    rotate: 180deg;
+  }
+}
+@keyframes tv-weather-clouds {
+  to {
+    translate: 4% 2%;
+    scale: 1.12;
+  }
+}
+@keyframes tv-weather-glow {
+  to {
+    opacity: 0.7;
+    scale: 1.04;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-board,
+  .tv-board *,
+  .tv-board *:before {
+    animation: none !important;
+    transition: none !important;
+  }
+  .tv-weather-effects i {
+    display: none;
+  }
+}
+.tv-asn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+}
+.tv-asn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: #091f34bb;
+  padding: 26px;
+  border-top: 3px solid #91cbe7;
+  min-width: 0;
+  overflow: auto;
+}
+.tv-asn-card h2 {
+  font-size: clamp(22px, 2vw, 34px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.tv-asn-card p {
+  font-size: clamp(16px, 1.2vw, 22px);
+}
+.tv-asn-status {
+  color: var(--tv-gold);
+  font-size: clamp(22px, 1.8vw, 32px);
+  margin: auto 0;
+}
+.tv-asn-card .tv-map-link {
+  margin-top: auto;
+}
+.tv-watch-warning {
+  color: #ffe2a5;
+  background: #55432688;
+  padding: 10px 16px;
+  border-left: 3px solid var(--tv-gold);
+  font-size: clamp(14px, 1vw, 18px);
+}
+.tv-watch-paths {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: clamp(16px, 1.3vw, 22px);
+  color: #c8e7fb;
+  max-height: 100px;
+  overflow: auto;
+}
+.tv-watch-events {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.tv-watch-events > .tv-empty {
+  grid-column: 1/-1;
+}
+.tv-watch-event {
+  background: #091f34bb;
+  padding: 18px;
+  border-left: 3px solid #dcb674;
+  min-width: 0;
+}
+.tv-watch-event h2 {
+  font-size: clamp(20px, 1.7vw, 30px);
+  margin-bottom: 8px;
+}
+.tv-watch-event p {
+  font-size: clamp(15px, 1.2vw, 21px);
+  line-height: 1.3;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.tv-watch-state {
+  float: right;
+  color: var(--tv-gold);
+  font-size: 14px;
+  padding: 4px 8px;
+}
+.tv-watch-sources {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+.tv-watch-sources .tv-map-link {
+  font-size: 14px;
+  padding: 7px 12px;
+}
+@media (max-width: 900px) {
+  .tv-asn-grid,
+  .tv-watch-events {
+    grid-template-columns: 1fr;
+    flex: none;
+  }
+  .tv-asn-card {
+    padding: 18px;
+    gap: 12px;
+  }
+  .tv-watch-sources {
+    gap: 10px;
+  }
+}
 
 /* Keep the Board action tray within narrow displays. */
-.tv-header .tv-actions{max-width:calc(100vw - 32px);flex-wrap:wrap;justify-content:flex-end}
+.tv-header .tv-actions {
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 
 /* Broadcast alerts: a prominent top banner with a status beacon and reading timer. */
-#tv-notifications{top:16px;left:16px;right:16px;bottom:auto;width:auto;max-height:calc(100% - 32px);overflow:auto}
-.tv-notice{--notice-accent:#ffd57b;padding:26px 32px 30px;background:linear-gradient(115deg,#153b55fa,#081d32fc);border:1px solid color-mix(in srgb,var(--notice-accent) 55%,transparent);border-left:7px solid var(--notice-accent);border-radius:16px;box-shadow:0 22px 70px #0009,0 0 36px color-mix(in srgb,var(--notice-accent) 18%,transparent);overflow:hidden;max-height:inherit;animation:tv-notice-arrive .65s cubic-bezier(.16,1,.3,1)}
-.tv-notice-outage{--notice-accent:#ff8e9e}.tv-notice-degraded{--notice-accent:#ffd57b}.tv-notice-maintenance{--notice-accent:#bba8ff}.tv-notice-operational{--notice-accent:#83ecc1}.tv-notice-unknown{--notice-accent:#9bd9ff}
-.tv-notice-heading{display:flex;align-items:center;gap:18px;padding-right:28px}.tv-notice-heading>div{display:grid;gap:5px}.tv-notice-icon{display:grid;place-items:center;flex:none;width:62px;height:62px;border:2px solid var(--notice-accent);border-radius:50%;color:var(--notice-accent);font-size:36px;font-weight:700;background:#ffffff09;animation:tv-notice-beacon 1.8s ease-out 3}
-.tv-notice-kicker{font-size:12px;font-weight:700;letter-spacing:.2em;color:var(--notice-accent)}.tv-notice-title{font-size:clamp(24px,2vw,36px);font-weight:600;color:#fff;line-height:1.15}
-.tv-notice-row{margin-top:20px;padding-top:16px;border-top:1px solid #ffffff24;gap:7px;animation:tv-notice-row-in .5s ease-out both;animation-delay:calc(120ms + var(--notice-order,0)*90ms)}
-.tv-notice-row strong{font-size:clamp(26px,2.5vw,44px);line-height:1.15}.tv-notice-row span{font-size:clamp(18px,1.5vw,26px);line-height:1.35}.tv-notice-row.tv-maintenance span{color:#d6caff}.tv-notice-row.tv-unknown span{color:#bce7ff}
-.tv-notice .tv-notice-close{right:12px;top:12px;min-width:40px;min-height:40px;font-size:28px}.tv-notice-lifetime{position:absolute;bottom:0;left:0;right:0;height:5px;background:var(--notice-accent);transform-origin:left;animation:tv-notice-countdown 18s linear forwards}
-@keyframes tv-notice-arrive{from{opacity:0;transform:translateY(-48px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes tv-notice-row-in{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
-@keyframes tv-notice-beacon{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--notice-accent) 35%,transparent)}100%{box-shadow:0 0 0 18px transparent}}
-@keyframes tv-notice-countdown{to{transform:scaleX(0)}}
-@media(max-width:699px){#tv-notifications{top:8px;left:8px;right:8px;bottom:auto;max-height:calc(100% - 16px)}.tv-notice{padding:18px 18px 24px;border-radius:12px}.tv-notice-heading{gap:12px}.tv-notice-icon{width:44px;height:44px;font-size:27px}.tv-notice-kicker{font-size:10px}.tv-notice-row{margin-top:14px;padding-top:12px}.tv-notice-title{font-size:22px}.tv-notice-row strong{font-size:26px}}
-@media(max-height:650px){#tv-notifications{top:8px;bottom:auto;max-height:calc(100% - 16px);overflow:auto}.tv-notice{padding:14px 20px 20px}.tv-notice-icon{width:40px;height:40px;font-size:26px}.tv-notice-row{margin-top:10px;padding-top:10px}.tv-notice-row strong{font-size:24px}.tv-notice-row span{font-size:17px}.tv-notice-title{font-size:22px}}
+#tv-notifications {
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  bottom: auto;
+  width: auto;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+}
+.tv-notice {
+  --notice-accent: #ffd57b;
+  padding: 26px 32px 30px;
+  background: linear-gradient(115deg, #153b55fa, #081d32fc);
+  border: 1px solid color-mix(in srgb, var(--notice-accent) 55%, transparent);
+  border-left: 7px solid var(--notice-accent);
+  border-radius: 16px;
+  box-shadow:
+    0 22px 70px #0009,
+    0 0 36px color-mix(in srgb, var(--notice-accent) 18%, transparent);
+  overflow: hidden;
+  max-height: inherit;
+  animation: tv-notice-arrive 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tv-notice-outage {
+  --notice-accent: #ff8e9e;
+}
+.tv-notice-degraded {
+  --notice-accent: #ffd57b;
+}
+.tv-notice-maintenance {
+  --notice-accent: #bba8ff;
+}
+.tv-notice-operational {
+  --notice-accent: #83ecc1;
+}
+.tv-notice-unknown {
+  --notice-accent: #9bd9ff;
+}
+.tv-notice-heading {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-right: 28px;
+}
+.tv-notice-heading > div {
+  display: grid;
+  gap: 5px;
+}
+.tv-notice-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 62px;
+  height: 62px;
+  border: 2px solid var(--notice-accent);
+  border-radius: 50%;
+  color: var(--notice-accent);
+  font-size: 36px;
+  font-weight: 700;
+  background: #ffffff09;
+  animation: tv-notice-beacon 1.8s ease-out 3;
+}
+.tv-notice-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--notice-accent);
+}
+.tv-notice-title {
+  font-size: clamp(24px, 2vw, 36px);
+  font-weight: 600;
+  color: #fff;
+  line-height: 1.15;
+}
+.tv-notice-row {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff24;
+  gap: 7px;
+  animation: tv-notice-row-in 0.5s ease-out both;
+  animation-delay: calc(120ms + var(--notice-order, 0) * 90ms);
+}
+.tv-notice-row strong {
+  font-size: clamp(26px, 2.5vw, 44px);
+  line-height: 1.15;
+}
+.tv-notice-row span {
+  font-size: clamp(18px, 1.5vw, 26px);
+  line-height: 1.35;
+}
+.tv-notice-row.tv-maintenance span {
+  color: #d6caff;
+}
+.tv-notice-row.tv-unknown span {
+  color: #bce7ff;
+}
+.tv-notice .tv-notice-close {
+  right: 12px;
+  top: 12px;
+  min-width: 40px;
+  min-height: 40px;
+  font-size: 28px;
+}
+.tv-notice-lifetime {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--notice-accent);
+  transform-origin: left;
+  animation: tv-notice-countdown 18s linear forwards;
+}
+@keyframes tv-notice-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes tv-notice-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes tv-notice-beacon {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--notice-accent) 35%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 18px transparent;
+  }
+}
+@keyframes tv-notice-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 699px) {
+  #tv-notifications {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    bottom: auto;
+    max-height: calc(100% - 16px);
+  }
+  .tv-notice {
+    padding: 18px 18px 24px;
+    border-radius: 12px;
+  }
+  .tv-notice-heading {
+    gap: 12px;
+  }
+  .tv-notice-icon {
+    width: 44px;
+    height: 44px;
+    font-size: 27px;
+  }
+  .tv-notice-kicker {
+    font-size: 10px;
+  }
+  .tv-notice-row {
+    margin-top: 14px;
+    padding-top: 12px;
+  }
+  .tv-notice-title {
+    font-size: 22px;
+  }
+  .tv-notice-row strong {
+    font-size: 26px;
+  }
+}
+@media (max-height: 650px) {
+  #tv-notifications {
+    top: 8px;
+    bottom: auto;
+    max-height: calc(100% - 16px);
+    overflow: auto;
+  }
+  .tv-notice {
+    padding: 14px 20px 20px;
+  }
+  .tv-notice-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 26px;
+  }
+  .tv-notice-row {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .tv-notice-row strong {
+    font-size: 24px;
+  }
+  .tv-notice-row span {
+    font-size: 17px;
+  }
+  .tv-notice-title {
+    font-size: 22px;
+  }
+}
 
-@media(min-width:900px){.tv-notice{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.8fr);column-gap:32px;align-items:center;padding:22px 64px 26px 28px}.tv-notice-heading{grid-column:1;grid-row:1;align-self:center;padding-right:0}.tv-notice-row{grid-column:2;margin-top:0;padding:10px 0 10px 28px;border-top:0;border-left:1px solid #ffffff24}.tv-notice-row+.tv-notice-row{border-top:1px solid #ffffff24}.tv-notice>p{grid-column:2}.tv-notice-title{font-size:clamp(24px,1.8vw,34px)}}
+@media (min-width: 900px) {
+  .tv-notice {
+    display: grid;
+    grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.8fr);
+    column-gap: 32px;
+    align-items: center;
+    padding: 22px 64px 26px 28px;
+  }
+  .tv-notice-heading {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    padding-right: 0;
+  }
+  .tv-notice-row {
+    grid-column: 2;
+    margin-top: 0;
+    padding: 10px 0 10px 28px;
+    border-top: 0;
+    border-left: 1px solid #ffffff24;
+  }
+  .tv-notice-row + .tv-notice-row {
+    border-top: 1px solid #ffffff24;
+  }
+  .tv-notice > p {
+    grid-column: 2;
+  }
+  .tv-notice-title {
+    font-size: clamp(24px, 1.8vw, 34px);
+  }
+}
 
-
-
-
-
-
-
-
-
-
-
-
-
-.tv-header .tv-actions{max-width:calc(100vw - 32px);flex-wrap:wrap;justify-content:flex-end}
-.tv-local-map-panel{justify-content:center;overflow:hidden}.tv-local-map{position:relative;width:100%;aspect-ratio:3/2;overflow:hidden;background:#dce5e7;max-height:100%;isolation:isolate}.tv-local-map>img{position:absolute;max-width:none}.tv-outage-pin{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;min-width:36px;height:36px;padding:0 7px;border-radius:50%;background:#a52135;color:#fff;border:3px solid #fff;font-size:16px;font-weight:700;box-shadow:0 2px 12px #0006;animation:tv-pin-in .5s ease-out}.tv-map-status{position:absolute;top:14px;left:14px;right:14px;width:fit-content;max-width:calc(100% - 28px);background:#09263bf0;color:#fff;padding:10px 15px;border-radius:7px;font-size:16px}.tv-map-attribution{position:absolute;bottom:0;right:0;padding:4px 7px;background:#fff;color:#123047;font-size:12px}.tv-map-tile-error{display:none;position:absolute;bottom:32px;left:12px;background:#09263bf0;color:#fff;padding:8px 12px;font-size:14px}[data-tiles-unavailable=true] .tv-map-tile-error{display:block}.tv-power-town{padding:12px 0;border-bottom:1px solid #7694ac55;font-size:clamp(16px,1.5vw,25px)}@keyframes tv-pin-in{from{opacity:0;scale:.6}to{opacity:1;scale:1}}@media(prefers-reduced-motion:reduce){.tv-outage-pin{animation:none}}
+.tv-header .tv-actions {
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.tv-local-map-panel {
+  justify-content: center;
+  overflow: hidden;
+}
+.tv-local-map {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3/2;
+  overflow: hidden;
+  background: #dce5e7;
+  max-height: 100%;
+  isolation: isolate;
+}
+.tv-local-map > img {
+  position: absolute;
+  max-width: none;
+}
+.tv-outage-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 7px;
+  border-radius: 50%;
+  background: #a52135;
+  color: #fff;
+  border: 3px solid #fff;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 2px 12px #0006;
+  animation: tv-pin-in 0.5s ease-out;
+}
+.tv-map-status {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  width: fit-content;
+  max-width: calc(100% - 28px);
+  background: #09263bf0;
+  color: #fff;
+  padding: 10px 15px;
+  border-radius: 7px;
+  font-size: 16px;
+}
+.tv-map-attribution {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  padding: 4px 7px;
+  background: #fff;
+  color: #123047;
+  font-size: 12px;
+}
+.tv-map-tile-error {
+  display: none;
+  position: absolute;
+  bottom: 32px;
+  left: 12px;
+  background: #09263bf0;
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+[data-tiles-unavailable='true'] .tv-map-tile-error {
+  display: block;
+}
+.tv-power-town {
+  padding: 12px 0;
+  border-bottom: 1px solid #7694ac55;
+  font-size: clamp(16px, 1.5vw, 25px);
+}
+@keyframes tv-pin-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-outage-pin {
+    animation: none;
+  }
+}
 /* Fit the entire local map and its attribution above the audio bar. */
-.tv-local-map-panel{container-type:size;align-items:center}.tv-local-map-panel .tv-map-toolbar{align-self:stretch;min-height:44px;box-sizing:border-box}.tv-local-map{width:min(100%,calc((100cqh - 44px)*1.5));max-height:none;flex:none}.tv-power-details{padding:16px;gap:10px;min-height:0;overflow:auto}.tv-power-details .tv-power-count{font-size:clamp(26px,2.4vw,38px)}.tv-power-details .tv-power-region{font-size:clamp(18px,1.7vw,26px)}.tv-power-town{padding:9px 0}.tv-power-details .tv-map-link{padding:10px;font-size:16px}
+.tv-local-map-panel {
+  container-type: size;
+  align-items: center;
+}
+.tv-local-map-panel .tv-map-toolbar {
+  align-self: stretch;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.tv-local-map {
+  width: min(100%, calc((100cqh - 44px) * 1.5));
+  max-height: none;
+  flex: none;
+}
+.tv-power-details {
+  padding: 16px;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+}
+.tv-power-details .tv-power-count {
+  font-size: clamp(26px, 2.4vw, 38px);
+}
+.tv-power-details .tv-power-region {
+  font-size: clamp(18px, 1.7vw, 26px);
+}
+.tv-power-town {
+  padding: 9px 0;
+}
+.tv-power-details .tv-map-link {
+  padding: 10px;
+  font-size: 16px;
+}
 /* Signal Local soundtrack strip: compact broadcast typography and warm gold controls. */
-.board-mode #tv-radio-dock{padding:8px 4vw;background:#091f30;border-top:1px solid #5f7f9555}.board-mode #tv-radio-dock .radio-bar{padding:10px 16px;border:1px solid #55748b55;border-left:3px solid var(--tv-gold);border-radius:5px;background:linear-gradient(100deg,#1a394e,#102a3d 65%);box-shadow:none;gap:20px}.board-mode #tv-radio-dock .radio-art{border-radius:4px;border:1px solid #bba16c88;background:repeating-radial-gradient(circle at center,#163045 0,#163045 3px,#284759 4px,#163045 5px);color:#ffdf9e;font-size:26px}.board-mode #tv-radio-dock .radio-art span{font-size:9px;letter-spacing:2px;background:#132b3deb;padding:2px 5px}.board-mode #tv-radio-dock .radio-info{grid-template-columns:minmax(150px,.65fr) minmax(0,1.6fr);gap:5px 26px}.board-mode #tv-radio-dock .radio-info:after{content:'SIGNAL LOCAL / AUDIO';color:#a8becf;font-size:9px;letter-spacing:1.8px}.board-mode #tv-radio-dock [data-playing=true] .radio-info:after{content:'ON AIR / NOW PLAYING';color:var(--tv-gold)}.board-mode #tv-radio-dock .tiny-label{font-size:8px;color:#b8cbd8;letter-spacing:2px}.board-mode #tv-radio-dock #station{font-size:clamp(16px,1.25vw,22px);font-weight:600;letter-spacing:-.3px;padding-right:18px}.board-mode #tv-radio-dock #radio-state{font-size:clamp(17px,1.5vw,26px);font-weight:500;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.board-mode #tv-radio-dock .radio-controls{gap:16px}.board-mode #tv-radio-dock .play-button{width:44px;height:44px;box-shadow:none;background:var(--tv-gold);border:0;transition:transform .2s,background .2s}.board-mode #tv-radio-dock .play-button:hover{background:#ffe6b0;transform:scale(1.05)}.board-mode #tv-radio-dock .volume input{accent-color:var(--tv-gold)}.board-mode #tv-radio-dock .station-link{font-size:10px;color:#b8cbd8}.board-mode #tv-radio-dock .tv-equalizer{gap:3px;height:28px}.board-mode #tv-radio-dock .tv-equalizer i{width:3px;background:#728d9f}.board-mode #tv-radio-dock [data-playing=true] .tv-equalizer i{background:var(--tv-gold)}.board-mode #tv-radio-dock .radio-info:has(#station:focus-visible){outline:1px solid var(--tv-gold);outline-offset:5px}@media(max-width:1100px){.board-mode #tv-radio-dock .radio-info{gap:4px 18px;grid-template-columns:minmax(140px,.7fr) minmax(0,1.5fr)}.board-mode #tv-radio-dock .radio-controls{gap:10px}}@media(max-width:699px){.board-mode #tv-radio-dock{padding:7px 12px}.board-mode #tv-radio-dock .radio-bar{padding:9px;gap:10px}.board-mode #tv-radio-dock .radio-info{display:flex;gap:3px}.board-mode #tv-radio-dock #station{font-size:14px}.board-mode #tv-radio-dock #radio-state{font-size:13px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.board-mode #tv-radio-dock .tiny-label{font-size:7px}.board-mode #tv-radio-dock .play-button{width:38px;height:38px}.board-mode #tv-radio-dock .station-link{display:none}}
+.board-mode #tv-radio-dock {
+  padding: 8px 4vw;
+  background: #091f30;
+  border-top: 1px solid #5f7f9555;
+}
+.board-mode #tv-radio-dock .radio-bar {
+  padding: 10px 16px;
+  border: 1px solid #55748b55;
+  border-left: 3px solid var(--tv-gold);
+  border-radius: 5px;
+  background: linear-gradient(100deg, #1a394e, #102a3d 65%);
+  box-shadow: none;
+  gap: 20px;
+}
+.board-mode #tv-radio-dock .radio-art {
+  border-radius: 4px;
+  border: 1px solid #bba16c88;
+  background: repeating-radial-gradient(circle at center, #163045 0, #163045 3px, #284759 4px, #163045 5px);
+  color: #ffdf9e;
+  font-size: 26px;
+}
+.board-mode #tv-radio-dock .radio-art span {
+  font-size: 9px;
+  letter-spacing: 2px;
+  background: #132b3deb;
+  padding: 2px 5px;
+}
+.board-mode #tv-radio-dock .radio-info {
+  grid-template-columns: minmax(150px, 0.65fr) minmax(0, 1.6fr);
+  gap: 5px 26px;
+}
+.board-mode #tv-radio-dock .radio-info:after {
+  content: 'SIGNAL LOCAL / AUDIO';
+  color: #a8becf;
+  font-size: 9px;
+  letter-spacing: 1.8px;
+}
+.board-mode #tv-radio-dock [data-playing='true'] .radio-info:after {
+  content: 'ON AIR / NOW PLAYING';
+  color: var(--tv-gold);
+}
+.board-mode #tv-radio-dock .tiny-label {
+  font-size: 8px;
+  color: #b8cbd8;
+  letter-spacing: 2px;
+}
+.board-mode #tv-radio-dock #station {
+  font-size: clamp(16px, 1.25vw, 22px);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  padding-right: 18px;
+}
+.board-mode #tv-radio-dock #radio-state {
+  font-size: clamp(17px, 1.5vw, 26px);
+  font-weight: 500;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.board-mode #tv-radio-dock .radio-controls {
+  gap: 16px;
+}
+.board-mode #tv-radio-dock .play-button {
+  width: 44px;
+  height: 44px;
+  box-shadow: none;
+  background: var(--tv-gold);
+  border: 0;
+  transition:
+    transform 0.2s,
+    background 0.2s;
+}
+.board-mode #tv-radio-dock .play-button:hover {
+  background: #ffe6b0;
+  transform: scale(1.05);
+}
+.board-mode #tv-radio-dock .volume input {
+  accent-color: var(--tv-gold);
+}
+.board-mode #tv-radio-dock .station-link {
+  font-size: 10px;
+  color: #b8cbd8;
+}
+.board-mode #tv-radio-dock .tv-equalizer {
+  gap: 3px;
+  height: 28px;
+}
+.board-mode #tv-radio-dock .tv-equalizer i {
+  width: 3px;
+  background: #728d9f;
+}
+.board-mode #tv-radio-dock [data-playing='true'] .tv-equalizer i {
+  background: var(--tv-gold);
+}
+.board-mode #tv-radio-dock .radio-info:has(#station:focus-visible) {
+  outline: 1px solid var(--tv-gold);
+  outline-offset: 5px;
+}
+@media (max-width: 1100px) {
+  .board-mode #tv-radio-dock .radio-info {
+    gap: 4px 18px;
+    grid-template-columns: minmax(140px, 0.7fr) minmax(0, 1.5fr);
+  }
+  .board-mode #tv-radio-dock .radio-controls {
+    gap: 10px;
+  }
+}
+@media (max-width: 699px) {
+  .board-mode #tv-radio-dock {
+    padding: 7px 12px;
+  }
+  .board-mode #tv-radio-dock .radio-bar {
+    padding: 9px;
+    gap: 10px;
+  }
+  .board-mode #tv-radio-dock .radio-info {
+    display: flex;
+    gap: 3px;
+  }
+  .board-mode #tv-radio-dock #station {
+    font-size: 14px;
+  }
+  .board-mode #tv-radio-dock #radio-state {
+    font-size: 13px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .board-mode #tv-radio-dock .tiny-label {
+    font-size: 7px;
+  }
+  .board-mode #tv-radio-dock .play-button {
+    width: 38px;
+    height: 38px;
+  }
+  .board-mode #tv-radio-dock .station-link {
+    display: none;
+  }
+}
 /* One continuous soundtrack strip across the entire Board. */
-.board-mode #tv-radio-dock{padding:0;border-top:1px solid #6d8a9e66;background:#102b3e}.board-mode #tv-radio-dock .radio-bar{border:0;border-radius:0;width:100%;padding:12px 4vw;background:linear-gradient(90deg,#1b3b50,#102a3d);box-shadow:none}@media(max-width:699px){.board-mode #tv-radio-dock .radio-bar{padding:10px 14px}}
-
-
+.board-mode #tv-radio-dock {
+  padding: 0;
+  border-top: 1px solid #6d8a9e66;
+  background: #102b3e;
+}
+.board-mode #tv-radio-dock .radio-bar {
+  border: 0;
+  border-radius: 0;
+  width: 100%;
+  padding: 12px 4vw;
+  background: linear-gradient(90deg, #1b3b50, #102a3d);
+  box-shadow: none;
+}
+@media (max-width: 699px) {
+  .board-mode #tv-radio-dock .radio-bar {
+    padding: 10px 14px;
+  }
+}
 
 /* Channel timelines stay visible while the temporary controls fade away. */
-.tv-header .tv-program{gap:20px;align-items:center;width:100%}
-.tv-header .tv-program>[data-tv-channel]{flex:1;min-width:0;padding:0;border:0;background:none;border-radius:0;text-align:left}
-.tv-header .tv-program>[data-tv-channel][hidden]{display:none}
-.tv-channel-name{display:block;font-size:clamp(20px,1.6vw,30px);font-weight:650;letter-spacing:-.4px;line-height:1.3}
-.tv-channel-progress{display:flex;gap:3px;height:22px;align-items:center}
-.tv-header .tv-channel-segment{position:relative;flex:1;min-width:0;height:22px;padding:0;border:0;background:transparent;border-radius:0;cursor:pointer}
-.tv-channel-segment:before,.tv-channel-segment>span{content:'';position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:#7896aa55}
-.tv-channel-segment>span{background:var(--tv-gold);transform:scaleX(0);transform-origin:left;transition:transform 1s linear}
-.tv-channel-segment[aria-current=step]:before{background:#bdd0dd88}
-.tv-channel-segment:disabled{opacity:.55;cursor:default}
-.tv-channel-segment:focus-visible{outline:2px solid var(--tv-gold);outline-offset:2px}
-.tv-heading .tv-paging{margin-left:12px;gap:6px}
-.tv-heading .tv-paging button{width:36px;height:32px;padding:0;font-size:18px}
-.tv-heading:has(.tv-paging) .tv-subtitle{margin-left:auto;text-align:right}
-.tv-idle .tv-heading .tv-paging{display:none}
-.tv-header .tv-actions{position:fixed;top:auto;bottom:112px;right:4vw;max-width:calc(100vw - 32px)}
-@media(max-width:699px){.tv-header .tv-program{gap:12px}.tv-channel-name{font-size:19px}.tv-channel-progress{gap:2px}.tv-header .tv-actions{top:auto;bottom:112px;right:16px}.tv-heading:has(.tv-paging){position:relative;padding-right:86px}.tv-heading .tv-paging{position:absolute;right:0;top:0}.tv-idle .tv-heading:has(.tv-paging){padding-right:0}.tv-heading:has(.tv-paging) .tv-title{font-size:28px}}
-@media(prefers-reduced-motion:reduce){.tv-channel-segment>span{transition:none}}
+.tv-header .tv-program {
+  gap: 20px;
+  align-items: center;
+  width: 100%;
+}
+.tv-header .tv-program > [data-tv-channel] {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  text-align: left;
+}
+.tv-header .tv-program > [data-tv-channel][hidden] {
+  display: none;
+}
+.tv-channel-name {
+  display: block;
+  font-size: clamp(20px, 1.6vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.4px;
+  line-height: 1.3;
+}
+.tv-channel-progress {
+  display: flex;
+  gap: 3px;
+  height: 22px;
+  align-items: center;
+}
+.tv-header .tv-channel-segment {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+.tv-channel-segment:before,
+.tv-channel-segment > span {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9px;
+  height: 4px;
+  border-radius: 2px;
+  background: #7896aa55;
+}
+.tv-channel-segment > span {
+  background: var(--tv-gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+.tv-channel-segment[aria-current='step']:before {
+  background: #bdd0dd88;
+}
+.tv-channel-segment:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tv-channel-segment:focus-visible {
+  outline: 2px solid var(--tv-gold);
+  outline-offset: 2px;
+}
+.tv-heading .tv-paging {
+  margin-left: 12px;
+  gap: 6px;
+}
+.tv-heading .tv-paging button {
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  font-size: 18px;
+}
+.tv-heading:has(.tv-paging) .tv-subtitle {
+  margin-left: auto;
+  text-align: right;
+}
+.tv-idle .tv-heading .tv-paging {
+  display: none;
+}
+.tv-header .tv-actions {
+  position: fixed;
+  top: auto;
+  bottom: 112px;
+  right: 4vw;
+  max-width: calc(100vw - 32px);
+}
+@media (max-width: 699px) {
+  .tv-header .tv-program {
+    gap: 12px;
+  }
+  .tv-channel-name {
+    font-size: 19px;
+  }
+  .tv-channel-progress {
+    gap: 2px;
+  }
+  .tv-header .tv-actions {
+    top: auto;
+    bottom: 112px;
+    right: 16px;
+  }
+  .tv-heading:has(.tv-paging) {
+    position: relative;
+    padding-right: 86px;
+  }
+  .tv-heading .tv-paging {
+    position: absolute;
+    right: 0;
+    top: 0;
+  }
+  .tv-idle .tv-heading:has(.tv-paging) {
+    padding-right: 0;
+  }
+  .tv-heading:has(.tv-paging) .tv-title {
+    font-size: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-channel-segment > span {
+    transition: none;
+  }
+}
 
 /* Channel labels double as direct navigation without changing the broadcast layout. */
-.tv-header button.tv-channel-name{display:block;width:100%;padding:2px 0;color:var(--tv-muted);background:transparent;border:0;border-radius:3px;font-size:clamp(20px,1.6vw,30px);font-weight:650;letter-spacing:-.4px;line-height:1.3;text-align:left}
-.tv-header button.tv-channel-name[aria-pressed=true]{color:var(--tv-ink)}
-.tv-header button.tv-channel-name:hover{color:var(--tv-gold);background:transparent}
-.tv-idle .tv-actions:has(:focus-visible){opacity:1;pointer-events:auto;transform:none}
-.tv-idle .tv-heading .tv-paging:has(:focus-visible){display:flex}
-@media(max-width:699px){.tv-header button.tv-channel-name{font-size:19px;min-height:44px}.tv-heading .tv-paging button{width:40px;min-height:44px}}
+.tv-header button.tv-channel-name {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  color: var(--tv-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  font-size: clamp(20px, 1.6vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.4px;
+  line-height: 1.3;
+  text-align: left;
+}
+.tv-header button.tv-channel-name[aria-pressed='true'] {
+  color: var(--tv-ink);
+}
+.tv-header button.tv-channel-name:hover {
+  color: var(--tv-gold);
+  background: transparent;
+}
+.tv-idle .tv-actions:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.tv-idle .tv-heading .tv-paging:has(:focus-visible) {
+  display: flex;
+}
+@media (max-width: 699px) {
+  .tv-header button.tv-channel-name {
+    font-size: 19px;
+    min-height: 44px;
+  }
+  .tv-heading .tv-paging button {
+    width: 40px;
+    min-height: 44px;
+  }
+}
 
 /* Unattended network desk: compact context above a legible report or empty state. */
-.tv-watch-paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-height:none;overflow:visible;flex:none}
-.tv-watch-path{padding:16px 20px;background:#091f34bb;border-top:2px solid #91cbe7;min-width:0}
-.tv-watch-path h2{font-size:clamp(20px,1.4vw,28px);line-height:1.2;margin:0 0 8px;overflow-wrap:anywhere}
-.tv-watch-path strong{display:block;color:var(--tv-gold);font-size:clamp(18px,1.3vw,25px);margin-bottom:6px}
-.tv-watch-path p{font-size:clamp(16px,1.05vw,21px);line-height:1.35;margin:0;overflow-wrap:anywhere}
-.tv-watch-empty{grid-column:1/-1;display:flex;flex-direction:column;justify-content:center;gap:12px;align-self:stretch;padding:clamp(22px,3vw,48px);background:linear-gradient(125deg,#173e58,#0b263c);border:1px solid #7999b055;border-left:4px solid #9bd9ff;min-width:0}
-.tv-watch-empty[data-state=incomplete],.tv-watch-empty[data-state=error],.tv-watch-empty[data-state=stale],.tv-watch-empty[data-state=disconnected]{border-left-color:var(--tv-gold)}
-.tv-watch-kicker{font-size:clamp(13px,1vw,20px);font-weight:700;letter-spacing:.12em;color:var(--tv-muted)}
-.tv-watch-empty h2{font-size:clamp(28px,2.5vw,48px);line-height:1.15;max-width:1000px;margin:0}
-.tv-watch-empty p{font-size:clamp(19px,1.4vw,28px);line-height:1.4;max-width:1100px;margin:0}
-.tv-watch-empty .tv-watch-empty-note{color:var(--tv-muted);font-size:clamp(16px,1.15vw,23px)}
-.tv-content>.tv-watch-empty{flex:1}
-.tv-watch-coverage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;flex:none}
-.tv-watch-coverage>div{padding:10px 16px;background:#091f34a6;border-top:1px solid #7896aa55}
-.tv-watch-coverage span{display:block;color:var(--tv-muted);font-size:clamp(15px,1vw,20px);line-height:1.3}
-.tv-watch-coverage strong{display:block;font-size:clamp(17px,1.15vw,23px);line-height:1.3;margin-top:3px}
-.tv-asn-card .tv-watch-coverage{grid-template-columns:1fr;gap:0;margin-top:auto}
-.tv-asn-card .tv-watch-coverage>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;background:transparent}
-.tv-asn-card .tv-watch-coverage strong{margin:0;text-align:right}
-@media(min-width:900px) and (max-height:849px){.tv-watch-path{padding:10px 14px}.tv-watch-path p{display:none}.tv-watch-empty{padding:20px;gap:8px}.tv-watch-empty h2{font-size:32px}.tv-watch-coverage>div{padding:7px 12px}}
-@media(max-width:900px){.tv-watch-paths{grid-template-columns:1fr}.tv-watch-path{padding:12px 16px}.tv-watch-path p{display:none}.tv-watch-events:has(.tv-watch-empty){flex:none}.tv-watch-empty{min-height:240px}.tv-watch-coverage{gap:6px}.tv-watch-coverage>div{padding:10px}.tv-asn-card .tv-watch-coverage{grid-template-columns:1fr}}
+.tv-watch-paths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-height: none;
+  overflow: visible;
+  flex: none;
+}
+.tv-watch-path {
+  padding: 16px 20px;
+  background: #091f34bb;
+  border-top: 2px solid #91cbe7;
+  min-width: 0;
+}
+.tv-watch-path h2 {
+  font-size: clamp(20px, 1.4vw, 28px);
+  line-height: 1.2;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.tv-watch-path strong {
+  display: block;
+  color: var(--tv-gold);
+  font-size: clamp(18px, 1.3vw, 25px);
+  margin-bottom: 6px;
+}
+.tv-watch-path p {
+  font-size: clamp(16px, 1.05vw, 21px);
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tv-watch-empty {
+  grid-column: 1/-1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  align-self: stretch;
+  padding: clamp(22px, 3vw, 48px);
+  background: linear-gradient(125deg, #173e58, #0b263c);
+  border: 1px solid #7999b055;
+  border-left: 4px solid #9bd9ff;
+  min-width: 0;
+}
+.tv-watch-empty[data-state='incomplete'],
+.tv-watch-empty[data-state='error'],
+.tv-watch-empty[data-state='stale'],
+.tv-watch-empty[data-state='disconnected'] {
+  border-left-color: var(--tv-gold);
+}
+.tv-watch-kicker {
+  font-size: clamp(13px, 1vw, 20px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--tv-muted);
+}
+.tv-watch-empty h2 {
+  font-size: clamp(28px, 2.5vw, 48px);
+  line-height: 1.15;
+  max-width: 1000px;
+  margin: 0;
+}
+.tv-watch-empty p {
+  font-size: clamp(19px, 1.4vw, 28px);
+  line-height: 1.4;
+  max-width: 1100px;
+  margin: 0;
+}
+.tv-watch-empty .tv-watch-empty-note {
+  color: var(--tv-muted);
+  font-size: clamp(16px, 1.15vw, 23px);
+}
+.tv-content > .tv-watch-empty {
+  flex: 1;
+}
+.tv-watch-coverage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  flex: none;
+}
+.tv-watch-coverage > div {
+  padding: 10px 16px;
+  background: #091f34a6;
+  border-top: 1px solid #7896aa55;
+}
+.tv-watch-coverage span {
+  display: block;
+  color: var(--tv-muted);
+  font-size: clamp(15px, 1vw, 20px);
+  line-height: 1.3;
+}
+.tv-watch-coverage strong {
+  display: block;
+  font-size: clamp(17px, 1.15vw, 23px);
+  line-height: 1.3;
+  margin-top: 3px;
+}
+.tv-asn-card .tv-watch-coverage {
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-top: auto;
+}
+.tv-asn-card .tv-watch-coverage > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  background: transparent;
+}
+.tv-asn-card .tv-watch-coverage strong {
+  margin: 0;
+  text-align: right;
+}
+@media (min-width: 900px) and (max-height: 849px) {
+  .tv-watch-path {
+    padding: 10px 14px;
+  }
+  .tv-watch-path p {
+    display: none;
+  }
+  .tv-watch-empty {
+    padding: 20px;
+    gap: 8px;
+  }
+  .tv-watch-empty h2 {
+    font-size: 32px;
+  }
+  .tv-watch-coverage > div {
+    padding: 7px 12px;
+  }
+}
+@media (max-width: 900px) {
+  .tv-watch-paths {
+    grid-template-columns: 1fr;
+  }
+  .tv-watch-path {
+    padding: 12px 16px;
+  }
+  .tv-watch-path p {
+    display: none;
+  }
+  .tv-watch-events:has(.tv-watch-empty) {
+    flex: none;
+  }
+  .tv-watch-empty {
+    min-height: 240px;
+  }
+  .tv-watch-coverage {
+    gap: 6px;
+  }
+  .tv-watch-coverage > div {
+    padding: 10px;
+  }
+  .tv-asn-card .tv-watch-coverage {
+    grid-template-columns: 1fr;
+  }
+}
 
-.tv-watch-event .tv-watch-impact{color:var(--tv-gold);font-weight:600;font-size:clamp(16px,1.15vw,22px);line-height:1.3;margin-bottom:10px}
+.tv-watch-event .tv-watch-impact {
+  color: var(--tv-gold);
+  font-weight: 600;
+  font-size: clamp(16px, 1.15vw, 22px);
+  line-height: 1.3;
+  margin-bottom: 10px;
+}
