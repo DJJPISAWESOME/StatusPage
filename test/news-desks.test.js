@@ -129,5 +129,5 @@ test('the spoken intro names the desk, and the sounder is a news theme', () => {
   assert.ok(length > 4 && length < 7, `length ${length}`);
   assert.ok(STINGS.full.filter(n => n.type === 'sawtooth' && n.frequency === 440).length >= 2, 'a brass fanfare reaching A4');
   assert.ok(STINGS.full.filter(n => n.type === 'sine' && n.frequency < 80).length >= 8, 'timpani and a roll');
-  assert.ok(STINGS.full.filter(n => n.length < .1).length >= 40, 'driving staccato strings');
+  assert.ok(STINGS.full.filter(n => n.length <= .1 && n.type === 'sawtooth').length >= 40, 'driving staccato strings');
 });
