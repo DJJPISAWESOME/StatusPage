@@ -36,12 +36,15 @@ export function fixtureNews(){
  const at=hours=>new Date(Date.now()-hours*3600000).toISOString();
  const story=(title,category,source,hours,vendors=[],summary='')=>({title,url:'https://example.com/preview',source,category,publishedAt:at(hours),summary,vendors,breaking:false});
  return {lead:{...story('Example: browser emergency update fixes an exploited flaw (preview)','security','Preview Wire',3,['Google'],'Synthetic preview story so the Signal Desk layout can be checked without live feeds.'),breaking:true},
-  breaking:[{...story('Example: browser emergency update fixes an exploited flaw (preview)','security','Preview Wire',3,['Google']),breaking:true}],
+  breaking:[{...story('Example: browser emergency update fixes an exploited flaw (preview)','security','Preview Wire',3,['Google']),breaking:true,desk:'tech',major:false,abc:false,outlets:1}],
   sections:{ai:[story('Example AI model release headline (preview)','ai','Preview Wire',5,['OpenAI']),story('Example AI policy story (preview)','ai','Preview Daily',9)],
    security:[story('Example: agency adds exploited vulnerabilities to catalog (preview)','security','Preview Wire',20),story('Example ransomware story (preview)','security','Preview Daily',30)],
    updates:[story('Example operating system update rolls out (preview)','updates','Preview Releases',12,['Apple']),story('Example stable channel update (preview)','updates','Preview Releases',26,['Google'])],
    industry:[story('Example chip export story (preview)','industry','Preview Daily',8),story('Example app store lawsuit (preview)','industry','Preview Wire',14,['Apple'])]},
-  patchTuesday:'2026-12-08',total:9,sources:[{name:'Preview Wire',id:'a',ok:true,count:5},{name:'Preview Daily',id:'b',ok:true,count:4},{name:'Preview Releases',id:'c',ok:false,count:0,error:'timeout'}],fetchedAt:new Date().toISOString()};
+  national:[['Example national headline about a winter storm (preview)','Preview National',1],['Example national story about Congress (preview)','Preview Network',2],['Example national story about travel (preview)','Preview Radio',3]].map(([title,source,hours])=>({title,url:'https://example.com/national',source,publishedAt:at(hours),summary:'',desk:'national',breaking:false})),
+  local:[['Example Warren harbor story (preview)','Preview Local',1,true],['Example Providence city council story (preview)','Preview Current',2,false],['Example statewide school story (preview)','Preview Local',4,false]].map(([title,source,hours,home])=>({title,url:'https://example.com/local',source,publishedAt:at(hours),summary:'',desk:'local',breaking:false,home})),
+  newscast:{source:'ABC News Update',title:'Example newscast (preview)',publishedAt:at(5),audio:'https://example.com/newscast.mp3',seconds:300},
+  patchTuesday:'2026-12-08',total:15,sources:[{name:'Preview Wire',id:'a',ok:true,count:5},{name:'Preview Daily',id:'b',ok:true,count:4},{name:'Preview Releases',id:'c',ok:false,count:0,error:'timeout'}],fetchedAt:new Date().toISOString()};
 }
 
 // SYNTHETIC preview tides. Not real predictions.

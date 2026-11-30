@@ -1,4 +1,4 @@
-// Shared by the Board's Signal Desk and the dashboard's Tech News section.
+// Shared by the Board's Signal Desk and the dashboard's News section.
 export const DESK = Object.freeze({ ai: 'AI', security: 'Security', updates: 'Software updates', industry: 'Industry' });
 
 // Services behind each vendor the news module recognizes. A breaking story about one of

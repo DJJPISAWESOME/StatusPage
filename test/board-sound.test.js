@@ -48,3 +48,4 @@ test('a breaking announcement mutes the radio for the sting and while speaking',
   assert.equal(gains.at(-1), 1);
   alerts.stop();
 });
+

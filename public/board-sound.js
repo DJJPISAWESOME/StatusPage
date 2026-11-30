@@ -33,3 +33,4 @@ export function createBreakingGate({ storage = globalThis.localStorage, maxPerHo
     }
   };
 }
+

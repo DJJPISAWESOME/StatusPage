@@ -325,3 +325,69 @@
 /* Logo: the Signal mark beside the wordmark. */
 .tv-board .tv-brand{flex-direction:row;align-items:center;gap:12px}.tv-board .tv-brand-mark{width:46px;height:46px;flex:none;border-radius:12px}
 @media(max-width:1400px){.tv-board .tv-brand-mark{width:38px;height:38px}}
+/* News page 2: National and Rhode Island columns. */
+.tv-board .mc-world-columns{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;padding-top:12px;border-top:2px solid #16140f;overflow:hidden}
+.mc-world-national{--desk:#9f1239}.mc-world-local{--desk:#1d4ed8}
+.tv-board .mc-world-columns .mc-story strong{font-size:23px}
+.tv-board .mc-home small{color:#1d4ed8;font-weight:600}
+@media(max-width:1100px){.tv-board .mc-world-columns{grid-template-columns:minmax(0,1fr)}}
+/* ABC newscast on air: red panel with a Stop button. */
+.tv-notice-newscast{--notice-accent:#f87171}
+.tv-notice-newscast .tv-notice-icon{color:#f87171;animation:mc-pulse 1.6s ease-in-out infinite}
+.tv-newscast-stop{margin-top:16px;pointer-events:auto}
+#tv-notifications .tv-notice-newscast{pointer-events:auto}
+
+/* Services: layer stack with a spotlight (verdict on top, layers left, spotlight right, context below). */
+.tv-board .mc-stack-view{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"verdict verdict" "stack spot" "notes notes";gap:14px 22px}
+.mc-stack-view>.tv-verdict{grid-area:verdict}
+.mc-stack{grid-area:stack;display:grid;grid-template-rows:repeat(4,minmax(0,1fr)) auto;gap:10px;min-height:0}
+.mc-layer{display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:18px;row-gap:6px;align-items:center;padding:12px 16px;border-radius:14px;background:var(--mc-panel);border:1px solid var(--mc-line);min-height:0}
+.mc-layer-hot{border-color:color-mix(in srgb,var(--status) 55%,transparent);background:linear-gradient(90deg,color-mix(in srgb,var(--status) 16%,var(--mc-panel)),var(--mc-panel) 55%)}
+.mc-layer-head{grid-row:1/3;display:grid;gap:4px;align-self:center}
+.mc-layer-head h2{font-size:21px;line-height:1.15;font-weight:700}
+.mc-layer-head small{font-size:13px;color:var(--mc-muted)}
+.mc-chips-row{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;align-content:center;min-height:0;overflow:hidden}
+.mc-chip-svc{display:grid;grid-template-columns:12px auto;grid-template-rows:auto 4px;column-gap:7px;row-gap:5px;align-items:center;padding:6px 10px 6px 9px;border-radius:9px;background:#161b26;border:1px solid var(--mc-line);font-size:15px;font-weight:600}
+.mc-chip-svc .mc-dot{grid-row:1}
+.mc-chip-svc .mc-week{grid-column:1/-1;height:4px;border-radius:2px}
+.mc-chip-svc:not(.tv-operational){background:color-mix(in srgb,var(--status) 16%,#161b26);border-color:color-mix(in srgb,var(--status) 55%,transparent)}
+.mc-chip-svc.mc-spot{outline:2px solid var(--mc-accent);outline-offset:1px}
+.mc-layer-why{grid-column:2;font-size:15px;line-height:1.3;color:#f3d48a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-layer-why.mc-why-ok{color:var(--ok)}.mc-layer-why.mc-why-unknown{color:var(--unk)}
+.mc-spotlight{grid-area:spot;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+.mc-focus{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:20px 22px;border-radius:16px;background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--status) 18%,transparent),transparent 60%),var(--mc-panel);border:1px solid color-mix(in srgb,var(--status) 50%,transparent);overflow:hidden}
+.mc-focus-top{display:flex;align-items:center;gap:12px}
+.mc-focus .tv-issue-service{font-size:36px;line-height:1.05;font-weight:700}
+.mc-focus-layer{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--mc-muted)}
+.mc-focus .tv-issue-title{font-size:23px;line-height:1.25;font-weight:650}
+.mc-quote{margin:0;padding:4px 0 4px 14px;border-left:3px solid color-mix(in srgb,var(--status) 60%,transparent);font-size:17px;line-height:1.45;color:#d6dbea;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.mc-spotlight.tv-tight .mc-quote{-webkit-line-clamp:4}.mc-spotlight.tv-tighter .mc-quote{-webkit-line-clamp:2}
+.mc-focus-facts{margin:8px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.mc-focus-facts dt{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mc-muted)}
+.mc-focus-facts dd{margin:2px 0 0;font:600 18px/1.25 'JetBrains Mono',ui-monospace,monospace;color:var(--mc-ink);overflow-wrap:anywhere}
+.mc-queue{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.mc-queue button{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:9px;border:1px solid var(--mc-line);background:#161b26;color:var(--mc-ink);font:600 15px/1 Inter,system-ui,sans-serif;cursor:pointer}
+.mc-queue small{color:var(--status);font-size:12px}
+.mc-queue-current button{border-color:var(--mc-accent);background:#16222c}
+.mc-stack-view>.mc-context{grid-area:notes;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+@media(max-height:849px) and (min-width:700px){.mc-layer{padding:8px 14px}.mc-layer-head h2{font-size:18px}.mc-layer-head small{display:none}.mc-chip-svc{font-size:13px;padding:4px 8px}.mc-focus .tv-issue-service{font-size:28px}.mc-focus .tv-issue-title{font-size:19px}.mc-quote{font-size:15px}}
+@media(max-width:1100px){.tv-board .mc-stack-view{grid-template-columns:minmax(0,1fr);grid-template-areas:"verdict" "spot" "stack" "notes";grid-template-rows:auto}.mc-layer{grid-template-columns:minmax(0,1fr)}.mc-layer-head,.mc-layer-why{grid-row:auto;grid-column:1}}
+/* Services on short displays (≤849px tall, e.g. 1366×768): compact chips without 7-day bars. */
+.mc-layer{overflow:hidden}
+@media(max-height:849px) and (min-width:700px){
+  .tv-board .mc-stack-view{gap:10px 16px}
+  .mc-stack{gap:6px}
+  .mc-layer{grid-template-columns:190px minmax(0,1fr);padding:6px 12px;row-gap:3px;border-radius:10px}
+  .mc-layer-head h2{font-size:16px}
+  .mc-chips-row{gap:4px}
+  .mc-chip-svc{grid-template-rows:auto;padding:3px 8px;font-size:12px;border-radius:7px;column-gap:5px}
+  .mc-chip-svc .mc-week{display:none}
+  .mc-layer-why{font-size:12.5px}
+  .mc-stack>.mc-foot{display:none}
+  .mc-focus{padding:12px 16px;gap:6px}
+  .mc-focus .tv-issue-service{font-size:24px}.mc-focus .tv-issue-title{font-size:17px}.mc-quote{font-size:14px;-webkit-line-clamp:3}
+  .mc-focus-facts{gap:6px 14px}.mc-focus-facts dd{font-size:14px}
+  .mc-queue button{padding:4px 8px;font-size:12.5px}
+  .mc-stack-view>.mc-context .tv-note{padding:8px 12px}
+  .mc-stack-view>.mc-context .tv-note li:nth-child(n+2){display:none}
+}

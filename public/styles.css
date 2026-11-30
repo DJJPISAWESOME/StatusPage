@@ -56,3 +56,6 @@
 @keyframes train-spin{to{transform:rotate(-360deg)}}
 .train-still .train{left:50%;transform:translateX(-50%)}.train-still .train-steam i,.train-still .train-wheel{animation:none}
 @media(prefers-reduced-motion:reduce){.train-egg *{animation:none!important}}
+#network-watch.lower-grid{align-items:start}
+.news-world{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.news-column.news-national{border-top-color:#e11d48}.news-column.news-local{border-top-color:var(--blue)}
+@media(max-width:760px){.news-world{grid-template-columns:1fr}}
