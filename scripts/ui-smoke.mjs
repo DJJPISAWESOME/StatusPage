@@ -527,8 +527,12 @@ try {
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'network'
   );
-  await page.getByRole('button', { name: 'Run again', exact: true }).waitFor();
-  assert.match(await page.locator('#tv-content .tv-probe-metrics').innerText(), /5 \/ 5/);
+  await page.locator('#tv-content .net-verdict').waitFor();
+  assert.equal(await page.locator('#tv-content .net-group').count(), 3);
+  assert.match(
+    await page.locator('#tv-content .net-columns').innerText(),
+    /AS25710 · Example network AS25710[\s\S]*AS402280[\s\S]*launch pending/
+  );
   await page.screenshot({ path: 'artifacts/board-network.png', animations: 'disabled' });
   assert.equal(
     await page.locator('[data-tv-channel].selected .tv-channel-progress').getAttribute('data-duration'),
@@ -536,24 +540,29 @@ try {
   );
   await page.clock.fastForward(46000);
   assert.equal(await page.locator('#tv-board').getAttribute('data-network-page'), '1');
-  await page.locator('#tv-content .tv-asn-card').first().waitFor();
-  assert.equal(await page.locator('#tv-content .tv-asn-card').count(), 3);
-  await page.screenshot({ path: 'artifacts/board-asns.png', animations: 'disabled' });
+  await page.locator('#tv-content .net-hop').first().waitFor();
+  assert.equal(await page.locator('#tv-content .net-hop').count(), 5);
+  assert.match(
+    await page.locator('#tv-content .net-hop[data-kind=upstream]').innerText(),
+    /AS65002 · Example upstream\s+70%/
+  );
+  assert.match(
+    await page.locator('#tv-content .net-hop[data-kind=network]').innerText(),
+    /AS25710[\s\S]*198\.51\.100\.0\/22 · seen by 312 collector paths/
+  );
+  await page.screenshot({ path: 'artifacts/board-path.png', animations: 'disabled' });
   await page.keyboard.press('Shift');
-  await page.getByRole('button', { name: '03 Upstream watch' }).click();
+  await page.getByRole('button', { name: '03 Routing timeline' }).click();
+  assert.equal(await page.locator('#tv-content .net-lane').count(), 5);
+  assert.match(
+    await page.locator('#tv-content .net-lane-pending').innerText(),
+    /AS402280[\s\S]*Not yet announced/
+  );
+  assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /Synthetic ISP/);
   assert.match(
     await page.locator('#tv-content .tv-watch-events').innerText(),
-    /observer-side neighbour of AS25710/
+    /AS65002 · Example upstream[\s\S]*observer-side neighbour of AS25710/
   );
-  assert.match(
-    await page.locator('#tv-content .tv-watch-route').innerText(),
-    /This display · AS25710[\s\S]*Upstream in BGP: AS65002 · Example upstream \(204 of 312 collector paths\)/
-  );
-  assert.match(
-    await page.locator('#tv-content .tv-watch-path.tv-asn-launch').textContent(),
-    /AS402280[\s\S]*Launch pending[\s\S]*Upstreams to be determined/
-  );
-  await page.screenshot({ path: 'artifacts/board-upstream.png', animations: 'disabled' });
   assert.equal(
     await page.locator('#tv-content .tv-watch-events').evaluate(el => {
       for (const a of el.getAnimations({ subtree: true }))
@@ -562,11 +571,8 @@ try {
       return [...el.children].every(card => card.getBoundingClientRect().bottom <= box.bottom + 1);
     }),
     true,
-    'Upstream reports overflow their panel'
+    'Timeline reports overflow their panel'
   );
-  await page.getByRole('button', { name: '04 North America' }).click();
-  assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /Synthetic ISP/);
-  assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /AS65002 · Example upstream/);
   const reportFirst = await page.locator('#tv-content .tv-watch-events').innerText();
   const reportPageCount = Math.ceil(13 / (await page.locator('#tv-content .tv-watch-event').count()));
   await page.clock.fastForward(16000);
@@ -588,7 +594,11 @@ try {
     await page.locator('#tv-content .tv-report-paging').innerText(),
     new RegExp(`PAGE 1 OF ${reportPageCount}`)
   );
-  await page.screenshot({ path: 'artifacts/board-north-america.png', animations: 'disabled' });
+  await page.screenshot({ path: 'artifacts/board-timeline.png', animations: 'disabled' });
+  await page.getByRole('button', { name: '04 Launch control' }).click();
+  assert.equal(await page.locator('#tv-content .net-step').count(), 5);
+  assert.match(await page.locator('#tv-content .net-steps').innerText(), /Routes announced[\s\S]*Waiting/);
+  await page.screenshot({ path: 'artifacts/board-launch.png', animations: 'disabled' });
   await page.route('**/api/power?**', route =>
     route.fulfill({
       json: {

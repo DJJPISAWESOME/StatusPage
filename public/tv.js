@@ -11,7 +11,13 @@ import {
   elapsed
 } from './board-services.js';
 import { renderPowerMap } from './power-map.js';
-import { appendNetworkFeed, visibleNetworkASNs, asnLabel, launchTransitions } from './network-report.js';
+import {
+  appendNetworkFeed,
+  visibleNetworkASNs,
+  asnLabel,
+  launchTransitions,
+  launchPending
+} from './network-report.js';
 import {
   WARREN,
   currentHour,
@@ -22,7 +28,13 @@ import {
   modelDailyHighs,
   weekWatch
 } from './board-weather.js';
-import { renderNetworkWatch } from './network-channel.js';
+import {
+  renderVerdict,
+  renderPath,
+  renderTimeline,
+  renderLaunch,
+  timelineSection
+} from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
 import { breakingMode, createBreakingGate } from './board-sound.js';
 import { newscastDue, createNewscastLog } from './board-newscast.js';
@@ -930,15 +942,20 @@ export function initTV({ api, setAudioDuck }) {
     newsDeadline = 0;
   let weatherPage = 0,
     weatherDeadline = 0,
-    networkResult = null,
-    probeVersion = 0,
     networkPage = 0,
     networkDeadline = 0,
     reportDeadline = 0;
-  const reportPages = { 2: 0, 3: 0 };
-  const reportSize = () =>
-    window.innerWidth < 700 || networkPage === 2 ? 2 : window.innerHeight < 850 ? 2 : 4;
-  const networkPages = ['Your connection', 'Your ASNs', 'Upstream watch', 'North America'];
+  const reportPages = { 2: 0 };
+  const reportSize = () => (window.innerWidth < 700 || window.innerHeight < 850 ? 1 : 2);
+  // Launch control is shown until every configured network is announced.
+  const networkPages = () => [
+    'At a glance',
+    'The path',
+    'Routing timeline',
+    ...(!watchReport || watchReport.error || watchReport.networks?.some(launchPending)
+      ? ['Launch control']
+      : [])
+  ];
   const channelStep = id =>
     ({
       services: servicePageDuration(SCENES.find(scene => scene.id === 'services').ms, pageCount()),
@@ -951,7 +968,7 @@ export function initTV({ api, setAudioDuck }) {
     return id === 'weather'
       ? weatherPages
       : id === 'network'
-        ? networkPages
+        ? networkPages()
         : id === 'services'
           ? Array.from({ length: pageCount() }, (_, i) => `Issues page ${i + 1}`)
           : id === 'news'
@@ -1658,251 +1675,51 @@ export function initTV({ api, setAudioDuck }) {
     layout.append(details, renderPowerMap(report));
     content.append(layout);
   }
-  async function connectionCheck() {
-    const version = ++probeVersion,
-      samples = [];
-    let failures = 0;
-    networkResult = { pending: true };
-    connection();
-    for (let i = 0; i < 5; i++) {
-      if (!active || sceneId !== 'network' || version !== probeVersion) return;
-      const start = performance.now();
-      try {
-        await api(`/api/ping?tv=${Date.now()}-${i}`, { signal: AbortSignal.timeout(5000) });
-        samples.push(performance.now() - start);
-      } catch {
-        failures++;
-      }
-    }
-    if (!active || sceneId !== 'network' || version !== probeVersion) return;
-    const sorted = [...samples].sort((a, b) => a - b);
-    networkResult = {
-      pending: false,
-      samples,
-      failures,
-      median: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null,
-      min: sorted[0],
-      max: sorted.at(-1),
-      at: Date.now()
-    };
-    connection();
-  }
-  // Continuous diagnostics from this display; the Network channel's first page shows them.
+  // Continuous diagnostics from this display feed the first two Network pages.
   const diag = createDiagnostics({
     onChange: () => {
-      const target = content.querySelector('.mc-diag');
-      if (active && sceneId === 'network' && target) paintDiagnostics(target);
+      if (active && sceneId === 'network' && networkPage < 2 && !outgoing) connection();
     }
   });
-  function paintDiagnostics(target) {
-    const state = diag.state,
-      stats = state.stats;
-    const facts = node('section', 'mc-weather-box mc-facts-box');
-    facts.append(node('h3', '', 'This display'));
-    const drift = Number.isFinite(state.drift)
-      ? `${state.drift >= 0 ? '+' : '−'}${(Math.abs(state.drift) / 1000).toFixed(1)} s vs server`
-      : 'Measuring…';
-    for (const [label, value] of [
-      ['Edge location', network?.colo ? `Cloudflare ${network.colo}` : null],
-      ['Network', network?.asn ? `AS${network.asn} · ${network.asOrganization || 'name unavailable'}` : null],
-      ['Approx. region', [network?.region, network?.country].filter(Boolean).join(', ')],
-      ['IP version', network?.ipVersion],
-      ['Protocol', [network?.protocol, network?.tls].filter(Boolean).join(' · ')],
-      ['Clock drift', drift],
-      ['Browser network', navigator.onLine ? 'Connected' : 'Disconnected']
-    ]) {
-      const row = node('div', 'mc-fact');
-      row.append(node('span', '', label), node('b', '', value || 'Unavailable'));
-      facts.append(row);
-    }
-    const latency = node('section', 'mc-weather-box mc-latency');
-    latency.append(
-      node(
-        'h3',
-        '',
-        `Latency to this dashboard · last ${Math.max(1, Math.round((state.samples.length * 5) / 60))} min`
-      )
-    );
-    const values = state.samples.map(s => s.ms),
-      max = Math.max(50, ...values.filter(Number.isFinite));
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 600 140');
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.setAttribute('role', 'img');
-    svg.setAttribute(
-      'aria-label',
-      `Latency samples, median ${stats.median === null ? 'unknown' : Math.round(stats.median) + ' milliseconds'}`
-    );
-    svg.classList.add('mc-spark');
-    const points = values.map((v, i) =>
-      Number.isFinite(v)
-        ? `${((i / Math.max(1, values.length - 1)) * 600).toFixed(1)},${(135 - (v / max) * 125).toFixed(1)}`
-        : null
-    );
-    let run = [];
-    const flush = () => {
-      if (run.length > 1) {
-        const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-        line.setAttribute('points', run.join(' '));
-        svg.append(line);
-      }
-      run = [];
-    };
-    points.forEach((p, i) => {
-      if (p) run.push(p);
-      else {
-        flush();
-        const mark = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        mark.setAttribute('cx', String((i / Math.max(1, values.length - 1)) * 600));
-        mark.setAttribute('cy', '130');
-        mark.setAttribute('r', '5');
-        svg.append(mark);
-      }
-    });
-    flush();
-    latency.append(svg);
-    const row = node('div', 'mc-stats');
-    for (const [label, value] of [
-      ['Median', stats.median === null ? '—' : `${Math.round(stats.median)} ms`],
-      ['95th pct', stats.p95 === null ? '—' : `${Math.round(stats.p95)} ms`],
-      ['Jitter', stats.jitter === null ? '—' : `${stats.jitter.toFixed(1)} ms`],
-      ['Loss', stats.loss === null ? '—' : `${Math.round(stats.loss)}%`]
-    ]) {
-      const cell = node('div', '');
-      cell.append(node('small', '', label), node('b', '', value));
-      row.append(cell);
-    }
-    latency.append(row);
-    const side = node('div', 'mc-diag-side');
-    for (const [heading, items, note] of [
-      ['DNS answer time (over HTTPS)', state.resolvers, 'Checking resolvers…'],
-      ['Internet reachability', state.endpoints, 'Checking…']
-    ]) {
-      const box = node('section', 'mc-weather-box');
-      box.append(node('h3', '', heading));
-      if (!items.length) box.append(node('p', 'mc-quiet', note));
-      for (const item of items) {
-        const line = node('div', `mc-check ${item.ok ? 'mc-check-ok' : 'mc-check-bad'}`);
-        line.append(
-          node('span', '', item.name),
-          node('b', '', item.ok ? `${Math.round(item.ms)} ms` : 'No answer')
-        );
-        box.append(line);
-      }
-      side.append(box);
-    }
-    const log = node('section', 'mc-weather-box');
-    log.append(node('h3', '', 'Since this Board started'));
-    if (!state.events.length) log.append(node('p', 'mc-quiet', 'No problems seen.'));
-    for (const item of state.events) {
-      const line = node('div', 'mc-check');
-      line.append(
-        node(
-          'span',
-          '',
-          new Date(item.at).toLocaleTimeString([], {
-            hour: 'numeric',
-            minute: '2-digit',
-            timeZone: WARREN.timezone
-          })
-        ),
-        node('b', '', item.text)
-      );
-      log.append(line);
-    }
-    const left = node('div', 'mc-diag-side');
-    left.append(facts, log);
-    target.replaceChildren(left, latency, side);
-  }
-  function connectionDetails() {
-    title('Your connection', 'NETWORK REPORT · This display to the dashboard');
-    const route = node('div', 'tv-route');
-    route.append(
-      node('span', '', navigator.onLine ? 'Browser network · connected' : 'Browser network · disconnected'),
-      node('span', 'tv-route-line', '→'),
-      node('span', '', network?.asOrganization || 'Network unavailable'),
-      node('span', 'tv-route-line', '→'),
-      node('span', '', `Cloudflare · ${network?.colo || 'unknown edge'}`)
-    );
-    content.append(route);
-    const diagnostics = node('div', 'mc-diag');
-    content.append(diagnostics);
-    paintDiagnostics(diagnostics);
-    const panel = node('div', 'tv-probe');
-    const result = networkResult;
-    const headline = node('div', 'tv-probe-heading');
-    headline.append(
-      node('h2', '', result?.pending ? 'Checking dashboard response…' : 'Dashboard response check')
-    );
-    const retry = node('button', '', result?.pending ? 'Checking…' : 'Run again');
-    retry.type = 'button';
-    retry.disabled = !!result?.pending;
-    retry.onclick = () => void connectionCheck();
-    headline.append(retry);
-    panel.append(headline);
-    const metrics = node('div', 'tv-probe-metrics');
-    metrics.append(
-      metric('Median round trip', number(result?.median, ' ms')),
-      metric(
-        'Fastest / slowest',
-        result?.samples?.length ? `${number(result.min)} / ${number(result.max)} ms` : '—'
-      ),
-      metric(
-        'Response variation',
-        result?.samples?.length > 1 ? number(result.max - result.min, ' ms') : '—'
-      ),
-      metric('Requests completed', result && !result.pending ? `${result.samples.length} / 5` : '—')
-    );
-    panel.append(metrics);
-    const bars = node('div', 'tv-probe-bars');
-    bars.setAttribute('aria-label', 'Individual response times');
-    (result?.samples || []).forEach((ms, i) => {
-      const bar = node('div', 'tv-probe-sample', `${i + 1} · ${number(ms, ' ms')}`);
-      bar.style.setProperty('--sample-width', `${Math.max(8, (ms / Math.max(result.max, 1)) * 100)}%`);
-      bars.append(bar);
-    });
-    panel.append(bars);
-    panel.append(
-      node(
-        'p',
-        'tv-muted',
-        result?.pending
-          ? 'Sending 5 small requests…'
-          : result
-            ? `${result.failures} failed requests · checked ${new Date(result.at).toLocaleTimeString([], { timeZone: WARREN.timezone })} · each request times out after 5 seconds`
-            : 'No check yet.'
-      )
-    );
-    content.append(
-      panel,
-      node(
-        'p',
-        'tv-muted',
-        'Latency is sampled every 5 seconds to this dashboard (includes server time). DNS and reachability are checked every 5 minutes over HTTPS; only total time is visible for other sites. No download speed test is run.'
-      )
-    );
-  }
   function connection() {
+    const pages = networkPages();
+    if (networkPage >= pages.length) networkPage = 0;
     screen.dataset.networkPage = String(networkPage);
-    if (networkPage === 0) connectionDetails();
-    else {
-      title(
-        networkPages[networkPage],
-        networkPage === 3
-          ? 'RADAR · Networks involved in the last 7 days'
-          : `RIPE + RADAR · ${watchReport?.networks?.length || 3} monitored network${watchReport?.networks?.length === 1 ? '' : 's'}`
-      );
-      renderNetworkWatch(content, watchReport, networkPage, {
-        index: reportPages[networkPage] || 0,
+    const context = { online: navigator.onLine, network, timeZone: WARREN.timezone };
+    const subtitles = [
+      'NETWORK · This display, our networks and beyond',
+      'NETWORK · How this display reaches the internet · BGP from RIPE RIS',
+      'RIPE + RADAR · Routing events in the last 7 days',
+      'NETWORK LAUNCH · Shown until the new network is announced'
+    ];
+    title(pages[networkPage], subtitles[networkPage]);
+    if (networkPage === 0) renderVerdict(content, watchReport, diag.state, context);
+    else if (networkPage === 1) renderPath(content, watchReport, diag.state, context);
+    else if (networkPage === 2)
+      renderTimeline(content, watchReport, {
+        index: reportPages[2] || 0,
         size: reportSize(),
-        onTurn: turnReport
+        onTurn: turnReport,
+        timeZone: WARREN.timezone
       });
-    }
+    else renderLaunch(content, watchReport);
     void loadVisibleNames();
   }
   async function loadVisibleNames() {
     if (namesBusy || !active || sceneId !== 'network' || !watchReport || watchReport.error) return;
-    const ids = visibleNetworkASNs(watchReport, networkPage, reportPages[networkPage] || 0, reportSize())
+    const events = timelineSection(watchReport).events,
+      start = (reportPages[2] || 0) * reportSize();
+    const ids = [
+      ...visibleNetworkASNs(watchReport, 1),
+      ...(watchReport.networks || []).flatMap(n => (n.upstream || []).slice(0, 8)),
+      ...(watchReport.route
+        ? [watchReport.route.asn, ...(watchReport.route.upstreams || []).map(u => u.asn)]
+        : []),
+      ...(networkPage === 2
+        ? events.slice(start, start + reportSize()).flatMap(e => e.asns)
+        : events.slice(0, 1).flatMap(e => e.asns))
+    ]
+      .filter(Boolean)
       .filter(asn => !watchReport.names?.[asn] && !attemptedNames.has(asn))
       .slice(0, 20);
     if (!ids.length) return;
@@ -1913,7 +1730,7 @@ export function initTV({ api, setAudioDuck }) {
       const data = await api(`/api/asn-names?asns=${ids.join(',')}`);
       if (active && version === watchVersion) {
         watchReport.names = { ...watchReport.names, ...data.names };
-        if (sceneId === 'network' && networkPage !== 0) connection();
+        if (sceneId === 'network') connection();
       }
     } catch {
     } finally {
@@ -1923,15 +1740,14 @@ export function initTV({ api, setAudioDuck }) {
     if (active) nameTimer = setTimeout(() => void loadVisibleNames(), 1800);
   }
   function turnReport(direction = 1) {
-    const section = networkPage === 2 ? watchReport?.upstream : watchReport?.northAmerica;
-    const count = Math.max(1, Math.ceil((section?.events?.length || 0) / reportSize()));
+    const count = Math.max(1, Math.ceil(timelineSection(watchReport).events.length / reportSize()));
     reportDeadline = Date.now() + 15000;
     if (count === 1) return;
     reportPages[networkPage] = ((reportPages[networkPage] || 0) + direction + count) % count;
     changePage(connection);
   }
   function rememberNextReport() {
-    if (networkPage >= 2) reportPages[networkPage] = (reportPages[networkPage] || 0) + 1;
+    if (networkPage === 2) reportPages[2] = (reportPages[2] || 0) + 1;
   }
   async function loadMoreWatch(version) {
     if (!active || version !== watchVersion) return;
@@ -1947,7 +1763,7 @@ export function initTV({ api, setAudioDuck }) {
     }
     if (!active || version !== watchVersion) return;
     watchReport = appendNetworkFeed(watchReport, patch);
-    if (sceneId === 'network' && networkPage !== 0) connection();
+    if (sceneId === 'network') connection();
     if (watchReport.loadingMore) watchMoreTimer = setTimeout(() => void loadMoreWatch(version), 1800);
   }
   async function refreshWatch() {
@@ -1973,13 +1789,18 @@ export function initTV({ api, setAudioDuck }) {
       watchReport =
         watchReport && !watchReport.error ? { ...watchReport, refreshFailed: true } : { error: true };
     }
-    if (sceneId === 'network' && networkPage !== 0) connection();
+    if (sceneId === 'network') {
+      // The launch page leaves the rotation once the new network is announced.
+      if (networkPage >= networkPages().length) networkPage = 0;
+      buildChannelProgress();
+      updatePageProgress();
+      connection();
+    }
     if (watchReport.loadingMore) watchMoreTimer = setTimeout(() => void loadMoreWatch(version), 1800);
   }
   function draw() {
     if (!active) return;
     const scene = current();
-    ++probeVersion;
     networkPage = 0;
     networkDeadline = Date.now() + 45000;
     reportDeadline = Date.now() + 15000;
@@ -1998,7 +1819,6 @@ export function initTV({ api, setAudioDuck }) {
     deadline = Date.now() + scene.ms;
     buildChannelProgress();
     changePage({ services, weather, power: outage, network: connection, news: newsDesk }[scene.id]);
-    if (scene.id === 'network') void connectionCheck();
     deadline = Date.now() + scene.ms;
     clearTimeout(timer);
     timer = setTimeout(next, scene.ms);
@@ -2013,12 +1833,12 @@ export function initTV({ api, setAudioDuck }) {
     }
     if (sceneId === 'network' && Date.now() >= networkDeadline) {
       rememberNextReport();
-      networkPage = (networkPage + 1) % networkPages.length;
+      networkPage = (networkPage + 1) % networkPages().length;
       networkDeadline = Date.now() + 45000;
       reportDeadline = Date.now() + 15000;
       changePage(connection);
     }
-    if (sceneId === 'network' && networkPage >= 2 && Date.now() >= reportDeadline) turnReport();
+    if (sceneId === 'network' && networkPage === 2 && Date.now() >= reportDeadline) turnReport();
     if (sceneId === 'services') {
       const duration = current().ms,
         slot = serviceSlot(duration - (deadline - Date.now()), duration, pageCount());
@@ -2169,7 +1989,6 @@ export function initTV({ api, setAudioDuck }) {
     clearTransition();
     radioHome.insertBefore(radio, radioAnchor.nextSibling);
     active = false;
-    ++probeVersion;
     ++powerVersion;
     screen.hidden = true;
     clearTimeout(timer);
