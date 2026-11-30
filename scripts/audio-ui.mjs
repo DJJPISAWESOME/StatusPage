@@ -110,15 +110,14 @@ export async function verifyAudio(browser) {
       'Unmute occurs after setting output to zero'
     );
     await page.evaluate(() => {
-      window.radio.setLevelGain(0.5);
       window.radio.setDuckGain(0.25);
       window.player.volume = 90;
       window.player.emit(1);
     });
     assert.equal(
       await page.evaluate(() => window.player.volume),
-      5,
-      'Repeated PLAYING preserves attenuation and alert ducking'
+      10,
+      'Repeated PLAYING preserves alert ducking'
     );
     await page.evaluate(() => {
       window.radio.setVolume(0);
@@ -127,7 +126,6 @@ export async function verifyAudio(browser) {
     });
     assert.equal(await page.evaluate(() => window.player.volume), 0, 'Repeated PLAYING preserves Board mute');
     await page.evaluate(() => {
-      window.radio.setLevelGain(1);
       window.radio.setDuckGain(1);
       window.player.muted = true;
       window.radio.setVolume(0.4);
@@ -178,9 +176,9 @@ export async function verifyAudio(browser) {
     await page.evaluate(() => {
       window.radio.setDuckGain(0.25);
     });
-    assert.equal(await page.evaluate(() => window.radio.levelingState.volume), 0.2);
     assert.equal(await page.evaluate(() => document.querySelector('audio').volume), 0.05);
     await page.evaluate(() => window.radio.setDuckGain(1));
+    assert.equal(await page.evaluate(() => document.querySelector('audio').volume), 0.2);
     await page.evaluate(() => {
       window.radio.radioConnecting();
       window.radio.radioPlaying();
@@ -240,16 +238,6 @@ export async function verifyAudio(browser) {
     });
     await page.clock.runFor(1200);
     await page.waitForFunction(() => window.fallback);
-    const simulated = await page.evaluate(async () => {
-      const { levelGain } = await import('/audio-leveler.js');
-      let gain = 0.75;
-      for (let i = 0; i < 100; i++) gain = levelGain(gain, 0.6 * 0.4 * gain, 0.4);
-      const loud = gain;
-      for (let i = 0; i < 600; i++) gain = levelGain(gain, 0.04 * 0.4 * gain, 0.4);
-      return { loud, quiet: gain };
-    });
-    assert.ok(simulated.loud < 0.45);
-    assert.equal(simulated.quiet, 1);
     assert.deepEqual(errors, []);
     console.log(
       'Chrome audio contract passed (muted, mocked YouTube): zero-volume starts, four videos, mute/volume during ramps, pause/resume, remote controls, radio→video→radio, unavailable-video fallback, stop/reconnect.'

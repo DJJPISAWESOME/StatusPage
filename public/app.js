@@ -1,5 +1,4 @@
 import { initRequestRadio } from './request-radio.js';
-import { initAudioLeveler } from './audio-leveler.js';
 import { createRadioControl } from './radio-control.js';
 import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
@@ -791,7 +790,7 @@ $('tv-exit').addEventListener('click', async () => {
   }
 });
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && inBoard() && !document.body.dataset.audioCapturePrompt) setBoard(false);
+  if (!document.fullscreenElement && inBoard()) setBoard(false);
 });
 function selectSection() {
   const section = location.hash || '#overview';
@@ -935,7 +934,6 @@ const requestRadio = initRequestRadio({
     paintStation();
   }
 });
-initAudioLeveler({ button: $('tv-level-audio'), requestRadio });
 $('tv-queue-here').addEventListener('click', () => requestRadio.takeover());
 $('radio-play').addEventListener('click', () => {
   if (inBoard()) {

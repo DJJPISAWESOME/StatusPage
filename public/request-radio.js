@@ -382,22 +382,6 @@ export function initRequestRadio({
         startFallback();
       }
     },
-    setLevelGain(value) {
-      fades.levelTo(value);
-    },
-    get levelingState() {
-      return {
-        playing:
-          active &&
-          ready &&
-          !fallback &&
-          !transitioning &&
-          player?.getPlayerState?.() === 1 &&
-          fades.youtubeGain === 1,
-        volume: fades.volume,
-        track: current?.id || null
-      };
-    },
     get requestPlaying() {
       return active && !!current && !fallback;
     },

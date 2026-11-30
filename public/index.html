@@ -21,7 +21,6 @@
     <link rel="modulepreload" href="/request-api.js" />
     <link rel="modulepreload" href="/stations.js" />
     <link rel="modulepreload" href="/request-radio.js" />
-    <link rel="modulepreload" href="/audio-leveler.js" />
     <link rel="modulepreload" href="/radio-control.js" />
     <link rel="modulepreload" href="/preferences.js" />
     <link rel="modulepreload" href="/policy.js" />
@@ -404,7 +403,6 @@
         </div>
         <div class="tv-actions">
           <button id="tv-queue-here" type="button">Switch queue to this Board</button
-          ><button id="tv-level-audio" type="button" aria-pressed="false">Auto level audio</button
           ><span id="tv-next"></span
           ><button id="tv-audio" class="outline-button" type="button" aria-pressed="true">
             Sound alerts on</button
@@ -468,25 +466,5 @@
       <div id="service-dialog-body"></div>
     </dialog>
     <div id="announcer" class="sr-only" aria-live="polite"></div>
-    <dialog id="audio-level-dialog" aria-labelledby="audio-level-title">
-      <h2 id="audio-level-title">Steadier YouTube volume</h2>
-      <p>
-        Chrome can listen to this Board tab and gently turn louder requests down. Quieter tracks can recover
-        up to the Board volume.
-      </p>
-      <ol>
-        <li>Choose <strong>this Signal Local tab</strong> in Chrome’s sharing window.</li>
-        <li>Keep <strong>Share tab audio</strong> enabled.</li>
-      </ol>
-      <p>
-        Audio is measured on this device only. Nothing is recorded or uploaded. Chrome requires sharing
-        permission again after a reload.
-      </p>
-      <p id="audio-level-status" role="status"></p>
-      <div>
-        <button id="audio-level-start" type="button">Choose Board tab</button
-        ><button id="audio-level-close" type="button">Close</button>
-      </div>
-    </dialog>
   </body>
 </html>

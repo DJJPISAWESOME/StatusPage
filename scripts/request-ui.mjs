@@ -430,6 +430,7 @@ export async function verifyRequests(browser) {
   assert.equal(await requestLink.isVisible(), true);
   assert.equal(await requestLink.getAttribute('href'), '/requests.html');
   assert.equal(await board.locator('.board-request-qr').count(), 0);
+  assert.equal(await board.locator('#tv-level-audio, #audio-level-dialog').count(), 0);
   assert.equal(await board.locator('#station-site').isVisible(), false);
   await board.clock.runFor(1200);
   assert.equal(await board.evaluate(() => window.testYT.volume), 40);

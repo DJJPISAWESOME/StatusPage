@@ -1443,55 +1443,6 @@
     display: none;
   }
 }
-#audio-level-dialog {
-  width: min(480px, calc(100vw - 32px));
-  padding: 26px;
-  border: 1px solid #6b8599;
-  border-radius: 12px;
-  background: #112d42;
-  color: #f4f7fb;
-  line-height: 1.6;
-  box-shadow: 0 20px 90px #0008;
-}
-#audio-level-dialog::backdrop {
-  background: #03121dcc;
-}
-#audio-level-dialog h2 {
-  font-size: 24px;
-  margin: 0 0 14px;
-}
-#audio-level-dialog p,
-#audio-level-dialog li {
-  font-size: 14px;
-  color: #c7d8e4;
-}
-#audio-level-dialog ol {
-  padding-left: 22px;
-}
-#audio-level-dialog > div {
-  display: flex;
-  gap: 12px;
-  margin-top: 22px;
-}
-#audio-level-dialog button {
-  padding: 10px 15px;
-  border: 1px solid #a99465;
-  border-radius: 7px;
-  background: #ffdb8c;
-  color: #132b3f;
-  cursor: pointer;
-}
-#audio-level-dialog #audio-level-close {
-  background: transparent;
-  color: #fff;
-}
-#audio-level-dialog #audio-level-status {
-  color: #ffdb8c;
-}
-#tv-level-audio[aria-pressed='true'] {
-  color: #ffdb8c;
-  border-color: #ffdb8c;
-}
 /* Warren local forecast: current-time cues and a fuller conditions desk. */
 .tv-hour.tv-hour-now {
   background: linear-gradient(160deg, #466079, #173e5d);

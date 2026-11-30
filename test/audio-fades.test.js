@@ -92,10 +92,9 @@ test('radio connection stays silent until playing and reconnect cancels an old r
   assert.equal(audio.volume, 0.6);
 });
 
-test('alert ducking and restore compose with transitions, capture attenuation and remote mute', t => {
+test('alert ducking restores the selected volume across transitions and remote mute', t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const { audio, player, fades } = setup();
-  fades.levelTo(0.6);
   fades.duckTo(0.25);
   assert.equal(audio.volume, 0.1);
   assert.equal(fades.volume, 0.4);
@@ -104,7 +103,7 @@ test('alert ducking and restore compose with transitions, capture attenuation an
   fades.set('youtube', 0);
   fades.fade('youtube', 1, 1100);
   t.mock.timers.tick(1200);
-  assert.equal(player.volume, 6);
+  assert.equal(player.volume, 10);
   fades.volumeTo(0);
   fades.duckTo(1);
   fades.set('radio', 0);
@@ -117,12 +116,12 @@ test('alert ducking and restore compose with transitions, capture attenuation an
   assert.equal(audio.volume, 0.2);
   fades.reset();
   assert.equal(audio.volume, 0.2);
-  assert.equal(player.volume, 12);
+  assert.equal(player.volume, 20);
   fades.duckTo(0.25);
   fades.volumeTo(0.6);
   fades.duckTo(1);
   assert.equal(audio.volume, 0.6);
-  assert.equal(player.volume, 36);
+  assert.equal(player.volume, 60);
   assert.equal(fades.volume, 0.6);
 });
 

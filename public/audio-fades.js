@@ -5,14 +5,13 @@ export function createAudioFades(audio, getPlayer) {
   let target = audio.volume,
     radioGain = 1,
     youtubeGain = 1,
-    levelGain = 1,
     duckGain = 1;
   const timers = new Map();
-  const clamp = (value, min = 0) => (Number.isFinite(value) ? Math.max(min, Math.min(1, value)) : min);
+  const clamp = value => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0);
   function apply() {
     const radioVolume = clamp(target * radioGain * radioLevel * duckGain);
     if (audio.volume !== radioVolume) audio.volume = radioVolume;
-    getPlayer()?.setVolume?.(Math.round(target * youtubeGain * levelGain * duckGain * 100));
+    getPlayer()?.setVolume?.(Math.round(target * youtubeGain * duckGain * 100));
   }
   function cancel(kind) {
     clearTimeout(timers.get(kind));
@@ -78,10 +77,6 @@ export function createAudioFades(audio, getPlayer) {
     },
     holdYoutube() {
       cancel('youtube');
-    },
-    levelTo(value) {
-      levelGain = clamp(value, 0.2);
-      apply();
     },
     volumeTo(value) {
       target = clamp(value);
