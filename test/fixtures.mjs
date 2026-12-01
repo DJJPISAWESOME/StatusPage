@@ -6,12 +6,12 @@ export function fixtureStatus() {
     type: 'snapshot',
     demo: true,
     updatedAt: now,
-    history: [{ id: 'preview-1', serviceId: 'seesaw', from: 'operational', to: 'degraded', at: now }],
+    history: [{ id: 'preview-1', serviceId: 'openai', from: 'operational', to: 'degraded', at: now }],
     services: SERVICES.map(({ url, parser, ...s }, i) => ({
       ...s,
       componentSupport: parser === 'statuspage',
       components:
-        s.id === 'seesaw'
+        s.id === 'openai'
           ? [
               { id: 'us', name: 'United States', status: 'operational' },
               { id: 'eu', name: 'Europe', status: 'degraded' }
@@ -20,9 +20,9 @@ export function fixtureStatus() {
       sourceType: parser,
       nextCheckAt: new Date(Date.now() + 300000).toISOString(),
       consecutiveFailures: 0,
-      status: s.id === 'seesaw' ? 'degraded' : 'operational',
+      status: i === 15 ? 'degraded' : 'operational',
       incidents:
-        s.id === 'seesaw'
+        i === 15
           ? [
               {
                 title: 'Example incident — synthetic preview',
@@ -44,7 +44,7 @@ export function fixtureStatus() {
       values
     );
   // Richer synthetic states so the Board preview exercises every section.
-  patch('seesaw', {
+  patch('openai', {
     incidents: [
       {
         kind: 'incident',
@@ -54,12 +54,12 @@ export function fixtureStatus() {
         impact: 'degraded',
         startedAt: ago(95),
         updatedAt: ago(12),
-        components: ['Activities', 'Journal'],
+        components: ['API', 'ChatGPT'],
         componentCount: 2,
         url: null
       }
     ],
-    affected: [{ name: 'Activities', status: 'degraded' }],
+    affected: [{ name: 'API', status: 'degraded' }],
     affectedCount: 1
   });
   patch('cloudflare', {
@@ -95,7 +95,7 @@ export function fixtureStatus() {
       }
     ]
   });
-  patch('meraki', {
+  patch('akamai', {
     status: 'degraded',
     held: true,
     error: 'status.example.test returned HTTP 503; its status page is having trouble.',
@@ -114,16 +114,16 @@ export function fixtureStatus() {
       }
     ]
   });
-  patch('dnsfilter', {
+  patch('ibm-cloud', {
     status: 'unknown',
-    error: 'status.dnsfilter.example did not answer within 12 seconds.',
+    error: 'cloud.ibm.example did not answer within 12 seconds.',
     lastSuccessAt: ago(25),
     consecutiveFailures: 5
   });
   patch('quad9', {
     notices: [{ kind: 'region', title: 'Synthetic notice outside the US', body: 'Preview data.' }]
   });
-  patch('tailscale', {
+  patch('fastly', {
     upcoming: [
       {
         kind: 'maintenance',

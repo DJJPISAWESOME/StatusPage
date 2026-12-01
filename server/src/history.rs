@@ -291,7 +291,7 @@ mod tests {
 
     fn obs(status: Status, error: bool) -> Observation<'static> {
         Observation {
-            id: "jamf",
+            id: "openai",
             status,
             error,
             note: false,

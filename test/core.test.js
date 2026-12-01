@@ -118,7 +118,7 @@ test('all custom JSON provider adapters handle healthy and active states', () =>
   assert.equal(parse('statusio', { result: { status_overall: { status_code: 300 } } }).status, 'degraded');
   assert.throws(() => parse('statusio', '<html>Access denied</html>'));
 });
-test('news feeds parse; malicious and broken XML rejected', () => {
+test('feeds parse; malicious and broken XML rejected', () => {
   const d = parseFeed(
     '<rss><channel><item><title>Resolved issue</title><description>Fixed</description></item></channel></rss>'
   );
@@ -205,7 +205,7 @@ test('HMAC authenticates body, timestamp, service path and event identity', asyn
   assert.equal((await verifyHmac(r, '{}', secret)).id, 'event-12345');
   await assert.rejects(verifyHmac(r, '{"forged":true}', secret), /Invalid/);
   await assert.rejects(
-    verifyHmac(new Request('https://dashboard.test/api/webhooks/signed/mimecast', r), '{}', secret),
+    verifyHmac(new Request('https://dashboard.test/api/webhooks/signed/openai', r), '{}', secret),
     /Invalid/
   );
   await assert.rejects(
@@ -443,7 +443,7 @@ test('radio metadata rejects untrusted redirects and unknown station IDs', async
 });
 test('webhook mode requires configured credentials and does not accidentally disable polling', () => {
   const hooks = StatusHub.prototype.webhookServices.call({
-    env: { WEBHOOK_SERVICES: 'cloudflare,mimecast', WEBHOOK_SECRETS: JSON.stringify({ cloudflare: secret }) }
+    env: { WEBHOOK_SERVICES: 'cloudflare,openai', WEBHOOK_SECRETS: JSON.stringify({ cloudflare: secret }) }
   });
   assert.deepEqual([...hooks], ['cloudflare']);
 });

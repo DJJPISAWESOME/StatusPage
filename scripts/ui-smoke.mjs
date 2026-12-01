@@ -68,7 +68,7 @@ try {
   await page.getByLabel('Density', { exact: true }).selectOption('compact');
   await page.getByRole('button', { name: 'Move Forecast up', exact: true }).click();
 
-  await page.locator('#settings-body summary').filter({ hasText: 'Seesaw' }).click();
+  await page.locator('#settings-body summary').filter({ hasText: 'OpenAI' }).click();
   await page.getByLabel('United States', { exact: true }).check();
   await page.keyboard.press('Escape');
   await page.reload();
@@ -76,17 +76,17 @@ try {
   assert.equal(await page.locator('body').getAttribute('data-density'), 'compact');
   await page.locator('#settings-button').click();
   assert.equal(await page.getByLabel('United States', { exact: true }).isChecked(), true);
-  await page.locator('#settings-body summary').filter({ hasText: 'Seesaw' }).click();
+  await page.locator('#settings-body summary').filter({ hasText: 'OpenAI' }).click();
   await page.getByLabel('United States', { exact: true }).uncheck();
   await page.getByLabel('Density', { exact: true }).selectOption('comfortable');
   await page.getByRole('button', { name: 'Move Forecast down', exact: true }).click();
   await page.keyboard.press('Escape');
-  await page.getByLabel('Find an integration', { exact: true }).fill('Seesaw');
+  await page.getByLabel('Find an integration', { exact: true }).fill('OpenAI');
   assert.equal(await page.locator('#health-results tbody tr').count(), 1);
   await page.getByLabel('Find an integration', { exact: true }).fill('');
   await page.locator('#history-refresh').click();
   await page.waitForSelector('#history-results tbody tr');
-  await page.locator('#history-service').selectOption('seesaw');
+  await page.locator('#history-service').selectOption('openai');
   await page.waitForFunction(() =>
     document.querySelector('#history-message').textContent.includes('Confirmed coverage')
   );
@@ -108,10 +108,10 @@ try {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
   await page.screenshot({ path: 'artifacts/desktop.png', fullPage: true });
-  await page.locator('#service-search').fill('Seesaw');
+  await page.locator('#service-search').fill('OpenAI');
   assert.equal(await page.locator('.service-card').count(), 1);
   await page.locator('.service-open').click();
-  assert.match(await page.locator('#service-dialog-title').innerText(), /Seesaw/);
+  assert.match(await page.locator('#service-dialog-title').innerText(), /OpenAI/);
   await page.keyboard.press('Escape');
   await page.locator('.star').click();
   assert.equal(await page.locator('.star').getAttribute('aria-pressed'), 'true');
@@ -235,7 +235,7 @@ try {
   );
   assert.match(
     await page.locator('#tv-content .tv-note-unknown').innerText(),
-    /DNSFilter[\s\S]*did not answer within 12 seconds/
+    /IBM Cloud[\s\S]*did not answer within 12 seconds/
   );
   // A new East Bay closing is announced once when the Board starts.
   await page.locator('.tv-notice-closings').waitFor();
@@ -379,7 +379,7 @@ try {
   );
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length); // Every service appears once; unconfirmed ones are marked, never shown as healthy.
   assert.deepEqual(await page.locator('#tv-content .tv-tile.tv-unknown .tv-tile-name').allTextContents(), [
-    'DNSFilter'
+    'IBM Cloud'
   ]);
   await page.locator('[data-tv-channel=services] .tv-channel-segment').first().click();
   const changed = fixtureStatus();

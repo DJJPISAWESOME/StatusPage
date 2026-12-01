@@ -4,6 +4,7 @@ pub mod adobe;
 pub mod catalog;
 pub mod collect;
 pub mod failure;
+pub mod feeds;
 pub mod model;
 pub mod sources;
 pub mod statuspage;
@@ -36,6 +37,9 @@ pub fn parse_provider(service: &Service, raw: &str, now: i64) -> Result<Parsed> 
         Parser::Betterstack => sources::betterstack(service, &parse_json(raw)?, now),
         Parser::Statusio => sources::statusio(service, &parse_json(raw)?),
         Parser::AwsHealth => sources::aws(service, &parse_json(raw)?),
+        Parser::AzureRss => feeds::azure(service, raw),
+        Parser::IbmRss => feeds::ibm(service, raw),
+        Parser::FastlyRss => feeds::fastly(service, raw, now),
         Parser::Adobe => Err(Error::invalid("Unsupported provider")),
     }
 }

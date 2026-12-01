@@ -150,7 +150,7 @@ test('provider text keeps plain < and > comparisons and ignores prototype-named 
     incidents: [],
     scheduled_maintenances: []
   };
-  const result = parseProvider(svc('jamf'), JSON.stringify(page), now);
+  const result = parseProvider(svc('openai'), JSON.stringify(page), now);
   assert.equal(typeof result.status, 'string');
   assert.equal(result.components[0].status, 'unknown');
   assert.doesNotThrow(() => structuredClone(result));
@@ -239,6 +239,66 @@ test('AWS Health events decide status by region, including UTF-16 responses', as
   );
 });
 
+test('Azure, IBM and Fastly feeds report health instead of always unknown', () => {
+  assert.equal(
+    parseProvider(
+      svc('azure'),
+      '<rss version="2.0"><channel><title>Azure Status</title></channel></rss>',
+      now
+    ).status,
+    'operational'
+  );
+  assert.equal(
+    parseProvider(
+      svc('azure'),
+      '<rss version="2.0"><channel><item><title>Virtual Machines - East US</title><description>Mitigating</description></item></channel></rss>',
+      now
+    ).status,
+    'degraded'
+  );
+  const ibm = items => `<rss version="2.0"><channel>${items}</channel></rss>`;
+  assert.equal(
+    parseProvider(
+      svc('ibm-cloud'),
+      ibm(
+        '<item><title>RESOLVED: Provisioning</title><category>incident</category><description>done</description></item><item><title>New feature</title><category>release_note</category></item>'
+      ),
+      now
+    ).status,
+    'operational'
+  );
+  assert.equal(
+    parseProvider(
+      svc('ibm-cloud'),
+      ibm(
+        '<item><title>Users cannot log in</title><category>incident</category><description>2026-11-29 15:00 UTC - INVESTIGATING - Working</description></item>'
+      ),
+      now
+    ).status,
+    'degraded'
+  );
+  const fastly = items => `<rss version="2.0"><channel>${items}</channel></rss>`;
+  const open = fastly(
+    '<item><title>API Errors</title><description>&lt;p&gt;Investigating elevated errors&lt;/p&gt;</description><pubDate>Sun, 29 Nov 2026 15:30:00 +0000</pubDate></item>'
+  );
+  const result = parseProvider(svc('fastly'), open, now);
+  assert.equal(result.status, 'degraded');
+  assert.equal(result.incidents[0].body, 'Investigating elevated errors');
+  const closed = fastly(
+    '<item><title>API Errors</title><description>This incident has been resolved.</description><pubDate>Sun, 29 Nov 2026 15:50:00 +0000</pubDate></item><item><title>API Errors</title><description>Investigating</description><pubDate>Sun, 29 Nov 2026 15:30:00 +0000</pubDate></item>'
+  );
+  assert.equal(parseProvider(svc('fastly'), closed, now).status, 'operational');
+  const pop = parseProvider(
+    svc('fastly'),
+    fastly(
+      '<item><title>Sofia (SOF) Degraded Performance</title><description>Investigating</description><pubDate>Sun, 29 Nov 2026 15:30:00 +0000</pubDate></item>'
+    ),
+    now
+  );
+  assert.equal(pop.status, 'operational');
+  assert.equal(pop.notices[0].kind, 'pop');
+});
+
 test('HTML in provider text is decoded and stripped, even when escaped twice', () => {
   assert.equal(
     text('&lt;p&gt;&lt;span&gt;Fixed&lt;/span&gt; &amp;amp; verified&lt;/p&gt;'),
@@ -248,7 +308,7 @@ test('HTML in provider text is decoded and stripped, even when escaped twice', (
 });
 
 test('failures explain what went wrong in plain words', () => {
-  const s = svc('jamf');
+  const s = svc('openai');
   assert.match(
     describeFailure(Object.assign(new Error('Upstream HTTP 301'), { location: 'new.example.com' }), s, 12000)
       .error,
@@ -265,7 +325,7 @@ test('failures explain what went wrong in plain words', () => {
   );
   assert.match(
     describeFailure(new TypeError('fetch failed'), s, 12000).error,
-    /Could not connect to status\.jamf\.com/
+    /Could not connect to status\.openai\.com/
   );
 });
 

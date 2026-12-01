@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn failures_explain_themselves() {
-        let s = service("jamf").unwrap();
+        let s = service("openai").unwrap();
         let moved = Error::UpstreamStatus {
             status: 301,
             retry_after_at: None,
@@ -120,7 +120,7 @@ mod tests {
         assert!(
             describe(&Error::Connect(None), s)
                 .error
-                .contains("Could not connect to status.jamf.com")
+                .contains("Could not connect to status.openai.com")
         );
         assert_eq!(
             describe(&Error::invalid("Statuspage schema changed"), s).detail,

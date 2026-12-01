@@ -141,13 +141,34 @@ export const LAYERS = Object.freeze([
     id: 'identity',
     name: 'Identity, devices & productivity',
     detail: 'Sign-in, device management, mail and docs',
-    ids: ['jamf', 'duo', 'adobe-cc', 'google-workspace', 'apple-services', 'apple-developer', 'dexcom']
+    ids: [
+      'jamf',
+      'duo',
+      'adobe-cc',
+      'google-workspace',
+      'apple-services',
+      'apple-developer',
+      'openai',
+      'dexcom'
+    ]
   },
   {
     id: 'cloud',
-    name: 'Cloud & email',
-    detail: 'Where apps are hosted and mail is filtered',
-    ids: ['aws', 'mimecast']
+    name: 'Cloud, CDN & email',
+    detail: 'Where apps are hosted and delivered from',
+    ids: [
+      'aws',
+      'azure',
+      'google-cloud',
+      'oracle-cloud',
+      'ibm-cloud',
+      'akamai',
+      'fastly',
+      'bunny-net',
+      'cachefly',
+      'mimecast',
+      'wasabi'
+    ]
   },
   {
     id: 'network',

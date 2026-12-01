@@ -607,7 +607,7 @@ mod tests {
             .into(),
             ..Secrets::default()
         };
-        let hooks = webhook_services(&["cloudflare".into(), "jamf".into()], &secrets);
+        let hooks = webhook_services(&["cloudflare".into(), "openai".into()], &secrets);
         assert_eq!(hooks, HashSet::from(["cloudflare".to_string()]));
     }
 
@@ -615,7 +615,7 @@ mod tests {
     fn snapshot_lists_every_service_with_defaults() {
         let snapshot = snapshot_of(&HubState::default(), &HashSet::new());
         let services = snapshot["services"].as_array().unwrap();
-        assert_eq!(services.len(), 22);
+        assert_eq!(services.len(), 32);
         assert_eq!(services[0]["status"], "unknown");
         assert_eq!(services[0]["mode"], "scheduled");
         assert_eq!(services[0]["staleAfterMs"], 720000);

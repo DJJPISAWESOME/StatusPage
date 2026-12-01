@@ -473,6 +473,99 @@ export function parseFeed(raw) {
     categories: array(x.category).map(c => String(value(c)).toLowerCase())
   }));
 }
+const feedIncident = (item, service, impact = 'degraded', kind = 'incident') => ({
+  id: '',
+  kind,
+  title: item.title,
+  body: item.body,
+  status: null,
+  impact,
+  startedAt: item.at,
+  updatedAt: item.at,
+  url: item.link || link(service.homepage),
+  components: [],
+  componentCount: 0
+});
+
+// Azure's feed lists only active incidents, so an empty feed means no active incidents.
+function parseAzure(service, raw) {
+  const items = parseFeed(raw),
+    incidents = [],
+    notices = [];
+  for (const item of items) (foreignOnly(item.title, item.body) ? notices : incidents).push(item);
+  return {
+    status: incidents.length ? 'degraded' : 'operational',
+    incidents: incidents.slice(0, 8).map(x => feedIncident(x, service)),
+    notices: notices
+      .slice(0, 6)
+      .map(x => ({ kind: 'region', title: x.title, body: x.body.slice(0, 400), url: x.link }))
+  };
+}
+
+// IBM publishes incidents beside release notes and announcements; only incidents count.
+function parseIbm(service, raw) {
+  const items = parseFeed(raw).filter(x => x.categories.includes('incident'));
+  const open = items.filter(
+    x =>
+      !/^(resolved|completed|closed)\b/i.test(x.title) &&
+      !/^\s*-?\s*\d{4}-\d\d-\d\d \d\d:\d\d UTC - (resolved|completed)/i.test(x.body)
+  );
+  const incidents = [],
+    notices = [];
+  for (const item of open) (foreignOnly(item.title, item.body) ? notices : incidents).push(item);
+  return {
+    status: incidents.length ? 'degraded' : 'operational',
+    incidents: incidents.slice(0, 8).map(x => feedIncident(x, service)),
+    notices: notices
+      .slice(0, 6)
+      .map(x => ({ kind: 'region', title: x.title, body: x.body.slice(0, 400), url: x.link }))
+  };
+}
+
+// Fastly posts each update as a new feed item with the same title. The newest item
+// per title decides whether that event is still open.
+function parseFastly(service, raw, now) {
+  const latest = new Map();
+  for (const item of parseFeed(raw)) {
+    const prior = latest.get(item.title);
+    if (!prior || Date.parse(item.at) > Date.parse(prior.at)) latest.set(item.title, item);
+  }
+  const incidents = [],
+    notices = [],
+    upcoming = [];
+  for (const item of latest.values()) {
+    const at = Date.parse(item.at),
+      maintenance = /maintenance|capacity expansion|new data center|migration|upcoming change/i.test(
+        item.title
+      );
+    const pop = /\([A-Z]{3}\)/.test(item.title) || foreignOnly(item.title);
+    if (at > now) {
+      if (at - now < 7 * DAY && !pop)
+        upcoming.push(feedIncident(item, service, 'maintenance', 'maintenance'));
+      continue;
+    }
+    if (/retrospective|resolved|completed|concluded/i.test(`${item.title} ${item.body.slice(0, 300)}`))
+      continue;
+    if (now - at > (maintenance ? 6 : 24) * 3600000) continue;
+    if (pop) notices.push({ kind: 'pop', title: item.title, body: item.body.slice(0, 400), url: item.link });
+    else
+      incidents.push(
+        feedIncident(
+          item,
+          service,
+          maintenance ? 'maintenance' : 'degraded',
+          maintenance ? 'maintenance' : 'incident'
+        )
+      );
+  }
+  return {
+    status: incidents.length ? worst(incidents.map(x => x.impact)) : 'operational',
+    incidents: incidents.slice(0, 8),
+    notices: notices.slice(0, 6),
+    upcoming: upcoming.slice(0, 5)
+  };
+}
+
 // health.aws.amazon.com/public/currentevents lists open events with region and status.
 function parseAws(service, d) {
   if (!Array.isArray(d)) throw new Error('AWS schema changed');
@@ -531,8 +624,11 @@ export function unwrapCallback(text) {
 }
 
 export function parseProvider(service, raw, now = Date.now()) {
-  const body = raw.replace(/^\uFEFF/, '').trim();
-  const d = JSON.parse(service.parser === 'apple' ? unwrapCallback(body) : body);
+  let d;
+  if (!['azure-rss', 'ibm-rss', 'fastly-rss'].includes(service.parser)) {
+    const text = raw.replace(/^\uFEFF/, '').trim();
+    d = JSON.parse(service.parser === 'apple' ? unwrapCallback(text) : text);
+  }
   if (service.parser === 'statuspage') return parseStatuspage(service, d, now);
   if (service.parser === 'google') return parseGoogle(service, d);
   if (service.parser === 'apple') return parseApple(service, d, now);
@@ -560,6 +656,9 @@ export function parseProvider(service, raw, now = Date.now()) {
   if (service.parser === 'betterstack') return parseBetterstack(service, d, now);
   if (service.parser === 'statusio') return parseStatusio(service, d);
   if (service.parser === 'aws-health') return parseAws(service, d);
+  if (service.parser === 'azure-rss') return parseAzure(service, raw);
+  if (service.parser === 'ibm-rss') return parseIbm(service, raw);
+  if (service.parser === 'fastly-rss') return parseFastly(service, raw, now);
   throw new Error('Unsupported provider');
 }
 
@@ -681,7 +780,10 @@ export async function collectService(service, fetcher = fetch) {
     const raw = await upstream(service.url, {
       fetcher,
       timeout,
-      limit: service.limit || 1024 * 1024
+      limit: service.limit || 1024 * 1024,
+      accept: /rss/.test(service.parser)
+        ? 'application/rss+xml, application/atom+xml, application/xml, text/xml'
+        : '*/*'
     });
     return {
       id: service.id,

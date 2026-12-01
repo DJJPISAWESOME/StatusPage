@@ -622,7 +622,7 @@ mod tests {
     #[test]
     fn missing_schemas_are_errors() {
         for id in [
-            "google-workspace",
+            "google-cloud",
             "apple-services",
             "follett",
             "quad9",
@@ -635,17 +635,17 @@ mod tests {
     #[test]
     fn healthy_and_active_states() {
         assert_eq!(
-            parse("google-workspace", "[]").unwrap().status,
+            parse("google-cloud", "[]").unwrap().status,
             Status::Operational
         );
         assert_eq!(
-            parse("google-workspace", r#"[{"severity":"high"}]"#)
+            parse("google-cloud", r#"[{"severity":"high"}]"#)
                 .unwrap()
                 .status,
             Status::Outage
         );
         assert_eq!(
-            parse("google-workspace", r#"[{"end":"2026-09-20"}]"#)
+            parse("google-cloud", r#"[{"end":"2026-09-20"}]"#)
                 .unwrap()
                 .status,
             Status::Operational
