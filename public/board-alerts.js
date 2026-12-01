@@ -501,7 +501,7 @@ const DESK_INTRO = {
 export function spokenBreaking(story) {
   return `${DESK_INTRO[story.desk] || DESK_INTRO.tech} ${story.title}. Reported by ${story.source}.`;
 }
-export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNewscast = () => {} }) {
+export function createBoardAlerts({ setDuckGain, button, host = globalThis }) {
   let context,
     enabled = true,
     active = false,
@@ -511,8 +511,7 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
     voiceTimer,
     ducked = false,
     generation = 0,
-    oscillators = [],
-    playing = null;
+    oscillators = [];
   try {
     enabled = host.localStorage.getItem('signal:board-audio') !== 'off';
   } catch {}
@@ -541,7 +540,6 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
     generation++;
     clearTimeout(timer);
     clearTimeout(voiceTimer);
-    playing?.stop();
     queue = [];
     busy = false;
     for (const osc of oscillators) {
@@ -570,7 +568,6 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
     const item = queue.shift(),
       version = generation;
     if (item.kind === 'breaking') return breaking(item, version);
-    if (item.kind === 'newscast') return newscast(item, version);
     const notes = tones[item.to] || tones.unknown;
     if (context?.state === 'running') duck();
     if (context?.state === 'running')
@@ -644,44 +641,6 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
       };
     }
   }
-  // A newscast opens with the sounder, then plays with the radio muted until it ends.
-  function newscast(item, version) {
-    let finished = false,
-      limit;
-    const audio = new host.Audio();
-    audio.preload = 'auto';
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(limit);
-      playing = null;
-      try {
-        audio.pause();
-        audio.removeAttribute('src');
-        audio.load();
-      } catch {}
-      onNewscast(null);
-      if (version !== generation) return;
-      busy = false;
-      restore();
-      timer = setTimeout(next, 250);
-    };
-    playing = { stop: finish };
-    mute();
-    play(STINGS.full);
-    onNewscast(item.cast);
-    timer = setTimeout(
-      () => {
-        if (version !== generation || finished) return;
-        audio.src = item.cast.audio;
-        audio.onended = finish;
-        audio.onerror = finish;
-        limit = setTimeout(finish, ((item.cast.seconds || 360) + 45) * 1000);
-        audio.play().catch(finish);
-      },
-      stingLength('full') * 1000 + 300
-    );
-  }
   // Breaking news: the radio is muted from the sting until the headline has been spoken.
   function breaking(item, version) {
     let finished = false;
@@ -745,19 +704,9 @@ export function createBoardAlerts({ setDuckGain, button, host = globalThis, onNe
   };
   paint();
   return {
-    newscast(cast) {
-      if (!active || !enabled || !cast?.audio || playing || queue.some(x => x.kind === 'newscast'))
-        return false;
-      queue.push({ kind: 'newscast', cast });
-      next();
-      return true;
-    },
-    stopNewscast() {
-      playing?.stop();
-    },
-    /** True while an alert, the breaking sounder or a newscast is playing. */
+    /** True while an alert or the breaking sounder is playing. */
     get busy() {
-      return busy || !!playing;
+      return busy;
     },
     start() {
       active = true;

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDesk, firstEntries, interleave, localRank, parseNewscast, sameStory } from '../src/news.js';
-import { newscastDue, slotStart, createNewscastLog } from '../public/board-newscast.js';
+import { buildDesk, firstEntries, interleave, localRank, sameStory } from '../src/news.js';
 import { spokenBreaking, STINGS, stingLength, MOTIF } from '../public/board-alerts.js';
 
 const NOW = Date.parse('2026-11-30T15:10:00Z');
@@ -18,7 +17,7 @@ const result = (f, entries) => ({
   }))
 });
 
-test('national breaking needs an urgent headline; only three outlets make it major', () => {
+test('national breaking needs an urgent headline; two networks make it major', () => {
   const desk = buildDesk(
     [
       result(feed('ABC News', 'national'), [
@@ -28,7 +27,7 @@ test('national breaking needs an urgent headline; only three outlets make it maj
       result(feed('CBS News', 'national'), [
         ['Strong earthquake hits southern California, buildings damaged', 15]
       ]),
-      result(feed('NPR', 'national'), [['Southern California earthquake: what we know', 10]])
+      result(feed('NBC News', 'national'), [['Southern California earthquake: what we know', 10]])
     ],
     NOW
   );
@@ -37,7 +36,6 @@ test('national breaking needs an urgent headline; only three outlets make it maj
   assert.equal(quake.desk, 'national');
   assert.equal(quake.outlets, 3);
   assert.equal(quake.major, true);
-  assert.equal(quake.abc, true, 'ABC is covering it');
   assert.ok(!desk.breaking.some(s => /Senate/.test(s.title)), 'ordinary news is never breaking');
 });
 
@@ -52,7 +50,7 @@ test('one outlet alone is breaking on screen but not major', () => {
 
 test('national breaking expires after six hours', () => {
   const desk = buildDesk(
-    [result(feed('NPR', 'national'), [['Hurricane makes landfall in Florida', 7 * 60]])],
+    [result(feed('NBC News', 'national'), [['Hurricane makes landfall in Florida', 7 * 60]])],
     NOW
   );
   assert.equal(desk.breaking.length, 0);
@@ -86,7 +84,7 @@ test('tech breaking is major only for a watched vendor reported by two outlets',
         ['Microsoft Outlook outage disrupts email worldwide', 30],
         ['Obscure router zero-day exploited', 20]
       ]),
-      result(feed('The Verge', 'tech', 'industry'), [
+      result(feed('SecurityWeek', 'tech', 'security'), [
         ['Outlook outage leaves Microsoft email users stranded worldwide', 25]
       ])
     ],
@@ -101,7 +99,7 @@ test('breaking order is Rhode Island, then national, then tech', () => {
   const desk = buildDesk(
     [
       result(feed('BleepingComputer', 'tech', 'security'), [['Chrome zero-day actively exploited', 5]]),
-      result(feed('NPR', 'national'), [['Live updates: tornado outbreak across the South', 6]]),
+      result(feed('ABC News', 'national'), [['Live updates: tornado outbreak across the South', 6]]),
       result(feed('WPRI 12', 'local'), [['Shelter in place ordered in Warren', 50]])
     ],
     NOW
@@ -120,7 +118,7 @@ test('national stories rotate between outlets; Rhode Island stories rank before 
         ['CBS two', 2],
         ['CBS three', 3]
       ]),
-      result(feed('NPR', 'national'), [['NPR one', 4]]),
+      result(feed('NBC News', 'national'), [['NBC one', 4]]),
       result(feed('WPRI 12', 'local'), [
         ['Crash in Fall River', 1],
         ['Warren harbor dredging approved', 30],
@@ -129,7 +127,7 @@ test('national stories rotate between outlets; Rhode Island stories rank before 
     ],
     NOW
   );
-  assert.deepEqual(desk.national.map(s => s.source).slice(0, 2), ['CBS News', 'NPR']);
+  assert.deepEqual(desk.national.map(s => s.source).slice(0, 2), ['CBS News', 'NBC News']);
   assert.deepEqual(
     desk.local.map(s => s.title),
     ['Warren harbor dredging approved', 'Providence budget vote', 'Crash in Fall River']
@@ -172,74 +170,6 @@ test('feeds are trimmed to their first entries before parsing', () => {
   const atom = `<feed>${'<entry><title>a</title></entry>'.repeat(30)}</feed>`;
   assert.ok(firstEntries(atom, 3).endsWith('</entry></feed>'));
   assert.equal(firstEntries('<rss><channel></channel></rss>'), '<rss><channel></channel></rss>');
-});
-
-test('the ABC newscast feed yields its newest https episode', () => {
-  const xml =
-    '<rss><channel><item><title><![CDATA[Monday 10:00AM ET]]></title><pubDate>Mon, 30 Nov 2026 15:06:00 -0000</pubDate><itunes:duration>300</itunes:duration><enclosure url="https://www.podtrac.com/pts/redirect.mp3/x.mp3?a=1&amp;b=2" length="0" type="audio/mpeg"/></item></channel></rss>';
-  assert.deepEqual(parseNewscast(xml), {
-    source: 'ABC News Update',
-    title: 'Monday 10:00AM ET',
-    publishedAt: '2026-11-30T15:06:00.000Z',
-    audio: 'https://www.podtrac.com/pts/redirect.mp3/x.mp3?a=1&b=2',
-    seconds: 300
-  });
-  assert.equal(parseNewscast(xml.replace('https://', 'http://')), null, 'insecure audio is ignored');
-  assert.equal(parseNewscast('<rss></rss>'), null);
-});
-
-test('the newscast plays at :00/:30 only for a major ABC-covered national or tech story, once', () => {
-  const now = Date.parse('2026-11-30T15:10:00Z');
-  const cast = {
-    source: 'ABC News Update',
-    title: '10:00AM',
-    publishedAt: '2026-11-30T15:06:00Z',
-    audio: 'https://example.com/a.mp3',
-    seconds: 300
-  };
-  const story = {
-    title: 'Earthquake',
-    desk: 'national',
-    major: true,
-    abc: true,
-    publishedAt: '2026-11-30T14:40:00Z'
-  };
-  assert.equal(slotStart(now), Date.parse('2026-11-30T15:00:00Z'));
-  assert.equal(newscastDue({ newscast: cast, breaking: [story] }, { now }).story, story);
-  assert.equal(
-    newscastDue({ newscast: cast, breaking: [{ ...story, abc: false }] }, { now }),
-    null,
-    'ABC must be covering it'
-  );
-  assert.equal(
-    newscastDue({ newscast: cast, breaking: [{ ...story, major: false }] }, { now }),
-    null,
-    'only major stories'
-  );
-  assert.equal(
-    newscastDue({ newscast: cast, breaking: [{ ...story, desk: 'local' }] }, { now }),
-    null,
-    'not for local news'
-  );
-  assert.equal(
-    newscastDue({ newscast: cast, breaking: [story] }, { now, played: [cast.audio] }),
-    null,
-    'once per newscast'
-  );
-  assert.equal(
-    newscastDue({ newscast: { ...cast, publishedAt: '2026-11-30T14:36:00Z' }, breaking: [story] }, { now }),
-    null,
-    'an episode from the previous slot waits for the next one'
-  );
-  assert.equal(
-    newscastDue({ newscast: cast, breaking: [story] }, { now: Date.parse('2026-11-30T15:29:00Z') }),
-    null,
-    'stale after 20 minutes'
-  );
-  const data = new Map(),
-    log = createNewscastLog({ getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) });
-  log.remember(cast.audio);
-  assert.deepEqual(createNewscastLog({ getItem: k => data.get(k) ?? null }).played, [cast.audio]);
 });
 
 test('the spoken intro names the desk, and the sounder is a news theme', () => {

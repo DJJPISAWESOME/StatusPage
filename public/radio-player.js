@@ -79,10 +79,17 @@ export class RadioRecovery {
     this.onPlaying();
     this.onState('Live stream');
   }
+  // A stall or wait arms a 15-second watchdog. Browsers also report "stalled" when a source has
+  // simply finished downloading while it keeps playing from its buffer, so the watchdog only
+  // reconnects if playback has not moved on since it was armed.
   watch() {
     if (!this.active || this.retryPending) return;
     this.clear();
-    this.timer = this.setTimer(() => this.retry(), 15000);
+    const from = this.audio.currentTime || 0;
+    this.timer = this.setTimer(() => {
+      if (!this.audio.paused && (this.audio.currentTime || 0) > from + 1) this.timer = null;
+      else this.retry();
+    }, 15000);
   }
   async connect() {
     const generation = ++this.generation;

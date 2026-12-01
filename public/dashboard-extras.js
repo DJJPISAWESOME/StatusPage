@@ -1,8 +1,9 @@
 import { lifetime } from './lifetime.js';
+import { closingsSummary, kindLabel, updatedLabel } from './closings.js';
 // The Board's newer features, laid out for the everyday dashboard: breaking news and the
 // Signal Desk, expanded weather, live network diagnostics and the network watch
 // (including the AS402280 launch state and this browser's upstream in BGP).
-import { DESK, relatedServices, daysUntil } from './news-desk.js';
+import { DESK, relatedServices, daysUntil, ourKev, kevLine } from './news-desk.js';
 import { createDiagnostics } from './diagnostics.js';
 import {
   asnLabel,
@@ -63,15 +64,6 @@ const storyMeta = item =>
   ]
     .filter(Boolean)
     .join(' · ');
-const PROVIDENCE = { latitude: 41.807, longitude: -71.401 };
-function kmBetween(a, b) {
-  const rad = x => (x * Math.PI) / 180,
-    dLat = rad(b.latitude - a.latitude),
-    dLon = rad(b.longitude - a.longitude);
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(h));
-}
 export const aqiLabel = aqi =>
   !Number.isFinite(aqi)
     ? 'Unavailable'
@@ -85,9 +77,10 @@ export function initDashboardExtras({
   notify = () => {}
 }) {
   let news = null,
+    kev = null,
+    kevAt = 0,
     watch = null,
     route = null,
-    tides = null,
     newsTimer = null,
     watchTimer = null,
     diagOn = false,
@@ -173,8 +166,16 @@ export function initDashboardExtras({
       const column = el('section', `panel news-column news-${key}`);
       column.append(el('h3', '', label));
       const list = news.sections?.[key] || [];
-      if (!list.length) column.append(el('p', 'x-note', 'No new stories.'));
-      for (const item of list.slice(0, 4)) {
+      // CISA KEV entries in the district's software lead the Security column.
+      const flaws = key === 'security' ? ourKev(kev) : [];
+      if (flaws.length) {
+        const box = el('div', 'news-kev');
+        box.append(el('b', '', 'Exploited flaws in software you run'));
+        for (const item of flaws.slice(0, 4)) box.append(el('span', '', kevLine(item)));
+        column.append(box);
+      }
+      if (!list.length && !flaws.length) column.append(el('p', 'x-note', 'No new stories.'));
+      for (const item of list.slice(0, 5)) {
         const story = el('div', 'news-story');
         story.append(storyLink(item), el('small', 'news-meta', storyMeta(item)));
         column.append(story);
@@ -221,16 +222,62 @@ export function initDashboardExtras({
   }
   async function refreshNews() {
     if (!visible()) return;
-    try {
-      news = await api('/api/news');
-    } catch {
-      news = news && !news.error ? news : { error: true };
-    }
+    const [result] = await Promise.allSettled([api('/api/news'), refreshKev()]);
+    if (result.status === 'fulfilled') news = result.value;
+    else news = news && !news.error ? news : { error: true };
     renderNews();
+  }
+  // CISA's exploited flaws in the district's software (the server caches it for an hour).
+  async function refreshKev() {
+    if (Date.now() - kevAt < 30 * 60000) return;
+    try {
+      kev = await api('/api/kev');
+      kevAt = Date.now();
+    } catch {
+      /* The Security column works without it. */
+    }
+  }
+
+  // ---- Closings and delays -----------------------------------------------------------
+  // Shown only when there is something to say: East Bay entries first, then a statewide count.
+  async function refreshClosings() {
+    if (!visible()) return;
+    let data = null;
+    try {
+      data = await api('/api/closings');
+    } catch {}
+    const target = document.getElementById('closings'),
+      shut = closingsSummary(data);
+    if (!target) return;
+    target.hidden = !shut?.count;
+    if (!shut?.count) return target.replaceChildren();
+    const heading = el('div', 'closings-heading');
+    heading.append(
+      el('strong', '', 'Closings & delays'),
+      el(
+        'span',
+        'muted',
+        `${shut.count} statewide · updated ${shut.updated ? updatedLabel(shut.updated) : 'recently'}`
+      )
+    );
+    const list = el('ul', 'closings-list');
+    for (const entry of [...shut.home, ...shut.others].slice(0, 6)) {
+      const item = el('li', entry.home ? 'closings-home' : '');
+      item.append(
+        el('b', `closings-kind closings-${entry.kind}`, kindLabel(entry.kind)),
+        el('span', '', `${entry.name}${entry.town ? ` (${entry.town})` : ''}: ${entry.status}`)
+      );
+      list.append(item);
+    }
+    const link = el('a', 'x-link', 'Full list ↗');
+    link.href = data.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    target.replaceChildren(heading, list, link);
   }
 
   // ---- Weather ---------------------------------------------------------------------
-  function weather(w, place) {
+  function weather(w) {
     const c = w?.conditions?.current || {},
       d = w?.conditions?.daily || {},
       tz = w?.conditions?.timezone;
@@ -251,7 +298,7 @@ export function initDashboardExtras({
     $('sky-panel')?.remove();
     const sky = el('section', 'panel sky-panel');
     sky.id = 'sky-panel';
-    sky.append(el('span', 'eyebrow', 'SKY, AIR & COAST'));
+    sky.append(el('span', 'eyebrow', 'SKY & AIR'));
     const grid = el('div', 'weather-metrics sky-grid');
     grid.append(
       metric('Sunrise', time(d.sunrise?.[0])),
@@ -268,50 +315,7 @@ export function initDashboardExtras({
       )
     );
     sky.append(grid);
-    const tideBox = el('div', 'tides');
-    sky.append(tideBox);
     $('forecast').append(sky);
-    // NOAA tide predictions are for the Providence station, so show them only nearby.
-    const near = place && Number.isFinite(place.latitude) && kmBetween(place, PROVIDENCE) < 60;
-    if (!near) {
-      tideBox.append(
-        el(
-          'p',
-          'fine-print',
-          'Tide predictions cover Narragansett Bay (NOAA Providence station) and appear for nearby locations.'
-        )
-      );
-      return;
-    }
-    const paint = () => {
-      const upcoming = (tides?.predictions || []).filter(p => Date.parse(p.at) > Date.now()).slice(0, 4);
-      tideBox.replaceChildren(el('h3', '', `Tides · NOAA ${tides?.station?.name || 'Providence'} station`));
-      if (!upcoming.length) {
-        tideBox.append(el('p', 'fine-print', tides ? 'Tide predictions unavailable.' : 'Loading tides…'));
-        return;
-      }
-      const row = el('div', 'tide-row');
-      for (const p of upcoming)
-        row.append(
-          metric(
-            p.type === 'high' ? 'High tide' : 'Low tide',
-            `${new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })}${Number.isFinite(p.height) ? ` · ${num(p.height, 1)} ft` : ''}`
-          )
-        );
-      tideBox.append(row);
-    };
-    paint();
-    if (!tides)
-      api('/api/tides')
-        .then(
-          data => {
-            tides = data;
-          },
-          () => {
-            tides = { predictions: [] };
-          }
-        )
-        .then(paint);
   }
 
   // ---- Diagnostics -----------------------------------------------------------------
@@ -571,8 +575,12 @@ export function initDashboardExtras({
     if (!want) return;
     void refreshNews();
     void refreshWatch();
+    void refreshClosings();
     newsTimer = setInterval(refreshNews, 2 * 60000);
-    watchTimer = setInterval(refreshWatch, 5 * 60000);
+    watchTimer = setInterval(() => {
+      void refreshWatch();
+      void refreshClosings();
+    }, 5 * 60000);
   }
   document.addEventListener('visibilitychange', schedule, { signal: lifetime });
   new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });

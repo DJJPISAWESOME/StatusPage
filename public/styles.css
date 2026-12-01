@@ -683,6 +683,31 @@ input::placeholder {
   stroke: var(--line);
   stroke-dasharray: 3 5;
 }
+.ai-outlook h4 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+.outlook-lines {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.outlook-split {
+  color: var(--warm, #d97706);
+}
+.outlook-table {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.outlook-table th,
+.outlook-table td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line, #8883);
+}
 .model-notes {
   font-size: 10px;
   color: var(--muted);
@@ -699,6 +724,12 @@ input::placeholder {
   line-height: 1.7;
   color: var(--muted);
   margin-top: 15px;
+}
+.possible-cause {
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--warn, #d97706);
+  font-size: 13px;
 }
 .fine-print a {
   text-decoration: underline;
@@ -1574,7 +1605,7 @@ body[data-density='compact'] .panel {
   }
 }
 
-/* Mission Control features on the dashboard: breaking news, Tech news, sky & coast, diagnostics, network watch. */
+/* Mission Control features on the dashboard: breaking news, vendor & security news, sky & air, diagnostics, network watch. */
 .nav-breaking {
   background: #b42318;
   color: #fff;
@@ -1659,13 +1690,10 @@ body[data-density='compact'] .panel {
 .news-kicker.news-security {
   color: var(--red);
 }
-.news-kicker.news-ai {
-  color: #a78bfa;
-}
 .news-kicker.news-updates {
   color: var(--ok);
 }
-.news-kicker.news-industry {
+.news-kicker.news-vendor {
   color: var(--warm);
 }
 .news-watch {
@@ -1684,7 +1712,7 @@ body[data-density='compact'] .panel {
 }
 .news-sections {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 .news-column {
@@ -1696,14 +1724,24 @@ body[data-density='compact'] .panel {
 .news-column.news-security {
   border-top-color: var(--red);
 }
-.news-column.news-ai {
-  border-top-color: #a78bfa;
-}
 .news-column.news-updates {
   border-top-color: var(--ok);
 }
-.news-column.news-industry {
+.news-column.news-vendor {
   border-top-color: var(--warm);
+}
+.news-kev {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--red);
+  font-size: 12.5px;
+}
+.news-kev b {
+  color: var(--red);
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 .news-story {
   display: grid;
@@ -1728,21 +1766,11 @@ body[data-density='compact'] .panel {
 .sky-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
-.tides h3 {
-  margin-bottom: 10px;
-}
-.tide-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-.tide-row div,
 .sky-grid div {
   display: grid;
   gap: 3px;
 }
 .sky-panel span,
-.tide-row span,
 .weather-more span,
 .diag-facts span {
   color: var(--muted);
@@ -1853,9 +1881,6 @@ body[data-density='compact'] .panel {
   .news-sections,
   .diag-checks {
     grid-template-columns: 1fr;
-  }
-  .tide-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .diag-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2072,4 +2097,54 @@ body[data-density='compact'] .panel {
 }
 .news-watch-item {
   font-size: 14.5px;
+}
+
+/* Closings and delays, above the news when there are any. */
+.closings {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--blue) 45%, transparent);
+  background: color-mix(in srgb, var(--blue) 10%, var(--surface));
+}
+.closings[hidden] {
+  display: none;
+}
+.closings-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.closings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.closings-list li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.closings-home {
+  font-weight: 600;
+}
+.closings-kind {
+  flex: none;
+  min-width: 112px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+.closings-closed {
+  color: var(--red);
+}
+.closings-delayed,
+.closings-early {
+  color: var(--warm);
 }

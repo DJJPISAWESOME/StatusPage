@@ -7,7 +7,10 @@ import {
   fixtureNetworkWatch,
   fixtureNetworkRoute,
   fixtureNews,
-  fixtureTides
+  fixtureClosings,
+  fixtureRoutingSecurity,
+  fixtureCloudHealth,
+  fixtureKev
 } from '../test/fixtures.mjs';
 const root = resolve('public');
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
@@ -47,13 +50,7 @@ createServer(async (req, res) => {
       nextCursor: null,
       retentionDays: 30
     };
-  } else if (url.pathname === '/api/marine')
-    data = {
-      latitude: 41.4,
-      longitude: -71.3,
-      hourly: { time: [Math.floor(Date.now() / 1000) + 3600], wave_height: [2.3], wave_period: [6] }
-    };
-  else if (url.pathname === '/api/network-watch') data = fixtureNetworkWatch();
+  } else if (url.pathname === '/api/network-watch') data = fixtureNetworkWatch();
   else if (url.pathname === '/api/network-route') data = fixtureNetworkRoute();
   else if (url.pathname === '/api/network')
     data = {
@@ -88,7 +85,10 @@ createServer(async (req, res) => {
     };
   else if (url.pathname === '/api/ping') data = { time: Date.now() };
   else if (url.pathname === '/api/news') data = fixtureNews();
-  else if (url.pathname === '/api/tides') data = fixtureTides();
+  else if (url.pathname === '/api/closings') data = fixtureClosings();
+  else if (url.pathname === '/api/cloud-health') data = fixtureCloudHealth();
+  else if (url.pathname === '/api/kev') data = fixtureKev();
+  else if (url.pathname === '/api/routing-security') data = fixtureRoutingSecurity();
   else if (url.pathname === '/api/places')
     data = {
       results: [

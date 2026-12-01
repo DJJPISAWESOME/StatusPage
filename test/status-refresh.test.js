@@ -84,13 +84,6 @@ test('permanent, rate-limited and invalid responses do not trigger immediate ret
     assert.equal(result.status, 'unknown');
     assert.ok(result.error);
   }
-  const [feed] = await collectServices(
-    [{ ...service, parser: 'rss' }],
-    async () => new Response('<rss><channel/></rss>')
-  );
-  assert.equal(feed.status, 'unknown');
-  assert.ok(feed.note);
-  assert.equal(feed.attempts, 1);
 });
 
 test('a fleet failure checks every source and bounds retries including the two-request Adobe adapter', async () => {

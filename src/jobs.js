@@ -1,7 +1,7 @@
 // Heavy upstream work: fetching and parsing feeds, routing data and utility pages.
 //
 // On the Workers Free plan a Worker request may use 10 ms of CPU, but a Durable Object request
-// may use 30 seconds. Parsing 21 news feeds alone takes over 100 ms, so every job here runs in
+// may use 30 seconds. Parsing the news feeds alone takes over 100 ms, so every job here runs in
 // the Jobs Durable Object instead of in the Worker.
 //
 // Two caches keep the work small:
@@ -11,10 +11,14 @@
 //   in-flight fetch between simultaneous callers, so upstream sites see at most one fetch per
 //   time to live, whichever location asks.
 import { HttpError, json, coordinates } from './security.js';
-import { cachedJSON, weather, marine, tides } from './weather.js';
+import { cachedJSON, weather } from './weather.js';
 import { techNews } from './news.js';
 import { networkWatch, networkWatchPage, browserRoute } from './network-watch.js';
 import { powerStatus } from './power.js';
+import { closings } from './closings.js';
+import { routingSecurity } from './routing-security.js';
+import { cloudHealth } from './cloud-health.js';
+import { kev } from './kev.js';
 
 // Each job: how long an answer stays fresh (seconds) and how to produce it. Jobs run with no
 // Cache API of their own (cache = null); the Jobs object's memory and the Worker cache replace it.
@@ -26,6 +30,11 @@ export const JOBS = {
     run: (env, args) => networkWatchPage(new URLSearchParams(args), env, fetch, null)
   },
   'network-route': { ttl: 600, run: (env, args) => browserRoute(args, fetch, null) },
+  closings: { ttl: 300, run: () => closings(fetch) },
+  'cloud-health': { ttl: 600, run: env => cloudHealth(env, fetch) },
+  // CISA's catalog is about 2 MB of JSON: more CPU than a Worker request may use.
+  kev: { ttl: 3600, run: env => kev(env, fetch) },
+  'routing-security': { ttl: 3600, run: (env, { asn }) => routingSecurity(Number(asn), fetch) },
   power: {
     ttl: 300,
     run: (env, { latitude, longitude, region }) =>
@@ -34,12 +43,7 @@ export const JOBS = {
   weather: {
     ttl: 300,
     run: (env, { latitude, longitude }) => weather(coordinates(latitude, longitude), env, fetch, null)
-  },
-  marine: {
-    ttl: 1800,
-    run: (env, { latitude, longitude }) => marine(coordinates(latitude, longitude), env, fetch, null)
-  },
-  tides: { ttl: 3600, run: () => tides(Date.now(), fetch, null) }
+  }
 };
 
 const MEMORY_LIMIT = 200;

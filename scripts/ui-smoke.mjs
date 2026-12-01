@@ -48,11 +48,17 @@ try {
   await page.waitForSelector('#forecast-chart svg');
   assert.equal(await page.locator('.service-card').count(), 12);
   await page.locator('#services-more').click();
-  assert.equal(await page.locator('.service-card').count(), 32);
+  assert.equal(await page.locator('.service-card').count(), fixtureStatus().services.length);
   await page.locator('#services-more').click();
   assert.match(await page.locator('#location-name').innerText(), /Providence/);
-  assert.equal(await page.locator('#station option').count(), 3);
+  assert.equal(await page.locator('#station option').count(), 4);
   assert.equal(await page.locator('#station').inputValue(), 'river');
+  // Closings: the East Bay delay first, then the rest, above the news.
+  await page.locator('#closings:not([hidden])').waitFor();
+  assert.match(
+    await page.locator('#closings').innerText(),
+    /Closings & delays[\s\S]*Monday, Nov 30 at 6:09 AM[\s\S]*Delayed[\s\S]*Example Bristol Warren schools \(preview\) \(Bristol\): 2 Hour Delay[\s\S]*Closed/i
+  );
   await page.locator('#settings-button').click();
   const settingsA11y = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   assert.deepEqual(
@@ -84,8 +90,6 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('#history-message').textContent.includes('Confirmed coverage')
   );
-  await page.locator('#coastal-button').click();
-  await page.waitForFunction(() => document.querySelector('#local-outlook').textContent.includes('Sea grid'));
   // Firefox 159 (Playwright 1.65) crashes the tab when axe reads Element.ariaLabelledByElements after a
   // <select> in a closed modal <dialog> had focus. Pages never read it; a reload clears the state.
   if (browserType === firefox) {
@@ -106,6 +110,9 @@ try {
   assert.equal(await page.locator('.service-card').count(), 1);
   await page.locator('.service-open').click();
   assert.match(await page.locator('#service-dialog-title').innerText(), /OpenAI/);
+  // Where it runs, with the public source. (Scoped to the US here, OpenAI is operational, so
+  // there is no possible cause to show; the Board's ticker shows one below.)
+  assert.match(await page.locator('#service-dialog-body').innerText(), /Runs on azure \(source: /);
   await page.keyboard.press('Escape');
   await page.locator('.star').click();
   assert.equal(await page.locator('.star').getAttribute('aria-pressed'), 'true');
@@ -128,7 +135,19 @@ try {
   );
   assert.equal(await page.locator('#nav-breaking').isVisible(), true);
   await page.locator('#news-desk .news-lead').waitFor();
-  assert.equal(await page.locator('#news-desk .news-sections .news-column').count(), 4);
+  assert.equal(await page.locator('#news-desk .news-sections .news-column').count(), 3);
+  // CISA KEV: only flaws in the district's software, at the top of Security.
+  await page.locator('#news-desk .news-kev').waitFor();
+  assert.match(
+    await page.locator('#news-desk .news-kev').innerText(),
+    /Exploited flaws in software you run[\s\S]*Google Chromium V8 · CVE-2026-90001 · fix by[\s\S]*Cisco Meraki MX/i
+  );
+  assert.doesNotMatch(await page.locator('#news-desk .news-kev').innerText(), /CVE-2026-90002/);
+  // The AI model outlook on the dashboard forecast.
+  assert.match(
+    await page.locator('#ai-outlook').innerText(),
+    /AI model outlook[\s\S]*AI models agree: [\d.–]+ in\. of snow/
+  );
   assert.match(
     await page.locator('#news-desk .news-world').innerText(),
     /National[\s\S]*winter storm[\s\S]*Rhode Island[\s\S]*Warren harbor/i
@@ -137,7 +156,7 @@ try {
   assert.equal((await page.locator('#news-desk a[href^="https:"]').count()) > 0, true);
   assert.equal(await page.locator('#weather-more > div').count(), 6);
   assert.match(await page.locator('#weather-more').innerText(), /Air quality[\s\S]*Good/);
-  await page.locator('#sky-panel .tide-row').waitFor();
+  assert.match(await page.locator('#sky-panel').innerText(), /SKY & AIR[\s\S]*Sunrise/i);
   assert.equal(await page.locator('#daily-forecast .daily-row').count(), 7);
   await page.locator('#network-watch').scrollIntoViewIfNeeded();
   await page.locator('#watch .watch-route').waitFor();
@@ -192,12 +211,22 @@ try {
   });
   await page.locator('#board').click();
   assert.equal(await page.locator('#board').getAttribute('aria-pressed'), 'true');
+  await page.waitForFunction(() => /CLOSINGS/.test(document.getElementById('tv-ticker').textContent));
+  assert.match(
+    await page.locator('#tv-ticker').textContent(),
+    /CLOSINGS\s*Example Bristol Warren schools \(preview\) · 2 Hour Delay\s*1 more closing or delay statewide/
+  );
   await page.waitForFunction(
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'services'
   );
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length);
   assert.equal(await page.locator('#tv-content .tv-issue').count(), 1);
+  await page.waitForFunction(() => /EXPLOITED FLAWS/.test(document.getElementById('tv-ticker').textContent));
+  assert.match(
+    await page.locator('#tv-ticker').textContent(),
+    /OpenAI · Possible cause: Azure · Traffic anomaly[\s\S]*EXPLOITED FLAWS IN SOFTWARE YOU RUN\s*Google Chromium V8 · CVE-2026-90001[\s\S]*VENDOR & SECURITY/
+  );
   assert.equal(await page.locator('#tv-content .mc-layer').count(), 4);
   assert.match(
     await page.locator('#tv-content .mc-focus').innerText(),
@@ -226,7 +255,14 @@ try {
     await page.locator('#tv-content .tv-note-unknown').innerText(),
     /IBM Cloud[\s\S]*did not answer within 12 seconds/
   );
-  assert.equal(await page.locator('.tv-notice').count(), 0);
+  // A new East Bay closing is announced once when the Board starts.
+  await page.locator('.tv-notice-closings').waitFor();
+  assert.match(
+    await page.locator('.tv-notice-closings').innerText(),
+    /CLOSINGS & DELAYS[\s\S]*Delayed · Example Bristol Warren schools \(preview\)[\s\S]*2 Hour Delay/i
+  );
+  await page.locator('.tv-notice-closings .tv-notice-close').click();
+  await page.waitForFunction(() => !document.querySelector('.tv-notice'));
   await page.clock.fastForward(5000);
   assert.equal(await page.locator('#tv-board').evaluate(el => el.classList.contains('tv-idle')), true);
   assert.equal(
@@ -415,7 +451,11 @@ try {
         await page.locator('#tv-content .mc-related').innerText(),
         /Status pages[\s\S]*Google Workspace: Operational/i
       );
-      assert.equal(await page.locator('#tv-content .mc-section').count(), 4);
+      assert.equal(await page.locator('#tv-content .mc-section').count(), 3);
+      assert.match(
+        await page.locator('#tv-content .mc-kev').innerText(),
+        /Exploited flaws in software you run[\s\S]*CVE-2026-90001/i
+      );
       await page.screenshot({ path: 'artifacts/board-news.png', animations: 'disabled' });
       await page.keyboard.press('Shift');
       await page.getByRole('button', { name: '02 National & Rhode Island' }).click();
@@ -453,24 +493,27 @@ try {
     '02 Hour by hour'
   );
   await page.keyboard.press('Shift');
-  await page.getByRole('button', { name: '03 AI temperature outlook' }).click();
-  assert.equal(await page.locator('#tv-content .tv-model-line').count(), 2);
-  assert.match(await page.locator('#tv-content .tv-now-marker text').textContent(), /NOW/);
-  const markerPosition = await page.locator('#tv-content .tv-now-marker').getAttribute('transform');
-  await page.clock.fastForward(2000);
-  assert.notEqual(await page.locator('#tv-content .tv-now-marker').getAttribute('transform'), markerPosition);
+  await page.getByRole('button', { name: '03 AI model outlook' }).click();
+  // Highs and lows per model, rain and snow bars, one agreement dot a day.
+  assert.equal(await page.locator('#tv-content .tv-model-line').count(), 4);
+  assert.equal((await page.locator('#tv-content .tv-outlook-snow').count()) >= 2, true);
+  assert.equal((await page.locator('#tv-content circle.tv-agree').count()) >= 14, true);
+  assert.match(
+    await page.locator('#tv-content .mc-outlook').innerText(),
+    /AI models agree: [\d.–]+ in\. of snow[\s\S]*AI models split on [\w ,]+ rain/
+  );
   await page.screenshot({ path: 'artifacts/board-models.png', animations: 'disabled' });
   await page.getByRole('button', { name: '04 The week ahead' }).click();
   assert.equal(await page.locator('#tv-content .tv-extended-day').count(), 7);
   assert.match(await page.locator('#tv-content .mc-weather-box').innerText(), /Watch for[\s\S]*Windy/i);
   await page.screenshot({ path: 'artifacts/board-days.png', animations: 'disabled' });
-  await page.getByRole('button', { name: '05 Alerts, coast & sky' }).click();
-  await page.locator('#tv-content .mc-tide-high').first().waitFor();
+  await page.getByRole('button', { name: '05 Alerts & sky' }).click();
+  await page.locator('#tv-content .mc-alerts-sky').waitFor();
   assert.match(
-    await page.locator('#tv-content .mc-coast').innerText(),
-    /No active alerts[\s\S]*High tide[\s\S]*Now[\s\S]*Air quality/i
+    await page.locator('#tv-content .mc-alerts-sky').innerText(),
+    /No active alerts[\s\S]*Air quality[\s\S]*Sunrise[\s\S]*Daylight/i
   );
-  await page.screenshot({ path: 'artifacts/board-coast.png', animations: 'disabled' });
+  await page.screenshot({ path: 'artifacts/board-alerts-sky.png', animations: 'disabled' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: '02 Hour by hour' }).click();
   assert.equal(await page.locator('.tv-outgoing').count(), 0);
@@ -596,8 +639,21 @@ try {
   );
   await page.screenshot({ path: 'artifacts/board-timeline.png', animations: 'disabled' });
   await page.getByRole('button', { name: '04 Launch control' }).click();
-  assert.equal(await page.locator('#tv-content .net-step').count(), 5);
+  assert.equal(await page.locator('#tv-content .net-step').count(), 7);
   assert.match(await page.locator('#tv-content .net-steps').innerText(), /Routes announced[\s\S]*Waiting/);
+  assert.match(
+    await page.locator('#tv-content .net-steps').innerText(),
+    /Route authorizations \(RPKI\)[\s\S]*204\.29\.171\.0\/24[\s\S]*2 ROAs[\s\S]*Routing registry \(IRR\)[\s\S]*OK/
+  );
+  assert.match(
+    await page.locator('#tv-content .net-change').innerText(),
+    /BWRSD registered with ARIN on 2026-03-11/
+  );
+  assert.equal(
+    await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+    true,
+    'Launch control overflows'
+  );
   await page.screenshot({ path: 'artifacts/board-launch.png', animations: 'disabled' });
   await page.route('**/api/power?**', route =>
     route.fulfill({

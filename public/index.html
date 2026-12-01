@@ -25,6 +25,7 @@
     <link rel="modulepreload" href="/enhancements.js" />
     <link rel="modulepreload" href="/radio-player.js" />
     <link rel="modulepreload" href="/stations.js" />
+    <link rel="modulepreload" href="/closings.js" />
     <link rel="modulepreload" href="/board-status.js" />
     <link rel="modulepreload" href="/board-services.js" />
     <link rel="modulepreload" href="/power-map.js" />
@@ -35,10 +36,11 @@
     <link rel="modulepreload" href="/network-channel.js" />
     <link rel="modulepreload" href="/diagnostics.js" />
     <link rel="modulepreload" href="/board-sound.js" />
-    <link rel="modulepreload" href="/board-newscast.js" />
     <link rel="modulepreload" href="/board-alerts.js" />
     <link rel="modulepreload" href="/weather-icons.js" />
     <link rel="modulepreload" href="/news-desk.js" />
+    <link rel="modulepreload" href="/dependencies.js" />
+    <link rel="modulepreload" href="/ai-outlook.js" />
     <link rel="modulepreload" href="/tv.js" />
     <link rel="modulepreload" href="/dashboard-extras.js" />
     <link rel="modulepreload" href="/easter-train.js" />
@@ -113,7 +115,7 @@
             </div>
             <div id="notice" class="notice" role="status" hidden></div>
             <div id="update-notice" class="notice" role="status" hidden></div>
-            <section id="breaking" class="breaking" aria-label="Breaking tech news" hidden></section>
+            <section id="breaking" class="breaking" aria-label="Breaking news" hidden></section>
             <div class="hero-grid">
               <section class="panel health-panel" aria-labelledby="health-title">
                 <div class="panel-heading">
@@ -215,6 +217,7 @@
                   <p class="empty">Waiting for model forecasts…</p>
                 </div>
                 <div id="model-notes" class="model-notes"></div>
+                <div id="ai-outlook" class="ai-outlook"></div>
                 <details class="forecast-table">
                   <summary>View forecast values</summary>
                   <div id="forecast-table" tabindex="0" aria-label="Forecast values table"></div>
@@ -262,6 +265,7 @@
               </div>
               <span id="news-updated" class="badge neutral">Loading</span>
             </div>
+            <div id="closings" class="closings" role="status" hidden></div>
             <div id="news-desk" class="news-desk"><p class="x-note">Loading headlines…</p></div>
           </section>
           <section id="connection-panels" class="section lower-grid">
