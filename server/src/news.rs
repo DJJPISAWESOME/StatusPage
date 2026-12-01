@@ -156,6 +156,15 @@ pub static FEEDS: &[NewsFeed] = &[
         "Cloudflare",
         None,
     ),
+    // Cloudflare's own write-ups of incidents, outages and new threats, as well as products.
+    official(
+        "cloudflare-blog",
+        "Cloudflare Blog",
+        "https://blog.cloudflare.com/rss/",
+        "vendor",
+        "Cloudflare",
+        None,
+    ),
     official(
         "tailscale",
         "Tailscale changelog",

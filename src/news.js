@@ -71,6 +71,14 @@ export const FEEDS = [
     vendor: 'Cloudflare'
   },
   {
+    // Cloudflare's own write-ups of incidents, outages and new threats, as well as products.
+    id: 'cloudflare-blog',
+    name: 'Cloudflare Blog',
+    url: 'https://blog.cloudflare.com/rss/',
+    category: 'vendor',
+    vendor: 'Cloudflare'
+  },
+  {
     id: 'tailscale',
     name: 'Tailscale changelog',
     url: 'https://tailscale.com/changelog/index.xml',

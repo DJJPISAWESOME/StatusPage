@@ -458,7 +458,7 @@ async fn news_reports_every_source_and_survives_failures() {
     let (status, news) = s.get_json("/api/news").await;
     assert_eq!(status, 200);
     let sources = news["sources"].as_array().unwrap();
-    assert_eq!(sources.len(), 16);
+    assert_eq!(sources.len(), signal_server::news::FEEDS.len());
     assert_eq!(sources.iter().filter(|x| x["ok"] == true).count(), 1);
     assert_eq!(
         sources.iter().find(|x| x["ok"] == false).unwrap()["error"],
