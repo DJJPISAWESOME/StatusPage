@@ -51,8 +51,14 @@ try {
   assert.equal(await page.locator('.service-card').count(), 32);
   await page.locator('#services-more').click();
   assert.match(await page.locator('#location-name').innerText(), /Providence/);
-  assert.equal(await page.locator('#station option').count(), 3);
+  assert.equal(await page.locator('#station option').count(), 4);
   assert.equal(await page.locator('#station').inputValue(), 'river');
+  // Closings: the East Bay delay first, then the rest, above the news.
+  await page.locator('#closings:not([hidden])').waitFor();
+  assert.match(
+    await page.locator('#closings').innerText(),
+    /Closings & delays[\s\S]*Monday, Nov 30 at 6:09 AM[\s\S]*Delayed[\s\S]*Example Bristol Warren schools \(preview\) \(Bristol\): 2 Hour Delay[\s\S]*Closed/i
+  );
   await page.locator('#settings-button').click();
   const settingsA11y = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   assert.deepEqual(
@@ -192,6 +198,11 @@ try {
   });
   await page.locator('#board').click();
   assert.equal(await page.locator('#board').getAttribute('aria-pressed'), 'true');
+  await page.waitForFunction(() => /CLOSINGS/.test(document.getElementById('tv-ticker').textContent));
+  assert.match(
+    await page.locator('#tv-ticker').textContent(),
+    /CLOSINGS\s*Example Bristol Warren schools \(preview\) · 2 Hour Delay\s*1 more closing or delay statewide/
+  );
   await page.waitForFunction(
     expected => document.getElementById('tv-board').dataset.scene === expected,
     'services'
@@ -226,7 +237,14 @@ try {
     await page.locator('#tv-content .tv-note-unknown').innerText(),
     /IBM Cloud[\s\S]*did not answer within 12 seconds/
   );
-  assert.equal(await page.locator('.tv-notice').count(), 0);
+  // A new East Bay closing is announced once when the Board starts.
+  await page.locator('.tv-notice-closings').waitFor();
+  assert.match(
+    await page.locator('.tv-notice-closings').innerText(),
+    /CLOSINGS & DELAYS[\s\S]*Delayed · Example Bristol Warren schools \(preview\)[\s\S]*2 Hour Delay/i
+  );
+  await page.locator('.tv-notice-closings .tv-notice-close').click();
+  await page.waitForFunction(() => !document.querySelector('.tv-notice'));
   await page.clock.fastForward(5000);
   assert.equal(await page.locator('#tv-board').evaluate(el => el.classList.contains('tv-idle')), true);
   assert.equal(
@@ -596,8 +614,21 @@ try {
   );
   await page.screenshot({ path: 'artifacts/board-timeline.png', animations: 'disabled' });
   await page.getByRole('button', { name: '04 Launch control' }).click();
-  assert.equal(await page.locator('#tv-content .net-step').count(), 5);
+  assert.equal(await page.locator('#tv-content .net-step').count(), 7);
   assert.match(await page.locator('#tv-content .net-steps').innerText(), /Routes announced[\s\S]*Waiting/);
+  assert.match(
+    await page.locator('#tv-content .net-steps').innerText(),
+    /Route authorizations \(RPKI\)[\s\S]*204\.29\.171\.0\/24[\s\S]*2 ROAs[\s\S]*Routing registry \(IRR\)[\s\S]*OK/
+  );
+  assert.match(
+    await page.locator('#tv-content .net-change').innerText(),
+    /BWRSD registered with ARIN on 2026-03-11/
+  );
+  assert.equal(
+    await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+    true,
+    'Launch control overflows'
+  );
   await page.screenshot({ path: 'artifacts/board-launch.png', animations: 'disabled' });
   await page.route('**/api/power?**', route =>
     route.fulfill({

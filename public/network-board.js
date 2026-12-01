@@ -351,6 +351,69 @@ export function timelineReports(report) {
 }
 
 /** Launch control: the steps a pending network goes through, ticked from live data. */
+/**
+ * Routing security from /api/routing-security: route authorizations (RPKI ROAs) and routing
+ * registry (IRR) objects before launch, and RPKI validity of what is announced after it.
+ */
+export function securitySteps(security) {
+  if (!security?.available)
+    return [
+      {
+        title: 'Routing security',
+        detail: security ? 'RIPEstat could not be reached · retrying hourly' : 'Checking RIPEstat…',
+        state: 'waiting',
+        value: '—'
+      }
+    ];
+  const roas = security.roas || [],
+    irr = security.irr || [],
+    announced = security.announced || [];
+  const missing = irr.filter(i => i.available && !i.matches).map(i => i.prefix);
+  const unchecked = irr.filter(i => !i.available).length;
+  const invalid = announced.filter(a => a.status === 'invalid').map(a => a.prefix);
+  const notFound = announced.filter(a => a.status === 'unknown').map(a => a.prefix);
+  const steps = [
+    {
+      title: 'Route authorizations (RPKI)',
+      detail: roas.length
+        ? roas.map(r => r.prefix).join(' · ')
+        : security.roasAvailable
+          ? 'No ROAs published for this AS: providers that validate RPKI may treat routes as unknown'
+          : 'ROA list unavailable right now',
+      state: roas.length ? 'done' : security.roasAvailable ? 'blocked' : 'waiting',
+      value: roas.length
+        ? `${roas.length} ROA${roas.length === 1 ? '' : 's'}`
+        : security.roasAvailable
+          ? 'None'
+          : '—'
+    },
+    {
+      title: 'Routing registry (IRR)',
+      detail: !irr.length
+        ? 'Checked once ROAs exist'
+        : missing.length
+          ? `No route object with this origin for ${missing.join(', ')}`
+          : unchecked
+            ? `${unchecked} prefix${unchecked === 1 ? '' : 'es'} could not be checked`
+            : 'A route object with this origin exists for every authorized prefix',
+      state: !irr.length ? 'waiting' : missing.length ? 'blocked' : unchecked ? 'waiting' : 'done',
+      value: !irr.length ? '—' : missing.length ? `${missing.length} missing` : unchecked ? '?' : 'OK'
+    }
+  ];
+  if (announced.length)
+    steps.push({
+      title: 'Announcements RPKI-valid',
+      detail: invalid.length
+        ? `RPKI-invalid: ${invalid.join(', ')} · many networks drop these routes`
+        : notFound.length
+          ? `No ROA covers ${notFound.join(', ')}`
+          : `${announced.length} announced prefix${announced.length === 1 ? '' : 'es'} valid`,
+      state: invalid.length ? 'blocked' : notFound.length ? 'waiting' : 'done',
+      value: invalid.length ? 'Invalid' : notFound.length ? 'Unknown' : 'Valid'
+    });
+  return steps;
+}
+
 export function launchSteps(report, network) {
   const live = network?.launch?.phase === 'live';
   const bgp = network?.bgp;
@@ -361,6 +424,7 @@ export function launchSteps(report, network) {
       state: report?.radarConfigured ? 'done' : 'blocked',
       value: report?.radarConfigured ? 'Ready' : 'Not connected'
     },
+    ...securitySteps(report?.security?.[network?.asn]),
     {
       title: 'Routes announced',
       detail: live

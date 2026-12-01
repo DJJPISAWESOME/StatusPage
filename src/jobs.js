@@ -15,6 +15,8 @@ import { cachedJSON, weather, marine, tides } from './weather.js';
 import { techNews } from './news.js';
 import { networkWatch, networkWatchPage, browserRoute } from './network-watch.js';
 import { powerStatus } from './power.js';
+import { closings } from './closings.js';
+import { routingSecurity } from './routing-security.js';
 
 // Each job: how long an answer stays fresh (seconds) and how to produce it. Jobs run with no
 // Cache API of their own (cache = null); the Jobs object's memory and the Worker cache replace it.
@@ -26,6 +28,8 @@ export const JOBS = {
     run: (env, args) => networkWatchPage(new URLSearchParams(args), env, fetch, null)
   },
   'network-route': { ttl: 600, run: (env, args) => browserRoute(args, fetch, null) },
+  closings: { ttl: 300, run: () => closings(fetch) },
+  'routing-security': { ttl: 3600, run: (env, { asn }) => routingSecurity(Number(asn), fetch) },
   power: {
     ttl: 300,
     run: (env, { latitude, longitude, region }) =>

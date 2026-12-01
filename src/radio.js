@@ -15,7 +15,8 @@ export function parseRadioTitle(metadata, station) {
   const parts = title.split(/\s+[-–—]\s+/);
   let artist = null,
     song = null;
-  if (parts.length === 2) [artist, song] = parts;
+  // Most stations send "Artist - Song"; a station marked songFirst sends "Song - Artist".
+  if (parts.length === 2) [artist, song] = station?.songFirst ? [parts[1], parts[0]] : parts;
   return { title: artist && song ? `${artist} — ${song}` : title, artist, song };
 }
 // A bounded ICY read, only while a listener is playing. Audio itself never passes through this Worker.

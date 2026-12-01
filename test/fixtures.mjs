@@ -407,3 +407,67 @@ export function fixtureTides() {
     }))
   };
 }
+
+// SYNTHETIC closings for the preview: one East Bay delay and one elsewhere. Not real.
+export function fixtureClosings() {
+  const entries = [
+    {
+      section: 'SCHOOLS - PUBLIC',
+      town: 'Bristol',
+      name: 'Example Bristol Warren schools (preview)',
+      status: '2 Hour Delay',
+      kind: 'delayed',
+      home: true
+    },
+    {
+      section: 'SCHOOLS - PUBLIC',
+      town: 'Cranston',
+      name: 'Example Cranston schools (preview)',
+      status: 'Closed',
+      kind: 'closed',
+      home: false
+    }
+  ];
+  return {
+    available: true,
+    source: 'Rhode Island Broadcasters Association',
+    url: 'https://www.ribroadcasters.com/news_and_events/closings_delays/',
+    updated: 'MONDAY, NOV 30 AT 6:09 AM',
+    count: entries.length,
+    schoolCount: 2,
+    home: entries.filter(e => e.home),
+    entries,
+    checkedAt: new Date().toISOString()
+  };
+}
+
+// Routing security as RIPEstat reported it for AS402280 before launch (November 2026).
+export function fixtureRoutingSecurity() {
+  return {
+    asn: 402280,
+    available: true,
+    registration: { name: 'BWRSD', registered: '2026-03-11', registry: 'ARIN' },
+    roasAvailable: true,
+    roas: [
+      { prefix: '204.29.171.0/24', maxLength: 24 },
+      { prefix: '2602:f42b::/36', maxLength: 36 }
+    ],
+    irr: [
+      {
+        prefix: '204.29.171.0/24',
+        available: true,
+        objects: [{ route: '204.29.171.0/24', origin: 402280, source: 'ARIN' }],
+        matches: true
+      },
+      {
+        prefix: '2602:f42b::/36',
+        available: true,
+        objects: [{ route: '2602:f42b::/36', origin: 402280, source: 'ARIN' }],
+        matches: true
+      }
+    ],
+    announcedAvailable: true,
+    announced: [],
+    checkedAt: new Date().toISOString()
+  };
+}

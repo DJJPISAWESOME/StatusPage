@@ -1,4 +1,5 @@
 import { lifetime } from './lifetime.js';
+import { closingsSummary, kindLabel, updatedLabel } from './closings.js';
 // The Board's newer features, laid out for the everyday dashboard: breaking news and the
 // Signal Desk, expanded weather, live network diagnostics and the network watch
 // (including the AS402280 launch state and this browser's upstream in BGP).
@@ -227,6 +228,44 @@ export function initDashboardExtras({
       news = news && !news.error ? news : { error: true };
     }
     renderNews();
+  }
+
+  // ---- Closings and delays -----------------------------------------------------------
+  // Shown only when there is something to say: East Bay entries first, then a statewide count.
+  async function refreshClosings() {
+    if (!visible()) return;
+    let data = null;
+    try {
+      data = await api('/api/closings');
+    } catch {}
+    const target = document.getElementById('closings'),
+      shut = closingsSummary(data);
+    if (!target) return;
+    target.hidden = !shut?.count;
+    if (!shut?.count) return target.replaceChildren();
+    const heading = el('div', 'closings-heading');
+    heading.append(
+      el('strong', '', 'Closings & delays'),
+      el(
+        'span',
+        'muted',
+        `${shut.count} statewide · updated ${shut.updated ? updatedLabel(shut.updated) : 'recently'}`
+      )
+    );
+    const list = el('ul', 'closings-list');
+    for (const entry of [...shut.home, ...shut.others].slice(0, 6)) {
+      const item = el('li', entry.home ? 'closings-home' : '');
+      item.append(
+        el('b', `closings-kind closings-${entry.kind}`, kindLabel(entry.kind)),
+        el('span', '', `${entry.name}${entry.town ? ` (${entry.town})` : ''}: ${entry.status}`)
+      );
+      list.append(item);
+    }
+    const link = el('a', 'x-link', 'Full list ↗');
+    link.href = data.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    target.replaceChildren(heading, list, link);
   }
 
   // ---- Weather ---------------------------------------------------------------------
@@ -571,8 +610,12 @@ export function initDashboardExtras({
     if (!want) return;
     void refreshNews();
     void refreshWatch();
+    void refreshClosings();
     newsTimer = setInterval(refreshNews, 2 * 60000);
-    watchTimer = setInterval(refreshWatch, 5 * 60000);
+    watchTimer = setInterval(() => {
+      void refreshWatch();
+      void refreshClosings();
+    }, 5 * 60000);
   }
   document.addEventListener('visibilitychange', schedule, { signal: lifetime });
   new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });
