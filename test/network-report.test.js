@@ -6,7 +6,7 @@ import {
   appendNetworkFeed,
   buildNetworkReport,
   networkReportState
-} from '../public/network-report.js';
+} from '../shared/network-report.js';
 test('report pages rotate through every record and wrap in both directions', () => {
   const events = Array.from({ length: 13 }, (_, id) => ({ id }));
   assert.deepEqual(

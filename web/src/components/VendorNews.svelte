@@ -3,8 +3,8 @@
   each with that vendor's live status beside it (from the services Signal monitors).
 -->
 <script lang="ts">
-  import { relatedServices } from '$legacy/news-desk.js';
-  import { boardStatus } from '$legacy/board-status.js';
+  import { relatedServices } from '$shared/news-desk.js';
+  import { boardStatus } from '$shared/board-status.js';
   import { vendorGroups } from '$lib/news';
   import { LABELS, safeUrl } from '$lib/format';
   import type { Json } from '$lib/api';

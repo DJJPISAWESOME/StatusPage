@@ -117,7 +117,7 @@ test('initial Radar batches expose continuation cursors', async () => {
 
 test('continuations fetch records beyond 200 with a stable window and merge without duplicates', async () => {
   const { networkWatchPage } = await import('../src/network-watch.js');
-  const { appendNetworkFeed } = await import('../public/network-report.js');
+  const { appendNetworkFeed } = await import('../shared/network-report.js');
   const requests = [];
   const fetcher = async (url, options) => {
     if (!url.includes('api.cloudflare.com')) return mock()(url, options);
@@ -203,7 +203,7 @@ test('uncertain collector neighbours and right-side customers never enter upstre
 });
 test('a failed continuation retains successful pages, exposes exact retry cursor and does not cache failure', async () => {
   const { networkWatchPage } = await import('../src/network-watch.js');
-  const { appendNetworkFeed } = await import('../public/network-report.js');
+  const { appendNetworkFeed } = await import('../shared/network-report.js');
   let failed = true;
   const db = new Map(),
     cache = {

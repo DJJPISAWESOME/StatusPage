@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentHour, localDayIndex, WARREN } from '../public/board-weather.js';
+import { currentHour, localDayIndex, WARREN } from '../shared/board-weather.js';
 test('hour highlighting uses the containing hour, not the nearest forecast', () => {
   const hour = Date.parse('2026-09-25T14:00:00Z') / 1000;
   assert.equal(currentHour(hour, hour * 1000), true);
@@ -24,7 +24,7 @@ test('daily conditions select today in Warren rather than the first cached day',
 });
 
 test('missing current details fall back only to the current hourly observation', async () => {
-  const { localConditions } = await import('../public/board-weather.js');
+  const { localConditions } = await import('../shared/board-weather.js');
   const now = Date.parse('2026-09-25T14:30:00Z');
   const data = {
     current: { temperature_2m: 62, wind_gusts_10m: null },
@@ -42,7 +42,7 @@ test('missing current details fall back only to the current hourly observation',
   assert.equal(localConditions(data, now + 7200000).current.wind_gusts_10m, null);
 });
 test('weather effects distinguish precipitation, night and missing data', async () => {
-  const { weatherEffect } = await import('../public/board-weather.js');
+  const { weatherEffect } = await import('../shared/board-weather.js');
   assert.equal(weatherEffect(63), 'rain');
   assert.equal(weatherEffect(75), 'snow');
   assert.equal(weatherEffect(95), 'storm');

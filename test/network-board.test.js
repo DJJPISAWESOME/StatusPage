@@ -11,7 +11,7 @@ import {
   launchSteps,
   securitySteps,
   WINDOW
-} from '../public/network-board.js';
+} from '../shared/network-board.js';
 import { fixtureNetworkWatch, fixtureNetworkRoute, fixtureRoutingSecurity } from './fixtures.mjs';
 
 const healthyDiag = {

@@ -3,7 +3,7 @@
   stories, the status-page state of each vendor it names. The dashboard never plays sound.
 -->
 <script lang="ts">
-  import { relatedServices } from '$legacy/news-desk.js';
+  import { relatedServices } from '$shared/news-desk.js';
   import { useSignal } from '$lib/signal.svelte';
   import { effective } from '$lib/stores/status.svelte';
   import { LABELS, safeUrl } from '$lib/format';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRadioControl } from '../public/radio-control.js';
-import { createBoardAlerts, spokenChange, tones, preferredAlertVoice } from '../public/board-alerts.js';
+import { createRadioControl } from '../shared/radio-control.js';
+import { createBoardAlerts, spokenChange, tones, preferredAlertVoice } from '../shared/board-alerts.js';
 test('audible announcements name the service and both states; tones reflect the new state', () => {
   assert.equal(
     spokenChange({ name: 'Aspen', from: 'operational', to: 'outage' }),

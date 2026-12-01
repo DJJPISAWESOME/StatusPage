@@ -2,9 +2,9 @@
 // closings (East Bay first, then a statewide count), exploited flaws in software you run (CISA
 // KEV), vendor announcements, then national (NPR) and Rhode Island (WPRI 12) top stories.
 // Service status never becomes breaking news.
-import { relatedServices } from '$legacy/news-desk.js';
-import { closingsSummary, closingText } from '$legacy/closings.js';
-import { boardStatus } from '$legacy/board-status.js';
+import { relatedServices } from '$shared/news-desk.js';
+import { closingsSummary, closingText } from '$shared/closings.js';
+import { boardStatus } from '$shared/board-status.js';
 import { LABELS } from '../format';
 import { kevItems, vendorGroups } from '../news';
 import type { Json } from '../api';

@@ -1,7 +1,7 @@
 // Live network diagnostics measured by this browser (shared logic in public/diagnostics.js),
 // exposed as reactive state. The dashboard samples every 10 seconds while its panel is on
 // screen; the Board every 5 seconds while it is open.
-import { createDiagnostics, type DiagnosticsState } from '$legacy/diagnostics.js';
+import { createDiagnostics, type DiagnosticsState } from '$shared/diagnostics.js';
 
 const EMPTY: DiagnosticsState = {
   samples: [],

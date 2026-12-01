@@ -1,9 +1,9 @@
 // The radio: one <audio id="audio"> element that lives outside the app (index.html), driven by
 // the shared stream-recovery and volume modules. Station, volume and play state are remembered
 // in this browser. After a hot swap the new copy adopts the stream that is still playing.
-import { RadioRecovery } from '$legacy/radio-player.js';
-import { createRadioControl } from '$legacy/radio-control.js';
-import { STATIONS, type Station } from '$legacy/stations.js';
+import { RadioRecovery } from '$shared/radio-player.js';
+import { createRadioControl } from '$shared/radio-control.js';
+import { STATIONS, type Station } from '$shared/stations.js';
 import { api } from '../api';
 import { lifetime } from '../lifetime';
 import { store } from '../storage';

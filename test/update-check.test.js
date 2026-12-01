@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createUpdateCheck } from '../public/update-check.js';
-import { appVersion } from '../scripts/version.mjs';
+import { createUpdateCheck } from '../shared/update-check.js';
 
 const reply = version => async () => new Response(JSON.stringify({ version }), { status: 200 });
 
@@ -53,11 +52,4 @@ test('network errors and bad files are ignored until a real answer arrives', asy
   mode = 'v2';
   await check.check();
   assert.equal(updates, 1);
-});
-
-test('the build version is a stable hash of the app and Worker files', () => {
-  const a = appVersion(),
-    b = appVersion();
-  assert.match(a, /^[0-9a-f]{16}$/);
-  assert.equal(a, b);
 });

@@ -1,7 +1,7 @@
 // What the Network channel says, from networkVerdict() in public/network-board.js:
 // "The network is fine.", "This building is offline.", "Keep an eye on the network."
 import type { Sentence } from './types';
-import type { Row } from '$legacy/network-board.js';
+import type { Row } from '$shared/network-board.js';
 
 export function networkSentence(
   verdict: { tone: string; title: string; detail: string },

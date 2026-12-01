@@ -5,11 +5,11 @@
   issues sits under the sentence; the 7-day Uptime page follows.
 -->
 <script lang="ts">
-  import { layerOf, ago, elapsed } from '$legacy/board-services.js';
-  import { closingsSummary } from '$legacy/closings.js';
-  import { localConditions } from '$legacy/board-weather.js';
-  import { weatherInfo } from '$legacy/weather-icons.js';
-  import type { Row } from '$legacy/network-board.js';
+  import { layerOf, ago, elapsed } from '$shared/board-services.js';
+  import { closingsSummary } from '$shared/closings.js';
+  import { localConditions } from '$shared/board-weather.js';
+  import { weatherInfo } from '$shared/weather-icons.js';
+  import type { Row } from '$shared/network-board.js';
   import { useSignal } from '$lib/signal.svelte';
   import { useFrame } from '$lib/board/frame.svelte';
   import { LABELS, sentence as capital } from '$lib/format';

@@ -1,10 +1,10 @@
-// Type declarations for the plain logic modules shared with the current UI in ../public.
+// Type declarations for the plain logic modules in ../shared (also used by the Worker in ../src).
 // They are deliberately loose: the data comes from JSON APIs whose shapes live in src/ (Worker),
 // and these modules are covered by their own unit tests in test/.
 type Any = any;
 type Fn = (...args: Any[]) => Any;
 
-declare module '$legacy/board-services.js' {
+declare module '$shared/board-services.js' {
   export const SERVICE_ROUNDS: number;
   export const LAYERS: readonly { id: string; name: string; detail: string; ids: string[] }[];
   export const servicePages: Fn;
@@ -18,7 +18,7 @@ declare module '$legacy/board-services.js' {
   export const servicesByLayer: (services: Any[]) => { layer: Any; services: Any[] }[];
   export const elapsed: (value: Any, now?: number) => string | null;
 }
-declare module '$legacy/board-weather.js' {
+declare module '$shared/board-weather.js' {
   export const WARREN: { latitude: number; longitude: number; label: string; timezone: string };
   export const currentHour: (stamp: number, now?: number) => boolean;
   export const localDayIndex: (times?: number[], timezone?: string, now?: number) => number;
@@ -32,7 +32,7 @@ declare module '$legacy/board-weather.js' {
   export const modelDailyHighs: (models?: Any[], timezone?: string, now?: number, days?: number) => Any[];
   export const weekWatch: (daily: Any, timezone?: string) => { day: string; title: string; detail: string }[];
 }
-declare module '$legacy/board-status.js' {
+declare module '$shared/board-status.js' {
   export const boardStatus: (service: Any, now?: number) => string;
   export const boardChanges: (
     previous: Map<string, string> | undefined,
@@ -40,12 +40,12 @@ declare module '$legacy/board-status.js' {
     now?: number
   ) => { next: Map<string, string>; changes: { name: string; from: string; to: string }[] };
 }
-declare module '$legacy/board-sound.js' {
+declare module '$shared/board-sound.js' {
   export const SOUND_SCHEDULE: Any;
   export const breakingMode: (now?: number, schedule?: Any) => 'full' | 'silent';
   export const createBreakingGate: (options?: Any) => { pick(stories?: Any[], now?: number): Any };
 }
-declare module '$legacy/board-alerts.js' {
+declare module '$shared/board-alerts.js' {
   export const tones: Record<string, number[]>;
   export const MOTIF: Any;
   export const STINGS: Any;
@@ -69,7 +69,7 @@ declare module '$legacy/board-alerts.js' {
     onNewscast?: (cast: Any) => void;
   }) => BoardAlerts;
 }
-declare module '$legacy/closings.js' {
+declare module '$shared/closings.js' {
   export const updatedLabel: (text: Any) => string;
   export const kindLabel: (kind: string) => string;
   export const closingText: (entry: Any) => string;
@@ -77,7 +77,7 @@ declare module '$legacy/closings.js' {
   export const closingsSummary: (data: Any) => Any;
   export const newHomeClosings: (data: Any, storage?: Any, key?: string, now?: Date) => Any[];
 }
-declare module '$legacy/news-desk.js' {
+declare module '$shared/news-desk.js' {
   export const DESK: Readonly<Record<string, string>>;
   export const VENDOR_SERVICES: Readonly<Record<string, string[]>>;
   export const relatedServices: (
@@ -88,7 +88,7 @@ declare module '$legacy/news-desk.js' {
   ) => { service: Any; state: string; text: string }[];
   export const daysUntil: (date: string, now?: number) => number | null;
 }
-declare module '$legacy/diagnostics.js' {
+declare module '$shared/diagnostics.js' {
   export const RESOLVERS: readonly Any[];
   export const ENDPOINTS: readonly Any[];
   export const latencyStats: Fn;
@@ -114,7 +114,7 @@ declare module '$legacy/diagnostics.js' {
     readonly state: DiagnosticsState;
   };
 }
-declare module '$legacy/network-report.js' {
+declare module '$shared/network-report.js' {
   export const launchPending: (network: Any) => boolean;
   export const missingPlanned: (network: Any) => number[];
   export const upstreamMatches: Fn;
@@ -132,7 +132,7 @@ declare module '$legacy/network-report.js' {
   export const routeSummary: (report: Any) => { title: string; detail: string } | null;
   export const inNorthAmerica: Fn;
 }
-declare module '$legacy/network-board.js' {
+declare module '$shared/network-board.js' {
   export interface Row {
     label: string;
     detail: string;
@@ -155,12 +155,10 @@ declare module '$legacy/network-board.js' {
   export const timelineReports: (report: Any) => Any[];
   export const launchSteps: (report: Any, network: Any) => Any[];
   export const securitySteps: (security: Any) => Any[];
-}
-declare module '$legacy/network-channel.js' {
   export const feedDiagnostic: (feed: Any) => string;
   export const timelineSection: (report: Any) => { available: boolean; limited: boolean; events: Any[] };
 }
-declare module '$legacy/policy.js' {
+declare module '$shared/policy.js' {
   export const scopeService: (service: Any, ids?: string[]) => Any;
   export const quietHours: (alerts: Any, date?: Date) => boolean;
   export const shouldNotify: (previous: Any, next: Any, alerts: Any, date?: Date) => boolean;
@@ -170,7 +168,7 @@ declare module '$legacy/policy.js' {
     serviceCount: number
   ) => { coverage: number | null; operationalShare: number | null };
 }
-declare module '$legacy/preferences.js' {
+declare module '$shared/preferences.js' {
   export interface Preferences {
     hiddenServices: string[];
     components: Record<string, string[]>;
@@ -192,7 +190,7 @@ declare module '$legacy/preferences.js' {
   export const readPreferences: () => Preferences;
   export const savePreferences: (value: Any) => Preferences;
 }
-declare module '$legacy/radio-player.js' {
+declare module '$shared/radio-player.js' {
   export class RadioRecovery {
     constructor(audio: HTMLAudioElement, onState: (message: string) => void, options?: Any);
     active: boolean;
@@ -201,7 +199,7 @@ declare module '$legacy/radio-player.js' {
     adopt(station: Any): void;
   }
 }
-declare module '$legacy/radio-control.js' {
+declare module '$shared/radio-control.js' {
   export const createRadioControl: (
     audio: HTMLAudioElement,
     options?: Any
@@ -214,7 +212,7 @@ declare module '$legacy/radio-control.js' {
     reset(): void;
   };
 }
-declare module '$legacy/stations.js' {
+declare module '$shared/stations.js' {
   export interface Station {
     id: string;
     name: string;
@@ -225,10 +223,10 @@ declare module '$legacy/stations.js' {
   }
   export const STATIONS: Station[];
 }
-declare module '$legacy/status-snapshot.js' {
+declare module '$shared/status-snapshot.js' {
   export const acceptsSnapshot: (previous: Any, next: Any) => boolean;
 }
-declare module '$legacy/update-check.js' {
+declare module '$shared/update-check.js' {
   export const createUpdateCheck: (options: {
     onUpdate: (version: string) => void;
     fetcher?: Any;
@@ -236,17 +234,15 @@ declare module '$legacy/update-check.js' {
     doc?: Any;
   }) => { start(): void; check(): Promise<void>; stop(): void };
 }
-declare module '$legacy/weather-icons.js' {
+declare module '$shared/weather-icons.js' {
   export const weatherInfo: (value: Any) => { kind: string; label: string };
+  export const aqiLabel: (aqi: number) => string;
 }
-declare module '$legacy/easter-train.js' {
+declare module '$shared/easter-train.js' {
   export const trainCode: (buffer: string) => boolean;
   export const trainCars: (names?: string[]) => string[];
 }
-declare module '$legacy/dashboard-extras.js' {
-  export const aqiLabel: (aqi: number) => string;
-}
-declare module '$legacy/dependencies.js' {
+declare module '$shared/dependencies.js' {
   export const possibleCause: (
     service: Any,
     services?: Any[],
@@ -254,7 +250,7 @@ declare module '$legacy/dependencies.js' {
   ) => { id: string; name: string; title: string; source: string } | null;
   export const causeText: (cause: Any) => string;
 }
-declare module '$legacy/ai-outlook.js' {
+declare module '$shared/ai-outlook.js' {
   export interface ModelDay {
     high: number;
     low: number;

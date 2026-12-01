@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { curateNetworkEvents } from '../public/network-relevance.js';
+import { curateNetworkEvents } from '../shared/network-relevance.js';
 const at = Date.parse('2026-10-01T13:00:00Z'),
   networks = [{ asn: 25710, upstream: [174], neighboursAvailable: true }];
 const event = (id, extra = {}) => ({
@@ -83,7 +83,7 @@ test('regional context is current outage reporting rather than every unrelated r
   assert.equal(p.events[0].relevance, 'Regional outage context');
 });
 test('missing direct source data and unknown upstream topology remain independent coverage failures', async () => {
-  const { buildNetworkReport } = await import('../public/network-report.js');
+  const { buildNetworkReport } = await import('../shared/network-report.js');
   const p = buildNetworkReport(
     [{ asn: 25710, upstream: [], neighboursAvailable: true }],
     [{ kind: 'outages', asn: 0, available: false, events: [] }],
@@ -95,7 +95,7 @@ test('missing direct source data and unknown upstream topology remain independen
   assert.equal(p.northAmerica.events.length, 0);
 });
 test('missing upstream incident-role metadata is unknown coverage rather than reassuring empty results', async () => {
-  const { buildNetworkReport } = await import('../public/network-report.js');
+  const { buildNetworkReport } = await import('../shared/network-report.js');
   const feeds = ['outages', 'leaks', 'hijacks'].map(kind => ({
     asn: 0,
     kind,

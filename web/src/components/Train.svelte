@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { trainCars } from '$legacy/easter-train.js';
+  import { trainCars } from '$shared/easter-train.js';
   import { useSignal } from '$lib/signal.svelte';
   import { trainKeys, whistle } from '$lib/train';
   import { reducedMotion } from '$lib/format';

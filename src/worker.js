@@ -7,16 +7,12 @@ import { addressBlock } from './bgp.js';
 import { runJob } from './jobs.js';
 export { StatusHub } from './hub.js';
 export { Jobs } from './jobs.js';
-export const VERSIONED = /^\/v\/[\w.-]{1,40}\/([a-z0-9-]+\.js)$/;
 const hub = env => env.STATUS_HUB.get(env.STATUS_HUB.idFromName('global-v2'));
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    // Hot swap (public/hot-swap.js): /v/<version>/<module>.js serves the current /<module>.js, so a
-    // page updating in place loads every module afresh. Only reached on an update.
-    const versioned = path.match(VERSIONED);
-    if (versioned) return env.ASSETS.fetch(new Request(new URL(`/${versioned[1]}`, url), request));
+    // Only /api/* reaches the Worker (run_worker_first); this covers local runs without it.
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
       const isHook = path.startsWith('/api/webhooks/');

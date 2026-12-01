@@ -8,11 +8,18 @@
   Missing data is always "unknown", never "ok". Routing detections do not prove customer impact.
 -->
 <script lang="ts">
-  import { WARREN } from '$legacy/board-weather.js';
-  import { asnLabel, launchPending, networkReportState, reportPage } from '$legacy/network-report.js';
-  import { pathHops, timelineDays, launchSteps, ongoing, type Row } from '$legacy/network-board.js';
-  import { feedDiagnostic, timelineSection } from '$legacy/network-channel.js';
-  import type { DiagnosticsState } from '$legacy/diagnostics.js';
+  import { WARREN } from '$shared/board-weather.js';
+  import { asnLabel, launchPending, networkReportState, reportPage } from '$shared/network-report.js';
+  import {
+    pathHops,
+    timelineDays,
+    launchSteps,
+    ongoing,
+    feedDiagnostic,
+    timelineSection,
+    type Row
+  } from '$shared/network-board.js';
+  import type { DiagnosticsState } from '$shared/diagnostics.js';
   import { useSignal } from '$lib/signal.svelte';
   import type { BoardEngine } from '$lib/board/engine.svelte';
   import type { Json } from '$lib/api';

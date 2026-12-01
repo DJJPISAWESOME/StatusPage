@@ -2,7 +2,7 @@
 // details, regional power outages and the 7-day service history. Each keeps the last good answer
 // when a refresh fails and says so, instead of blanking the screen.
 import { api, type Json } from '../api';
-import { WARREN } from '$legacy/board-weather.js';
+import { WARREN } from '$shared/board-weather.js';
 
 export class NewsStore {
   /** null while loading; { error: true } when never loaded; refreshFailed when stale. */

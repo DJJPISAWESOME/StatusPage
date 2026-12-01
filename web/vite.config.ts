@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
-// Vite config for the new Signal UI (Svelte 5). The plain logic modules in ../public stay the
-// single source of truth until cut-over: they are imported through the $legacy alias.
+// Vite config for the Signal UI (Svelte 5). The plain logic modules in ../shared are shared with the
+// Worker (../src) and the root unit tests: the app imports them through the $shared alias.
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { createHash } from 'node:crypto';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const legacy = resolve(here, '../public');
+const shared = resolve(here, '../shared');
 // The synthetic API (scripts/preview.mjs) and the ports Vite itself uses. Overridable so the
 // suite can run beside another copy of Signal on the same machine.
 const API_PORT = Number(process.env.SIGNAL_API_PORT || 4183);
@@ -29,15 +29,15 @@ function csp(): string {
     .trim();
 }
 
-// Legacy modules import './lifetime.js', which wraps the global timers for the old app's hot swap.
-// The new app manages its own lifetime per mount (src/lib/lifetime.ts), so point them there.
+// Shared modules import './lifetime.js', a plain signal for Node. The app manages its own lifetime
+// per mount (src/lib/lifetime.ts), so point them there.
 function lifetimeShim(): Plugin {
   const shim = resolve(here, 'src/lib/lifetime.ts');
   return {
     name: 'signal-lifetime-shim',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (importer?.startsWith(legacy) && /(^|\/)lifetime\.js$/.test(source)) return shim;
+      if (importer?.startsWith(shared) && /(^|\/)lifetime\.js$/.test(source)) return shim;
       return null;
     }
   };
@@ -70,14 +70,14 @@ export default defineConfig({
     // Component tests mount Svelte in jsdom, which needs Svelte's browser build.
     conditions: process.env.VITEST ? ['browser'] : undefined,
     alias: [
-      { find: /^\$legacy\//, replacement: `${legacy}/` },
+      { find: /^\$shared\//, replacement: `${shared}/` },
       { find: /^\$lib\//, replacement: `${resolve(here, 'src/lib')}/` }
     ]
   },
   server: {
     port: Number(process.env.SIGNAL_DEV_PORT || 5183),
     strictPort: true,
-    fs: { allow: [here, legacy] },
+    fs: { allow: [here, shared] },
     proxy: api
   },
   preview: {

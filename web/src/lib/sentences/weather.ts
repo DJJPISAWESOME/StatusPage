@@ -1,5 +1,5 @@
 // What the Weather channel says: "41° and snowing.", with the sky as the field colour.
-import { weatherInfo } from '$legacy/weather-icons.js';
+import { weatherInfo } from '$shared/weather-icons.js';
 import type { Sentence } from './types';
 import type { Json } from '../api';
 

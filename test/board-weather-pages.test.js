@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { restOfDay, modelDailyHighs, weekWatch, localParts } from '../public/board-weather.js';
+import { restOfDay, modelDailyHighs, weekWatch, localParts } from '../shared/board-weather.js';
 
 // Sunday 2026-11-29 12:00 ET = 17:00 UTC
 const now = Date.parse('2026-11-29T17:00:00Z');

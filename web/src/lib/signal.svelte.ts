@@ -1,7 +1,7 @@
 // The app's state in one place, shared through Svelte context. Pages read from here and call its
 // methods; they hold no data logic of their own, so layouts can be redone freely.
 import { getContext, setContext } from 'svelte';
-import { createUpdateCheck } from '$legacy/update-check.js';
+import { createUpdateCheck } from '$shared/update-check.js';
 import { StatusStore, effective } from './stores/status.svelte';
 import { RadioStore } from './stores/radio.svelte';
 import { WeatherStore } from './stores/weather.svelte';

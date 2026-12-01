@@ -8,7 +8,7 @@
 //   News: two pages, 90 seconds each.
 // Progress segments in the header show where the channel is; selecting one jumps there and keeps
 // the channel's overall timer consistent. Everything here is plain state plus a 1-second tick.
-import { servicePageDuration, serviceSlot } from '$legacy/board-services.js';
+import { servicePageDuration, serviceSlot } from '$shared/board-services.js';
 
 export const CHANNEL_MS = 3 * 60_000;
 export const CHANNELS = ['services', 'weather', 'power', 'network', 'news'] as const;

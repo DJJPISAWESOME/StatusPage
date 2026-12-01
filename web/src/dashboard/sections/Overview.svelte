@@ -4,9 +4,8 @@
   in the band (Band.svelte).
 -->
 <script lang="ts">
-  import { closingsSummary } from '$legacy/closings.js';
-  import { aqiLabel } from '$legacy/dashboard-extras.js';
-  import { weatherInfo } from '$legacy/weather-icons.js';
+  import { closingsSummary } from '$shared/closings.js';
+  import { aqiLabel, weatherInfo } from '$shared/weather-icons.js';
   import { useSignal } from '$lib/signal.svelte';
   import { age, num } from '$lib/format';
   import { kevItems, vendorGroups } from '$lib/news';

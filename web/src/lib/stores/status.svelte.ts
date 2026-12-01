@@ -2,9 +2,9 @@
 // this viewer's preferences (hidden services, chosen components), plus opt-in browser
 // notifications. Falls back to polling once a minute while the socket is down, and the local
 // preview (which has no WebSocket) answers /api/live with 503, which lands here as a close.
-import { acceptsSnapshot } from '$legacy/status-snapshot.js';
-import { scopeService, shouldNotify } from '$legacy/policy.js';
-import { readPreferences, savePreferences, type Preferences } from '$legacy/preferences.js';
+import { acceptsSnapshot } from '$shared/status-snapshot.js';
+import { scopeService, shouldNotify } from '$shared/policy.js';
+import { readPreferences, savePreferences, type Preferences } from '$shared/preferences.js';
 import { api, type Json } from '../api';
 import { lifetime } from '../lifetime';
 import { LABELS } from '../format';

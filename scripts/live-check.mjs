@@ -1,7 +1,7 @@
 import { SERVICES } from '../src/catalog.js';
 import { collectService } from '../src/providers.js';
 import { weather } from '../src/weather.js';
-import { STATIONS } from '../public/stations.js';
+import { STATIONS } from '../shared/stations.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 const report = { checkedAt: new Date().toISOString(), services: [], weather: {}, radio: [] };
 let index = 0;

@@ -1,21 +1,29 @@
-import { readdirSync, readFileSync } from 'node:fs';
+// Build checks for the Worker, the shared modules and the scripts. The web app is built by its own
+// toolchain first (npm run build:web); its build writes web/dist, including web/dist/version.json.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { SERVICES } from '../src/catalog.js';
-import { writeVersion } from './version.mjs';
-for (const dir of ['src', 'public', 'scripts'])
+for (const dir of ['src', 'shared', 'scripts', 'functions/api'])
   for (const file of readdirSync(dir))
     if (/\.(m?js)$/.test(file)) execFileSync(process.execPath, ['--check', `${dir}/${file}`]);
 if (new Set(SERVICES.map(x => x.id)).size !== SERVICES.length) throw new Error('Duplicate service ID');
 for (const s of SERVICES)
   if (!s.url.startsWith('https://') || !s.homepage.startsWith('https://'))
     throw new Error('Insecure provider URL');
-const app = readFileSync('public/app.js', 'utf8'),
-  html = readFileSync('public/index.html', 'utf8');
-for (const [, id] of app.matchAll(/\$\('([^']+)'\)/g))
-  if (!html.includes(`id="${id}"`) && id !== 'mobile-theme') throw new Error(`Missing element ${id}`);
-for (const file of ['public/index.html', 'public/app.js', 'src/catalog.js'])
-  if (/mbta/i.test(readFileSync(file, 'utf8'))) throw new Error('Transit integration remains');
-const version = writeVersion();
+if (/mbta/i.test(readFileSync('src/catalog.js', 'utf8'))) throw new Error('Transit integration remains');
+// What Cloudflare serves: the built app with its headers, Pages routing and version file.
+for (const file of [
+  'index.html',
+  '_headers',
+  '_routes.json',
+  'version.json',
+  'sw.js',
+  'icon.svg',
+  'help.html'
+])
+  if (!existsSync(`web/dist/${file}`)) throw new Error(`web/dist/${file} is missing: run npm run build:web`);
+const { version } = JSON.parse(readFileSync('web/dist/version.json', 'utf8'));
+if (!/^[0-9a-f]{16}$/.test(version)) throw new Error('web/dist/version.json has no version');
 console.log(
-  `Build checks passed: ${SERVICES.length} services, static assets and Worker modules valid. Version ${version}.`
+  `Build checks passed: ${SERVICES.length} services, web app and Worker modules valid. Version ${version}.`
 );

@@ -5,7 +5,7 @@
   public/network-board.js; the reports themselves are listed as text below the chart.
 -->
 <script lang="ts">
-  import { timelineLanes, WINDOW } from '$legacy/network-board.js';
+  import { timelineLanes, WINDOW } from '$shared/network-board.js';
   import Chart from './Chart.svelte';
   import type { Tokens } from '$lib/charts';
   import type { Json } from '$lib/api';

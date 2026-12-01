@@ -1,6 +1,6 @@
 // How news stories are described on the dashboard and the Board.
-import { DESK } from '$legacy/news-desk.js';
-import { ago } from '$legacy/board-services.js';
+import { DESK } from '$shared/news-desk.js';
+import { ago } from '$shared/board-services.js';
 import { storyAge } from './format';
 import type { Json } from './api';
 

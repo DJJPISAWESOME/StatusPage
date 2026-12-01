@@ -5,9 +5,9 @@
   Then National & Rhode Island, East Bay first. Breaking news never comes from service status.
 -->
 <script lang="ts">
-  import { relatedServices } from '$legacy/news-desk.js';
-  import { WARREN } from '$legacy/board-weather.js';
-  import { boardStatus } from '$legacy/board-status.js';
+  import { relatedServices } from '$shared/news-desk.js';
+  import { WARREN } from '$shared/board-weather.js';
+  import { boardStatus } from '$shared/board-status.js';
   import { useSignal } from '$lib/signal.svelte';
   import { useFrame } from '$lib/board/frame.svelte';
   import { LABELS } from '$lib/format';

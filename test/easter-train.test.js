@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trainCode, trainCars } from '../public/easter-train.js';
+import { trainCode, trainCars } from '../shared/easter-train.js';
 
 test('typing train or choo calls the train', () => {
   assert.equal(trainCode('xxtrain'), true);

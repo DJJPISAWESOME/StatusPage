@@ -350,6 +350,31 @@ export function timelineReports(report) {
   );
 }
 
+/** A combined section for the timeline's report list and its empty states. */
+export function timelineSection(report) {
+  return {
+    available: !!report?.upstream?.available && !!report?.northAmerica?.available,
+    limited: !!report?.upstream?.limited || !!report?.northAmerica?.limited,
+    events: timelineReports(report)
+  };
+}
+
+/** Why a network feed is unavailable, in words. */
+export function feedDiagnostic(feed) {
+  if (!feed) return 'Missing feed';
+  const reasons = {
+    http_401: 'Authentication rejected (401)',
+    http_403: 'Access denied (403)',
+    http_429: 'Rate limited (429)',
+    timeout: 'Source timed out',
+    invalid_response: 'Invalid source response',
+    response_too_large: 'Source response too large',
+    request_failed: 'Source request failed',
+    worker_request_limit: 'Worker request budget exceeded'
+  };
+  return reasons[feed.detail] || feed.reason || 'Unavailable';
+}
+
 /** Launch control: the steps a pending network goes through, ticked from live data. */
 /**
  * Routing security from /api/routing-security: route authorizations (RPKI ROAs) and routing

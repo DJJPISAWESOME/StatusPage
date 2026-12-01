@@ -4,8 +4,8 @@
   sentence gives the week in one line. A table with the same numbers is there for screen readers.
 -->
 <script lang="ts">
-  import { servicesByLayer } from '$legacy/board-services.js';
-  import { WARREN } from '$legacy/board-weather.js';
+  import { servicesByLayer } from '$shared/board-services.js';
+  import { WARREN } from '$shared/board-weather.js';
   import { useSignal } from '$lib/signal.svelte';
   import { dailyUptime, weekBar } from '$lib/uptime';
   import type { Json } from '$lib/api';

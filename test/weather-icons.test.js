@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weatherInfo } from '../public/weather-icons.js';
+import { weatherInfo } from '../shared/weather-icons.js';
 test('WMO icon mapping distinguishes clouds, freezing rain, snow, storms and missing data', () => {
   for (const [code, kind] of [
     [0, 'sun'],

@@ -4,7 +4,7 @@
   models' mean). Days where the models split are marked under the axis.
 -->
 <script lang="ts">
-  import type { OutlookRow } from '$legacy/ai-outlook.js';
+  import type { OutlookRow } from '$shared/ai-outlook.js';
   import Chart from './Chart.svelte';
   import type { Tokens } from '$lib/charts';
 
