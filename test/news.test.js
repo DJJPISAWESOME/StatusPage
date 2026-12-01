@@ -134,3 +134,21 @@ test('air quality is optional', async () => {
   assert.equal(forecast.air.available, false);
   assert.equal(forecast.conditions.current.temperature_2m, 50);
 });
+
+test('Chrome Releases keeps the channels a school runs', async () => {
+  const { FEEDS } = await import('../src/news.js');
+  const only = FEEDS.find(f => f.id === 'chrome').only;
+  for (const title of [
+    'Stable Channel Update for Desktop',
+    'Stable Channel Update for ChromeOS / ChromeOS Flex',
+    'Extended Stable Update for Desktop',
+    'Long Term Support Channel Update for ChromeOS'
+  ])
+    assert.match(title, only);
+  for (const title of [
+    'Early Stable Update for Desktop',
+    'Chrome Beta for Desktop Update',
+    'Chrome for Android Update'
+  ])
+    assert.doesNotMatch(title, only);
+});

@@ -81,7 +81,7 @@ Channels rotate every three minutes. Select a channel name to jump to it. **Next
 News comes from 16 public feeds in three desks (`FEEDS` in `src/news.js`). The server refreshes them every 3 minutes and the board checks every 2, so a breaking story reaches the screen within about five minutes of publication.
 
 - **Vendor & security:** official feeds from the vendors Signal watches, tagged with their vendor so the page can show that vendor's status alongside:
-  - Google Workspace Updates and Chrome Releases (only "Stable Channel Update" posts),
+  - Google Workspace Updates and Chrome Releases (chromereleases.googleblog.com, read through its FeedBurner feed: Stable for Desktop and ChromeOS, Extended Stable and ChromeOS Long-Term Support; not Early Stable, Beta, Dev or mobile),
   - Apple Developer releases,
   - Cisco Security Advisories (only Meraki, Duo, Webex, Secure Client/AnyConnect, Umbrella, Catalyst and IOS XE),
   - the Cloudflare Blog (incident write-ups and threat analysis),

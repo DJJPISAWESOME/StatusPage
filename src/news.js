@@ -45,7 +45,9 @@ export const FEEDS = [
     url: 'https://feeds.feedburner.com/GoogleChromeReleases',
     category: 'updates',
     vendor: 'Google',
-    only: /\bStable Channel Update\b/i
+    // Channels a school runs: Stable (Desktop and ChromeOS), Extended Stable, and ChromeOS
+    // Long-Term Support. Early Stable, Beta, Dev and the mobile apps are left out.
+    only: /\b(?:Stable Channel Update|Extended Stable Update|Long Term Support Channel Update)\b/i
   },
   {
     id: 'apple',

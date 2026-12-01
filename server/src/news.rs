@@ -129,7 +129,10 @@ pub static FEEDS: &[NewsFeed] = &[
         "https://feeds.feedburner.com/GoogleChromeReleases",
         "updates",
         "Google",
-        Some(r"\bStable Channel Update\b"),
+        // Stable (Desktop and ChromeOS), Extended Stable and ChromeOS Long-Term Support only.
+        Some(
+            r"\b(?:Stable Channel Update|Extended Stable Update|Long Term Support Channel Update)\b",
+        ),
     ),
     official(
         "apple",
