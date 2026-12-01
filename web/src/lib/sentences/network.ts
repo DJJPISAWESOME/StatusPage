@@ -1,4 +1,4 @@
-// What the Network channel says, from networkVerdict() in public/network-board.js:
+// What the Network channel says, from networkVerdict() in shared/network-board.js:
 // "The network is fine.", "This building is offline.", "Keep an eye on the network."
 import type { Sentence } from './types';
 import type { Row } from '$shared/network-board.js';

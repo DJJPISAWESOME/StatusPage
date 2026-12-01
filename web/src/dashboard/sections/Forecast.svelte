@@ -37,7 +37,7 @@
       .slice(0, 12)
   );
   const delta = $derived(forecast ? disagreement(forecast.models) : null);
-  // The AI outlook for the days ahead, with plain-language lines (public/ai-outlook.js).
+  // The AI outlook for the days ahead, with plain-language lines (shared/ai-outlook.js).
   const outlook = $derived(modelDays(forecast?.models || [], tz));
   const lines = $derived(outlookSummary(outlook, Date.now(), 5));
   const time = (s: unknown) =>

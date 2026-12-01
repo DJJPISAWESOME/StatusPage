@@ -1,5 +1,5 @@
 <!--
-  The AI models' days ahead (up to 15, from public/ai-outlook.js): each model's daily high as a
+  The AI models' days ahead (up to 15, from shared/ai-outlook.js): each model's daily high as a
   line (ink, then muted colours, with different dashes), and rain and snow as soft bars (the
   models' mean). Days where the models split are marked under the axis.
 -->

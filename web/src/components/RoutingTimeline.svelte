@@ -2,7 +2,7 @@
   Seven days of Cloudflare Radar reports as lanes: each of our networks, our upstreams, and North
   America. Outages are bars from start to end (or now, while open); route leaks and possible
   hijacks are diamonds at first detection. Lane geometry comes from timelineLanes() in
-  public/network-board.js; the reports themselves are listed as text below the chart.
+  shared/network-board.js; the reports themselves are listed as text below the chart.
 -->
 <script lang="ts">
   import { timelineLanes, WINDOW } from '$shared/network-board.js';

@@ -1,5 +1,5 @@
 // Network alert for the Board: when the Network channel's verdict (networkVerdict in
-// public/network-board.js) has been "bad" for three minutes straight, the Board plays a tone and
+// shared/network-board.js) has been "bad" for three minutes straight, the Board plays a tone and
 // speaks it once; when it recovers after that, it says so once. It never repeats while the
 // network stays bad, and a short blip under three minutes says nothing at all.
 export const HOLD_MS = 3 * 60000;

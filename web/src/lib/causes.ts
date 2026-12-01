@@ -1,6 +1,6 @@
 // "Possible cause": a troubled app whose cloud (its `runsOn`, from the server catalog) has an
 // active incident on its status page, or a network disruption seen by Cloudflare Radar
-// (/api/cloud-health). The rule is public/dependencies.js; it is a hint, never a diagnosis.
+// (/api/cloud-health). The rule is shared/dependencies.js; it is a hint, never a diagnosis.
 import { possibleCause, causeText as sharedText } from '$shared/dependencies.js';
 import type { Json } from './api';
 

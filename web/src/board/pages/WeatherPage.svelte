@@ -70,7 +70,7 @@
   });
   const start = $derived(hour * 3600);
   const series = $derived(modelSeries(forecast?.models || [], start));
-  // The AI outlook: each model's days ahead and plain-language lines (public/ai-outlook.js).
+  // The AI outlook: each model's days ahead and plain-language lines (shared/ai-outlook.js).
   const outlook = $derived(modelDays(forecast?.models || [], tz, now));
   const summaryLines = $derived(outlookSummary(outlook, now));
   const week = $derived.by(() => {

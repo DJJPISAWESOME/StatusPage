@@ -1,4 +1,4 @@
-<!-- Local SVG weather artwork (no icon font or emoji), the same drawing as public/weather-icons.js. -->
+<!-- Local SVG weather artwork (no icon font or emoji); weatherInfo() in shared/weather-icons.js names the kind. -->
 <script lang="ts">
   import { weatherInfo } from '$shared/weather-icons.js';
   let { code, size = 96 }: { code: unknown; size?: number } = $props();

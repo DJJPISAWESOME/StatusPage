@@ -1,5 +1,5 @@
 // What the Services channel and the dashboard band say, from boardSummary() in
-// public/board-services.js. Outages lead ("Google Workspace is down."), slow services follow in
+// shared/board-services.js. Outages lead ("Google Workspace is down."), slow services follow in
 // the detail ("Clever and Zoom are slow."), and a possible cause is named when the snapshot
 // links one ("Likely cause: AWS is having trouble — …").
 import type { CauseOf } from '../causes';

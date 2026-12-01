@@ -1,6 +1,6 @@
 // The train Easter egg's non-visual parts: the trigger (typing "train" or "choo", or five clicks on
 // the logo) and the synthesized whistle. The word matching and freight cars come from
-// public/easter-train.js; the drawing is components/Train.svelte.
+// shared/easter-train.js; the drawing is components/Train.svelte.
 import { trainCode } from '$shared/easter-train.js';
 
 /** Tracks typed letters outside text fields; calls `run` when a trigger word is typed. */
