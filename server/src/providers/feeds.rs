@@ -1,4 +1,4 @@
-//! Status feeds (RSS/Atom): Azure, IBM Cloud and Fastly each publish differently.
+//! Status feeds (RSS/Atom): Azure, IBM Cloud, Fastly and Webex each publish differently.
 
 use super::catalog::Service;
 use super::home_link;
@@ -154,21 +154,84 @@ pub fn fastly(service: &Service, raw: &str, now: i64) -> Result<Parsed> {
     })
 }
 
-/// A generic update feed describes changes, not a complete health snapshot.
-pub fn generic(raw: &str) -> Result<Parsed> {
+static WEBEX_STAGE: LazyLock<Regex> = LazyLock::new(|| {
+    js(
+        r"\b(investigating|identified|monitoring|resolved|scheduled|in progress|completed|update)\s+-\s",
+        true,
+    )
+});
+static WEBEX_REGIONS: LazyLock<Regex> = LazyLock::new(|| {
+    js(
+        r"Regions:\s*(.+?)\s+(?:Change #|Affected|\w+(?: \w+)? - )",
+        true,
+    )
+});
+static WEBEX_US: LazyLock<Regex> = LazyLock::new(|| {
+    js(
+        r"\b(?:AMER|Americas|North America|NA|US|USA|United States|Global|All Regions?)\b",
+        true,
+    )
+});
+static CALLING: LazyLock<Regex> = LazyLock::new(|| js(r"\bCalling\b", true));
+
+/// Webex's incidents.rss lists only open incidents and maintenance (it is empty when all is
+/// well). Each description starts with the affected regions, then the newest update as
+/// "<status> - <text>". Webex Calling, the phone system, is the component that matters most.
+pub fn webex(service: &Service, raw: &str) -> Result<Parsed> {
+    let mut incidents = Vec::new();
+    let mut notices = Vec::new();
+    let mut upcoming = Vec::new();
+    for item in parse_feed(raw)? {
+        let stage = WEBEX_STAGE
+            .captures(&item.body)
+            .map(|c| c[1].to_lowercase())
+            .unwrap_or_else(|| "investigating".into());
+        if stage == "resolved" || stage == "completed" {
+            continue;
+        }
+        let regions = WEBEX_REGIONS
+            .captures(&item.body)
+            .map(|c| c[1].trim().to_string())
+            .unwrap_or_default();
+        let calling = CALLING.is_match(&format!("{} {}", item.title, item.body));
+        let maintenance = item.title.to_lowercase().contains("maintenance")
+            || stage == "scheduled"
+            || stage == "in progress";
+        let mut entry = if maintenance {
+            incident(&item, service, Status::Maintenance, "maintenance")
+        } else {
+            incident(&item, service, Status::Degraded, "incident")
+        };
+        entry.status = Some(stage.clone());
+        if calling {
+            entry.components = vec!["Webex Calling".into()];
+            entry.component_count = 1;
+        }
+        entry.region = Some(regions.clone()).filter(|r| !r.is_empty());
+        if !regions.is_empty() && !WEBEX_US.is_match(&regions) {
+            let body: String = item.body.chars().take(380).collect();
+            notices.push(Notice::region(
+                item.title.clone(),
+                format!("{regions}: {body}"),
+                entry.url.clone(),
+            ));
+        } else if stage == "scheduled" {
+            upcoming.push(entry);
+        } else {
+            incidents.push(entry);
+        }
+    }
+    // Calling first: it is the phone system.
+    incidents.sort_by_key(|x| std::cmp::Reverse(x.component_count));
     Ok(Parsed {
-        status: Status::Unknown,
-        note: Some("Update feed only; open the provider page for current health.".into()),
-        incidents: parse_feed(raw)?
-            .into_iter()
-            .take(6)
-            .map(|x| Incident {
-                title: x.title,
-                body: x.body,
-                updated_at: x.at,
-                ..Incident::default()
-            })
-            .collect(),
+        status: if incidents.is_empty() {
+            Status::Operational
+        } else {
+            worst(incidents.iter().filter_map(|x| x.impact))
+        },
+        incidents: incidents.into_iter().take(8).collect(),
+        notices: notices.into_iter().take(6).collect(),
+        upcoming: upcoming.into_iter().take(5).collect(),
         ..Parsed::default()
     })
 }
@@ -176,7 +239,7 @@ pub fn generic(raw: &str) -> Result<Parsed> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::catalog::{Parser, service};
+    use crate::providers::catalog::service;
     use crate::providers::parse_provider;
 
     const NOW: i64 = 1_795_968_000_000; // 2026-11-29T16:00:00Z
@@ -240,19 +303,24 @@ mod tests {
     }
 
     #[test]
-    fn generic_feeds_never_assert_health() {
-        let svc = Service {
-            parser: Parser::Rss,
-            ..service("azure").unwrap().clone()
+    fn webex_lists_open_us_incidents_with_calling_first() {
+        let item = |title: &str, body: &str| {
+            format!(
+                "<item><title>{title}</title><description>{body}</description><pubDate>Sun, 29 Nov 2026 15:30:00 +0000</pubDate></item>"
+            )
         };
-        let d = parse_provider(
-            &svc,
-            "<rss><channel><item><title>Resolved issue</title><description>Fixed</description></item></channel></rss>",
-            NOW,
-        )
-        .unwrap();
-        assert_eq!(d.status, Status::Unknown);
-        assert_eq!(d.incidents[0].title, "Resolved issue");
-        assert!(parse_provider(&svc, "<rss><item></rss>", NOW).is_err());
+        let feed = rss(&[
+            item("Meetings join delays", "&lt;strong&gt;Regions:&lt;/strong&gt; AMER &lt;br /&gt;Change #: X &lt;strong&gt;investigating&lt;/strong&gt; - Looking into it"),
+            item("Webex Calling outage", "Regions: AMER, EMEA Change #: Y identified - Calls fail"),
+            item("Calling maintenance", "Regions: APAC Change #: Z scheduled - Planned work"),
+            item("Old issue", "Regions: AMER Change #: W resolved - Fixed"),
+        ].concat());
+        let result = parse("webex", &feed);
+        assert_eq!(result.status, Status::Degraded);
+        assert_eq!(result.incidents.len(), 2);
+        assert_eq!(result.incidents[0].components, ["Webex Calling"]);
+        assert_eq!(result.incidents[0].status.as_deref(), Some("identified"));
+        assert_eq!(result.notices.len(), 1);
+        assert_eq!(parse("webex", &rss("")).status, Status::Operational);
     }
 }

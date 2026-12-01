@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SERVICES } from '../src/catalog.js';
 import { coordinates, readLimited, upstream, verifyHmac, equalSecret } from '../src/security.js';
-import { parseProvider, collectService } from '../src/providers.js';
+import { parseProvider, parseFeed, collectService } from '../src/providers.js';
 import { visitorLocation, weather } from '../src/weather.js';
 import worker from '../src/worker.js';
 import { mergeResult, StatusHub } from '../src/hub.js';
@@ -116,22 +116,37 @@ test('all custom JSON provider adapters handle healthy and active states', () =>
   );
   assert.equal(parse('statusio', { result: { status_overall: { status_code: 100 } } }).status, 'operational');
   assert.equal(parse('statusio', { result: { status_overall: { status_code: 300 } } }).status, 'degraded');
-  assert.equal(
-    parse('statusio-html', '<div id="statusbar_text">All Systems Operational</div>').status,
-    'operational'
-  );
-  assert.throws(() => parse('statusio-html', '<html>Access denied</html>'));
+  assert.throws(() => parse('statusio', '<html>Access denied</html>'));
 });
-test('RSS is a feed, never a health assertion; malicious and broken XML rejected', () => {
-  const d = parse(
-    'rss',
+test('feeds parse; malicious and broken XML rejected', () => {
+  const d = parseFeed(
     '<rss><channel><item><title>Resolved issue</title><description>Fixed</description></item></channel></rss>'
   );
-  assert.equal(d.status, 'unknown');
-  assert.equal(d.incidents[0].title, 'Resolved issue');
-  assert.equal(parse('rss', '<rss><channel></channel></rss>').status, 'unknown');
-  assert.throws(() => parse('rss', '<!DOCTYPE x [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss>&x;</rss>'));
-  assert.throws(() => parse('rss', '<rss><item></rss>'));
+  assert.equal(d[0].title, 'Resolved issue');
+  assert.deepEqual(parseFeed('<rss><channel></channel></rss>'), []);
+  assert.throws(() => parseFeed('<!DOCTYPE x [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss>&x;</rss>'));
+  assert.throws(() => parseFeed('<rss><item></rss>'));
+});
+test('Apple entries keep only the school components', () => {
+  const apple = SERVICES.find(s => s.id === 'apple-services');
+  const feed = names => ({
+    services: names.map(serviceName => ({ serviceName, events: [{ eventStatus: 'ongoing' }] }))
+  });
+  assert.equal(parseProvider(apple, JSON.stringify(feed(['Apple Music', 'Wallet']))).status, 'operational');
+  const school = parseProvider(apple, JSON.stringify(feed(['Apple Music', 'Apple School Manager'])));
+  assert.equal(school.status, 'degraded');
+  assert.deepEqual(
+    school.incidents.map(x => x.title),
+    ['Apple School Manager']
+  );
+  const developer = SERVICES.find(s => s.id === 'apple-developer');
+  assert.deepEqual(
+    parseProvider(
+      developer,
+      JSON.stringify(feed(['App Store Connect', 'APNS', 'Device Enrollment Program']))
+    ).incidents.map(x => x.title),
+    ['APNS', 'Device Enrollment Program']
+  );
 });
 test('response cap counts actual bytes even without Content-Length', async () => {
   const body = new ReadableStream({
@@ -261,12 +276,21 @@ test('weather models fail independently; official alerts failure is explicit', a
   const mock = async url => {
     const u = new URL(url);
     if (u.hostname === 'api.weather.gov') return new Response('down', { status: 503 });
-    if (u.searchParams.get('models') === 'ncep_aigfs025') return new Response('down', { status: 503 });
-    if (u.searchParams.has('models'))
+    // One request for both models; AIGFS has no values this run.
+    if (u.searchParams.has('models')) {
+      assert.equal(u.searchParams.get('models'), 'ecmwf_aifs025_single,ncep_aigfs025');
+      assert.equal(u.searchParams.get('forecast_days'), '16');
       return Response.json({
-        hourly: { time: [1800000000], temperature_2m: [63], wind_speed_10m: [8] },
+        hourly: {
+          time: [1800000000],
+          temperature_2m_ecmwf_aifs025_single: [63],
+          snowfall_ecmwf_aifs025_single: [0.4],
+          temperature_2m_ncep_aigfs025: [null]
+        },
+        hourly_units: { snowfall_ecmwf_aifs025_single: 'inch' },
         timezone: 'America/New_York'
       });
+    }
     return Response.json({
       current: { temperature_2m: 64 },
       daily: { time: [] },
@@ -275,6 +299,8 @@ test('weather models fail independently; official alerts failure is explicit', a
   };
   const d = await weather({ latitude: 41.82, longitude: -71.41 }, {}, mock, null);
   assert.equal(d.models[0].available, true);
+  assert.deepEqual(d.models[0].hourly.snowfall, [0.4]);
+  assert.equal(d.models[0].units.snowfall, 'inch');
   assert.equal(d.models[1].available, false);
   assert.equal(d.alerts.available, false);
   assert.equal(d.conditions.current.temperature_2m, 64);
@@ -300,7 +326,14 @@ test('shared weather cache keys separate coordinates and preserve fetch time', a
           : url.includes('air-quality')
             ? { current: { us_aqi: 30 } }
             : url.includes('models=')
-              ? { hourly: { time: [1800000000], temperature_2m: [60] }, timezone: 'America/New_York' }
+              ? {
+                  hourly: {
+                    time: [1800000000],
+                    temperature_2m_ecmwf_aifs025_single: [60],
+                    temperature_2m_ncep_aigfs025: [61]
+                  },
+                  timezone: 'America/New_York'
+                }
               : { current: { temperature_2m: 61 } }
     );
   };
@@ -310,7 +343,7 @@ test('shared weather cache keys separate coordinates and preserve fetch time', a
   assert.equal(calls, first);
   assert.equal(a.models[0].fetchedAt, b.models[0].fetchedAt);
   await weather({ latitude: 40.71, longitude: -74 }, {}, mock, cache);
-  assert.equal(calls, first + 5); // Model metadata is shared across coordinates.
+  assert.equal(calls, first + 4); // One models request; metadata is shared across coordinates.
 });
 test('replay receipts persist and invalidate only known service after authenticated ingress', async () => {
   const calls = [];

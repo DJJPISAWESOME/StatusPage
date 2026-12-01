@@ -12,6 +12,7 @@
 pub mod app;
 pub mod cache;
 pub mod closings;
+pub mod cloud_health;
 pub mod config;
 pub mod error;
 pub mod feed;
@@ -20,6 +21,7 @@ pub mod http;
 pub mod hub;
 pub mod jobs;
 pub mod json;
+pub mod kev;
 pub mod network;
 pub mod news;
 pub mod pattern;

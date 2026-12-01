@@ -267,7 +267,13 @@ impl Hub {
                 })
                 .collect()
         };
-        let results = collect_services(&selected, &self.http, self.config.status.concurrency).await;
+        let results = collect_services(
+            &selected,
+            &self.http,
+            self.config.status.concurrency,
+            &self.secrets,
+        )
+        .await;
 
         let mut observations = Vec::new();
         let serialized = {
@@ -467,6 +473,10 @@ fn snapshot_of(state: &HubState, hooks: &HashSet<String>) -> Value {
             entry.insert("name".into(), json!(s.name));
             entry.insert("category".into(), json!(s.category));
             entry.insert("homepage".into(), json!(s.homepage));
+            if !s.runs_on.is_empty() {
+                entry.insert("runsOn".into(), json!(s.runs_on));
+                entry.insert("runsOnSource".into(), json!(s.runs_on_source));
+            }
             entry.insert("status".into(), json!("unknown"));
             entry.insert("incidents".into(), json!([]));
             let known = state.services.get(s.id);
@@ -615,7 +625,7 @@ mod tests {
     fn snapshot_lists_every_service_with_defaults() {
         let snapshot = snapshot_of(&HubState::default(), &HashSet::new());
         let services = snapshot["services"].as_array().unwrap();
-        assert_eq!(services.len(), 32);
+        assert_eq!(services.len(), 34);
         assert_eq!(services[0]["status"], "unknown");
         assert_eq!(services[0]["mode"], "scheduled");
         assert_eq!(services[0]["staleAfterMs"], 720000);

@@ -161,6 +161,14 @@ pub fn apple(service: &Service, d: &Value, now: i64) -> Result<Parsed> {
     let mut notices = Vec::new();
     let mut upcoming = Vec::new();
     for x in services {
+        // Only the components a school district depends on count, when the service lists them.
+        if !service.only_components.is_empty()
+            && !service
+                .only_components
+                .contains(&string(&x["serviceName"]).trim())
+        {
+            continue;
+        }
         let events = list(&x["events"]);
         for event in &events {
             let start = number(&event["epochStartDate"]).unwrap_or(f64::NAN);
@@ -598,53 +606,6 @@ pub fn aws(service: &Service, d: &Value) -> Result<Parsed> {
     })
 }
 
-static STATUSBAR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)id=["']statusbar_text["'][^>]*>([^<]+)"#).unwrap());
-
-/// A Status.io page without an API (i-Ready): the banner text is the only signal.
-pub fn statusio_html(service: &Service, raw: &str) -> Result<Parsed> {
-    let label = STATUSBAR
-        .captures(raw)
-        .map(|c| c[1].trim().to_lowercase())
-        .filter(|l| !l.is_empty())
-        .ok_or_else(|| Error::invalid("Status.io HTML changed"))?;
-    let state = if label == "all systems operational" {
-        Status::Operational
-    } else if label.contains("maintenance") {
-        Status::Maintenance
-    } else if label.contains("degraded") || label.contains("partial") {
-        Status::Degraded
-    } else if ["outage", "critical", "down"]
-        .iter()
-        .any(|w| label.contains(w))
-    {
-        Status::Outage
-    } else {
-        Status::Unknown
-    };
-    let incidents = if state == Status::Operational {
-        Vec::new()
-    } else {
-        vec![Incident {
-            kind: Some("incident".into()),
-            title: text(&label, 1500),
-            body: "The provider page shows this banner. Open it for details.".into(),
-            impact: Some(if state == Status::Unknown {
-                Status::Degraded
-            } else {
-                state
-            }),
-            url: home_link(service),
-            ..Incident::default()
-        }]
-    };
-    Ok(Parsed {
-        status: state,
-        incidents,
-        ..Parsed::default()
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use crate::providers::catalog::service;
@@ -701,7 +662,7 @@ mod tests {
         assert_eq!(
             parse(
                 "apple-services",
-                r#"{"services":[{"serviceName":"iCloud","events":[{"eventStatus":"ongoing"}]}]}"#
+                r#"{"services":[{"serviceName":"iCloud Drive","events":[{"eventStatus":"ongoing"}]}]}"#
             )
             .unwrap()
             .status,
@@ -743,7 +704,7 @@ mod tests {
         assert_eq!(
             parse(
                 "i-ready",
-                r#"<div id="statusbar_text">All Systems Operational</div>"#
+                r#"{"result":{"status_overall":{"status_code":100}}}"#
             )
             .unwrap()
             .status,
@@ -777,13 +738,48 @@ mod tests {
     #[test]
     fn apple_scheduled_events_are_upcoming_and_foreign_events_are_notices() {
         let feed = json!({"services": [
-            {"serviceName": "iCloud Mail", "events": [{"eventStatus": "upcoming", "statusType": "Maintenance", "epochStartDate": NOW + 86_400_000, "message": "Scheduled maintenance"}]},
-            {"serviceName": "App Store", "events": [{"eventStatus": "ongoing", "statusType": "Issue", "epochStartDate": NOW - 3_600_000, "message": "Some users may be affected", "usersAffected": "Users in China mainland"}]}
+            {"serviceName": "iCloud Drive", "events": [{"eventStatus": "upcoming", "statusType": "Maintenance", "epochStartDate": NOW + 86_400_000, "message": "Scheduled maintenance"}]},
+            {"serviceName": "Apple School Manager", "events": [{"eventStatus": "ongoing", "statusType": "Issue", "epochStartDate": NOW - 3_600_000, "message": "Some users may be affected", "usersAffected": "Users in China mainland"}]}
         ]});
         let result = parse("apple-services", &format!("jsonCallback({feed});")).unwrap();
         assert_eq!(result.status, Status::Operational);
-        assert_eq!(result.upcoming[0].title, "iCloud Mail");
-        assert_eq!(result.notices[0].title, "App Store");
+        assert_eq!(result.upcoming[0].title, "iCloud Drive");
+        assert_eq!(result.notices[0].title, "Apple School Manager");
+    }
+
+    #[test]
+    fn apple_keeps_only_school_components() {
+        let feed = |names: &[&str]| {
+            let services: Vec<_> = names
+                .iter()
+                .map(|n| json!({"serviceName": n, "events": [{"eventStatus": "ongoing"}]}))
+                .collect();
+            json!({ "services": services }).to_string()
+        };
+        assert_eq!(
+            parse("apple-services", &feed(&["Apple Music", "Wallet"]))
+                .unwrap()
+                .status,
+            Status::Operational
+        );
+        let school = parse(
+            "apple-services",
+            &feed(&["Apple Music", "Apple School Manager"]),
+        )
+        .unwrap();
+        assert_eq!(school.status, Status::Degraded);
+        assert_eq!(school.incidents.len(), 1);
+        let developer = parse(
+            "apple-developer",
+            &feed(&["App Store Connect", "APNS", "Device Enrollment Program"]),
+        )
+        .unwrap();
+        let titles: Vec<_> = developer
+            .incidents
+            .iter()
+            .map(|x| x.title.as_str())
+            .collect();
+        assert_eq!(titles, ["APNS", "Device Enrollment Program"]);
     }
 
     #[test]

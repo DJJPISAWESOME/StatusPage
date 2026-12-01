@@ -18,6 +18,27 @@ pub struct Config {
     pub network: NetworkConfig,
     pub radio: RadioConfig,
     pub http: HttpConfig,
+    pub kev: KevConfig,
+}
+
+/// CISA Known Exploited Vulnerabilities: which entries count as the district's own software.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct KevConfig {
+    /// "Vendor" or "Vendor:product" (case-insensitive; the product matches anywhere in CISA's
+    /// product name). Empty: the default stack.
+    pub stack: Vec<String>,
+}
+
+impl Default for KevConfig {
+    fn default() -> Self {
+        KevConfig {
+            stack: crate::kev::DEFAULT_STACK
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -308,6 +329,11 @@ pub struct Secrets {
     pub radar_api_token: Option<String>,
     /// `OPEN_METEO_API_KEY`: only for commercial Open-Meteo use.
     pub open_meteo_api_key: Option<String>,
+    /// `M365_TENANT_ID`, `M365_CLIENT_ID`, `M365_CLIENT_SECRET`: an app registration with
+    /// ServiceHealth.Read.All for the tenant's Microsoft 365 service health. Optional.
+    pub m365_tenant_id: Option<String>,
+    pub m365_client_id: Option<String>,
+    pub m365_client_secret: Option<String>,
 }
 
 impl Secrets {
@@ -318,6 +344,9 @@ impl Secrets {
             statuspage_tokens: secret_map(var("STATUSPAGE_TOKENS").as_deref()),
             radar_api_token: var("RADAR_API_TOKEN"),
             open_meteo_api_key: var("OPEN_METEO_API_KEY"),
+            m365_tenant_id: var("M365_TENANT_ID"),
+            m365_client_id: var("M365_CLIENT_ID"),
+            m365_client_secret: var("M365_CLIENT_SECRET"),
         }
     }
 }

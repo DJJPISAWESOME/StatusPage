@@ -13,12 +13,11 @@ const entry = (title, hoursAgo, extra = {}) => ({
   ...extra
 });
 
-test('stories are sorted into AI, security, updates and industry', () => {
-  assert.equal(categorize({ title: 'OpenAI ships a new model', summary: '' }, 'industry'), 'ai');
-  assert.equal(categorize({ title: 'She said the plan was fine', summary: '' }, 'industry'), 'industry');
-  assert.equal(categorize({ title: 'Hackers exploit VPN flaw', summary: '' }, 'industry'), 'security');
-  assert.equal(categorize({ title: 'iOS 26.2 is rolling out', summary: '' }, 'industry'), 'updates');
-  assert.equal(categorize({ title: 'Stable Channel Update for Desktop', summary: '' }, 'updates'), 'updates');
+test('stories are sorted into security, release notes and vendor news', () => {
+  assert.equal(categorize({ title: 'Hackers exploit VPN flaw', summary: '' }, 'vendor'), 'security');
+  assert.equal(categorize({ title: 'iOS 26.2 is rolling out', summary: '' }, 'updates'), 'updates');
+  assert.equal(categorize({ title: 'Jamf at the summit', summary: '' }, 'vendor'), 'vendor');
+  assert.equal(categorize({ title: 'Anything', summary: '' }, 'security'), 'security');
 });
 
 test('vendor matches use brand names, not ordinary words', () => {
@@ -39,11 +38,11 @@ test('the desk picks a breaking lead, dedupes and skips stale, future or undated
       ]
     },
     {
-      feed: feed('b'),
+      feed: feed('b', 'updates'),
       entries: [
         entry('Chrome zero-day exploited in attacks', 2),
-        entry('Gemini 4 launches for schools', 5),
-        entry('Big Tech earnings', 8)
+        entry('Gemini for Workspace adds classroom tools', 5),
+        entry('Jamf ships a new release', 8)
       ]
     }
   ];
@@ -52,9 +51,43 @@ test('the desk picks a breaking lead, dedupes and skips stale, future or undated
   assert.deepEqual(desk.lead.vendors, ['Google']);
   assert.equal(desk.breaking.length, 1);
   assert.equal(desk.total, 3);
-  assert.equal(desk.sections.ai[0].title, 'Gemini 4 launches for schools');
+  assert.equal(desk.sections.updates[0].title, 'Gemini for Workspace adds classroom tools');
   assert.equal(desk.sections.security.length, 0, 'the lead is not repeated in its section');
-  assert.equal(desk.sections.industry[0].title, 'Big Tech earnings');
+  assert.deepEqual(Object.keys(desk.sections), ['security', 'updates', 'vendor']);
+});
+
+test('official vendor feeds tag their vendor, filter titles and cap stories per source', () => {
+  const chrome = {
+    id: 'chrome',
+    name: 'Chrome Releases',
+    category: 'updates',
+    vendor: 'Google',
+    only: /Stable Channel Update/
+  };
+  const jamf = { id: 'jamf', name: 'Jamf Blog', category: 'vendor', vendor: 'Jamf' };
+  const desk = buildDesk(
+    [
+      {
+        feed: chrome,
+        entries: [
+          entry('Stable Channel Update for Desktop', 1, {
+            body: 'Google is aware that an exploit for CVE-2026-1234 exists in the wild.'
+          }),
+          entry('Beta Channel Update for Desktop', 2),
+          entry('Stable Channel Update for ChromeOS', 3)
+        ]
+      },
+      { feed: jamf, entries: [1, 2, 3, 4].map(n => entry(`Jamf post ${n}`, n)) }
+    ],
+    now
+  );
+  const stable = desk.breaking[0];
+  assert.equal(stable.title, 'Stable Channel Update for Desktop');
+  assert.equal(stable.major, true, 'the vendor itself says it is exploited');
+  assert.deepEqual(stable.vendors, ['Google']);
+  assert.ok(![desk.lead, ...desk.sections.updates].some(i => /Beta/.test(i.title)), 'Beta posts are dropped');
+  assert.equal(desk.sections.vendor.length, 2, 'two stories per source at most');
+  assert.ok(desk.sections.vendor.every(i => i.vendors[0] === 'Jamf' && i.official));
 });
 
 test('feed links must be https and Atom alternate links are used', () => {
@@ -85,20 +118,8 @@ test('one failing feed does not break the desk, and failures are reported', asyn
   assert.equal(desk.lead.category, 'updates');
 });
 
-import { tides, weather } from '../src/weather.js';
-test('tides come back as UTC times with high/low types, and air quality is optional', async () => {
-  const fetcher = async url =>
-    url.includes('tidesandcurrents')
-      ? Response.json({
-          predictions: [
-            { t: '2026-11-29 18:41', v: '4.512', type: 'H' },
-            { t: '2026-11-30 00:58', v: '-0.20', type: 'L' }
-          ]
-        })
-      : new Response('down', { status: 503 });
-  const result = await tides(Date.parse('2026-11-29T16:00:00Z'), fetcher, null);
-  assert.deepEqual(result.predictions[0], { at: '2026-11-29T18:41:00.000Z', height: 4.512, type: 'high' });
-  assert.equal(result.predictions[1].type, 'low');
+import { weather } from '../src/weather.js';
+test('air quality is optional', async () => {
   const forecast = await weather(
     { latitude: 41.73, longitude: -71.28 },
     {},

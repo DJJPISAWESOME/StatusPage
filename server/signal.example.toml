@@ -7,6 +7,9 @@
 #   STATUSPAGE_TOKENS   JSON object: service id -> native Statuspage callback token
 #   RADAR_API_TOKEN     Cloudflare Radar read token (optional; Radar feeds show as unavailable without it)
 #   OPEN_METEO_API_KEY  only for commercial Open-Meteo use
+#   M365_TENANT_ID, M365_CLIENT_ID, M365_CLIENT_SECRET
+#                       optional app registration (ServiceHealth.Read.All) for the tenant's
+#                       Microsoft 365 service health; without it the public status post is used
 
 [server]
 listen = "127.0.0.1:8787"
@@ -88,6 +91,15 @@ song_first = true
 [[radio.stations]]
 id = "hjy"
 stream = "https://stream.revma.ihrhls.com/zc2049"
+
+# CISA Known Exploited Vulnerabilities (/api/kev): entries in this stack are marked as the
+# district's own software and shown on the Board and the Signal Desk. "Vendor" or
+# "Vendor:product" (case-insensitive; the product matches anywhere in CISA's product name).
+[kev]
+stack = [
+  "Google:Chrom", "Apple", "Microsoft:Windows", "Microsoft:Edge", "Cisco", "Fortinet",
+  "Mozilla", "Adobe", "Ivanti", "SonicWall", "VMware", "Zyxel", "Jamf",
+]
 
 [http]
 user_agent = "SignalStatus/3.0"

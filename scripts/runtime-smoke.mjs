@@ -34,7 +34,7 @@ try {
   });
   assert.equal((await geo.json()).source, 'cloudflare');
   const data = await (await mf.dispatchFetch('https://signal.test/api/status')).json();
-  assert.equal(data.services.length, 32);
+  assert.equal(data.services.length, 34);
   const live = await mf.dispatchFetch('https://signal.test/api/live', {
     headers: { Upgrade: 'websocket', Origin: 'https://signal.test' }
   });
@@ -63,16 +63,15 @@ try {
   const news = await mf.dispatchFetch('https://signal.test/api/news');
   assert.equal(news.status, 200);
   const newsBody = await news.json();
-  assert.equal(newsBody.sources.length >= 20, true);
+  assert.equal(newsBody.sources.length >= 15, true);
   assert.equal(
     newsBody.sources.every(s => !s.ok),
     true
   );
-  const tide = await mf.dispatchFetch('https://signal.test/api/tides');
-  assert.equal(tide.status >= 500, true);
-  assert.match((await tide.json()).error, /unavailable/i);
+  const kev = await (await mf.dispatchFetch('https://signal.test/api/kev')).json();
+  assert.equal(kev.available, false);
   const history = await (await mf.dispatchFetch('https://signal.test/api/history?days=1')).json();
-  assert.equal(history.rows.length, 32);
+  assert.equal(history.rows.length, 34);
   assert.equal(
     history.rows.every(r => r.reason === 'source_error'),
     true

@@ -28,8 +28,13 @@ fn healthy(host: &str, path: &str, query: &str) -> Option<Answer> {
     match (host, path) {
         (_, "/api/v2/summary.json") => json(statuspage("none")),
         ("api.open-meteo.com", "/v1/forecast") if query.contains("models=") => json(json!({
-            "hourly": {"time": [1_800_000_000], "temperature_2m": [61.0], "wind_speed_10m": [8.0]},
-            "hourly_units": {"temperature_2m": "°F"},
+            "hourly": {
+                "time": [1_800_000_000],
+                "temperature_2m_ecmwf_aifs025_single": [61.0],
+                "precipitation_ecmwf_aifs025_single": [0.1],
+                "temperature_2m_ncep_aigfs025": [62.0]
+            },
+            "hourly_units": {"temperature_2m_ecmwf_aifs025_single": "°F"},
             "timezone": "America/New_York"
         })),
         ("api.open-meteo.com", "/v1/forecast") => json(json!({
@@ -42,18 +47,19 @@ fn healthy(host: &str, path: &str, query: &str) -> Option<Answer> {
             "last_run_initialisation_time": 1_800_000_000,
             "last_run_availability_time": 1_800_000_500
         })),
+        ("www.cisa.gov", _) => json(json!({"catalogVersion": "test", "vulnerabilities": [
+            {"cveID": "CVE-2026-1111", "vendorProject": "Google", "product": "Chromium V8",
+             "vulnerabilityName": "Chromium V8 Type Confusion", "dateAdded": &signal_server::time::iso(signal_server::time::now_ms())[..10],
+             "dueDate": "2026-12-15", "knownRansomwareCampaignUse": "Unknown"},
+            {"cveID": "CVE-2026-2222", "vendorProject": "Drupal", "product": "Core",
+             "vulnerabilityName": "Drupal Core", "dateAdded": &signal_server::time::iso(signal_server::time::now_ms())[..10],
+             "dueDate": "2026-12-15", "knownRansomwareCampaignUse": "Known"}
+        ]})),
         ("api.weather.gov", _) => json(json!({"features": [
             {"id": "x", "properties": {"status": "Actual", "event": "Wind Advisory", "severity": "Moderate", "headline": "Wind", "description": "Gusty", "expires": "2026-12-01T00:00:00Z", "instruction": null}},
             {"id": "y", "properties": {"status": "Test"}}
         ]})),
         ("air-quality-api.open-meteo.com", _) => json(json!({"current": {"us_aqi": 30, "pm2_5": 4.1, "ozone": 50}})),
-        ("marine-api.open-meteo.com", _) => json(json!({
-            "latitude": 41.4, "longitude": -71.3, "timezone": "America/New_York",
-            "hourly": {"time": [1], "wave_height": [2.3]}, "hourly_units": {"wave_height": "ft"}
-        })),
-        ("api.tidesandcurrents.noaa.gov", _) => json(json!({"predictions": [
-            {"t": "2026-11-29 18:41", "v": "4.512", "type": "H"}
-        ]})),
         ("www.ribroadcasters.com", _) => Some((
             200,
             "text/html",
@@ -201,7 +207,7 @@ async fn status_snapshot_and_history_after_a_collection() {
     assert_eq!(snapshot["type"], "snapshot");
     assert!(snapshot["updatedAt"].is_string());
     let services = snapshot["services"].as_array().unwrap();
-    assert_eq!(services.len(), 32);
+    assert_eq!(services.len(), 34);
     let find = |id: &str| services.iter().find(|x| x["id"] == id).unwrap().clone();
     let cloudflare = find("cloudflare");
     assert_eq!(cloudflare["status"], "operational");
@@ -267,7 +273,7 @@ async fn live_connections_get_snapshots_and_pongs() {
     let first = socket.next().await.unwrap().unwrap();
     let snapshot: Value = serde_json::from_str(first.to_text().unwrap()).unwrap();
     assert_eq!(snapshot["type"], "snapshot");
-    assert_eq!(snapshot["services"].as_array().unwrap().len(), 32);
+    assert_eq!(snapshot["services"].as_array().unwrap().len(), 34);
 
     socket.send(Message::Text("ping".into())).await.unwrap();
     // A collection may publish a snapshot first; skip to the pong.
@@ -393,7 +399,7 @@ async fn webhooks_are_authenticated_and_deduplicated() {
 }
 
 #[tokio::test]
-async fn weather_marine_tides_and_places() {
+async fn weather_and_places() {
     let s = server().await;
     let (status, w) = s.get_json("/api/weather?lat=41.824&lon=-71.4128").await;
     assert_eq!(status, 200);
@@ -402,6 +408,9 @@ async fn weather_marine_tides_and_places() {
         (Some(41.82), Some(-71.41))
     );
     assert_eq!(w["models"][0]["available"], true);
+    assert_eq!(w["models"][1]["available"], true);
+    assert_eq!(w["models"][0]["hourly"]["precipitation"][0], 0.1);
+    assert_eq!(w["models"][0]["units"]["temperature_2m"], "°F");
     assert_eq!(
         w["models"][0]["metadata"]["last_run_availability_time"],
         1_800_000_500
@@ -418,20 +427,27 @@ async fn weather_marine_tides_and_places() {
         json!({"error": "Latitude and longitude are required"})
     );
 
-    let (status, marine) = s.get_json("/api/marine?lat=41.4&lon=-71.3").await;
+    let (status, kev) = s.get_json("/api/kev").await;
     assert_eq!(status, 200);
-    assert_eq!(marine["hourly"]["wave_height"][0], 2.3);
+    assert_eq!(kev["available"], true);
+    assert_eq!(kev["items"].as_array().unwrap().len(), 2);
+    let ours: Vec<&Value> = kev["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["ours"] == true)
+        .collect();
+    assert_eq!(ours.len(), 1);
+    assert_eq!(ours[0]["cveID"], "CVE-2026-1111");
 
-    let (status, tides) = s.get_json("/api/tides").await;
+    let (status, cloud) = s.get_json("/api/cloud-health").await;
     assert_eq!(status, 200);
-    assert_eq!(
-        tides["station"],
-        json!({"id": "8454000", "name": "Providence"})
-    );
-    assert_eq!(
-        tides["predictions"][0],
-        json!({"at": "2026-11-29T18:41:00.000Z", "height": 4.512, "type": "high"})
-    );
+    assert_eq!(cloud["configured"], false);
+    assert_eq!(cloud["providers"].as_array().unwrap().len(), 8);
+
+    for gone in ["/api/marine?lat=41.4&lon=-71.3", "/api/tides"] {
+        assert_eq!(s.get_json(gone).await.0, 404, "{gone}");
+    }
 
     assert_eq!(s.get_json("/api/places?q=x").await.0, 400);
 }
@@ -442,7 +458,7 @@ async fn news_reports_every_source_and_survives_failures() {
     let (status, news) = s.get_json("/api/news").await;
     assert_eq!(status, 200);
     let sources = news["sources"].as_array().unwrap();
-    assert_eq!(sources.len(), 21);
+    assert_eq!(sources.len(), 16);
     assert_eq!(sources.iter().filter(|x| x["ok"] == true).count(), 1);
     assert_eq!(
         sources.iter().find(|x| x["ok"] == false).unwrap()["error"],
@@ -450,9 +466,9 @@ async fn news_reports_every_source_and_survives_failures() {
     );
     assert_eq!(news["lead"]["title"], "Apple releases iOS 26.2");
     assert_eq!(news["lead"]["category"], "updates");
-    assert!(news["sections"]["ai"].is_array());
+    assert!(news["sections"]["vendor"].is_array());
+    assert_eq!(news["lead"]["official"], true);
     assert!(news["patchTuesday"].is_string());
-    assert!(news["newscast"].is_null());
 }
 
 #[tokio::test]
@@ -477,7 +493,7 @@ async fn closings_and_power() {
     assert_eq!(power["towns"][1], json!({"name": "Bristol", "count": 7}));
     assert_eq!(power["locationsAvailable"], true);
     assert_eq!(
-        s.get_json("/api/power?lat=41.73&lon=-71.28&region=CA")
+        s.get_json("/api/power?lat=41.73&lon=-71.28&region=MA")
             .await
             .0,
         400
@@ -571,8 +587,8 @@ async fn the_snapshot_survives_a_restart() {
         .await
         .unwrap();
     let before = first.snapshot();
-    assert_eq!(before["services"][15]["id"], "openai");
-    assert!(before["services"][15]["error"].is_string());
+    assert_eq!(before["services"][17]["id"], "openai");
+    assert!(before["services"][17]["error"].is_string());
     let restarted = Hub::new(store, http, cfg, secrets);
     let after = restarted.snapshot();
     assert_eq!(before["updatedAt"], after["updatedAt"]);

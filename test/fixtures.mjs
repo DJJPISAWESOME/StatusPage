@@ -1,5 +1,6 @@
 // SYNTHETIC TEST/PREVIEW DATA. This file is never deployed as a static asset.
 import { SERVICES } from '../src/catalog.js';
+import { CLOUD_NETWORKS } from '../src/cloud-health.js';
 export function fixtureStatus() {
   const now = new Date().toISOString();
   const snapshot = {
@@ -20,9 +21,9 @@ export function fixtureStatus() {
       sourceType: parser,
       nextCheckAt: new Date(Date.now() + 300000).toISOString(),
       consecutiveFailures: 0,
-      status: i === 15 ? 'degraded' : parser === 'rss' ? 'unknown' : 'operational',
+      status: s.id === 'openai' ? 'degraded' : 'operational',
       incidents:
-        i === 15
+        s.id === 'openai'
           ? [
               {
                 title: 'Example incident — synthetic preview',
@@ -30,7 +31,6 @@ export function fixtureStatus() {
               }
             ]
           : [],
-      note: parser === 'rss' ? 'Update feed only; confirm health on provider page.' : undefined,
       checkedAt: now,
       lastSuccessAt: now,
       mode: i % 3 === 0 ? 'webhook' : 'scheduled',
@@ -185,32 +185,27 @@ export function fixtureWeather() {
     },
     alerts: { available: true, items: [] },
     air: { available: true, aqi: 32, pm2_5: 6, ozone: 40 },
-    models: [
-      {
-        id: 'ecmwf_aifs025_single',
-        name: 'ECMWF AIFS',
+    // Synthetic 15-day AI model runs: they agree on snow on day 3, split on rain on day 6.
+    models: [0, 1].map(m => {
+      const hours = Array.from({ length: 15 * 24 }, (_, i) => start + i * 3600);
+      const day = i => Math.floor(i / 24);
+      return {
+        id: ['ecmwf_aifs025_single', 'ncep_aigfs025'][m],
+        name: ['ECMWF AIFS', 'NOAA AIGFS'][m],
         kind: 'AI',
         available: true,
         fetchedAt: new Date().toISOString(),
         hourly: {
-          time: times,
-          temperature_2m: times.map((_, i) => 62 + 8 * Math.sin(i / 4)),
-          wind_speed_10m: times.map(() => 6)
+          time: hours,
+          temperature_2m: hours.map((_, i) => 40 + m - day(i) * 0.6 + 8 * Math.sin(i / 4)),
+          precipitation: hours.map((_, i) => (day(i) === 3 ? 0.03 : day(i) === 6 && m === 0 ? 0.02 : 0)),
+          snowfall: hours.map((_, i) => (day(i) === 3 ? 0.08 + m * 0.03 : 0)),
+          wind_speed_10m: hours.map(() => 6 + m),
+          wind_gusts_10m: hours.map(() => null),
+          cloud_cover: hours.map((_, i) => (day(i) === 3 ? 100 : 40))
         }
-      },
-      {
-        id: 'ncep_aigfs025',
-        name: 'NOAA AIGFS',
-        kind: 'AI',
-        available: true,
-        fetchedAt: new Date().toISOString(),
-        hourly: {
-          time: times,
-          temperature_2m: times.map((_, i) => 63 + 7 * Math.sin((i + 1) / 4)),
-          wind_speed_10m: times.map(() => 7)
-        }
-      }
-    ]
+      };
+    })
   };
 }
 
@@ -288,7 +283,7 @@ export function fixtureNews() {
   const at = hours => new Date(Date.now() - hours * 3600000).toISOString();
   const story = (title, category, source, hours, vendors = [], summary = '') => ({
     title,
-    url: 'https://example.com/preview',
+    url: `https://example.com/preview/${encodeURIComponent(title.slice(0, 40))}`,
     source,
     category,
     publishedAt: at(hours),
@@ -320,39 +315,44 @@ export function fixtureNews() {
         breaking: true,
         desk: 'tech',
         major: false,
-        abc: false,
         outlets: 1
       }
     ],
     sections: {
-      ai: [
-        story('Example AI model release headline (preview)', 'ai', 'Preview Wire', 5, ['OpenAI']),
-        story('Example AI policy story (preview)', 'ai', 'Preview Daily', 9)
-      ],
       security: [
+        story('Example: router flaw exploited in attacks (preview)', 'security', 'Preview Security Wire', 20),
+        story('Example ransomware story (preview)', 'security', 'Preview Security Daily', 30),
         story(
-          'Example: agency adds exploited vulnerabilities to catalog (preview)',
+          'Example: vendor security advisory for a wireless access point (preview)',
           'security',
-          'Preview Wire',
-          20
-        ),
-        story('Example ransomware story (preview)', 'security', 'Preview Daily', 30)
+          'Preview Vendor Advisories',
+          40,
+          ['Cisco']
+        )
       ],
       updates: [
         story('Example operating system update rolls out (preview)', 'updates', 'Preview Releases', 12, [
           'Apple'
         ]),
-        story('Example stable channel update (preview)', 'updates', 'Preview Releases', 26, ['Google'])
+        story('Example stable channel update (preview)', 'updates', 'Preview Releases', 26, ['Google']),
+        story('Example: admin console adds a classroom setting (preview)', 'updates', 'Preview Updates', 30, [
+          'Google'
+        ])
       ],
-      industry: [
-        story('Example chip export story (preview)', 'industry', 'Preview Daily', 8),
-        story('Example app store lawsuit (preview)', 'industry', 'Preview Wire', 14, ['Apple'])
+      vendor: [
+        story(
+          'Example: device management vendor explains new OS support (preview)',
+          'vendor',
+          'Preview Vendor Blog',
+          8,
+          ['Jamf']
+        )
       ]
     },
     national: [
-      ['Example national headline about a winter storm (preview)', 'Preview National', 1],
-      ['Example national story about Congress (preview)', 'Preview Network', 2],
-      ['Example national story about travel (preview)', 'Preview Radio', 3]
+      ['Example national headline about a winter storm (preview)', 'Preview Network A', 1],
+      ['Example national story about Congress (preview)', 'Preview Network B', 2],
+      ['Example national story about travel (preview)', 'Preview Network C', 3]
     ].map(([title, source, hours]) => ({
       title,
       url: 'https://example.com/national',
@@ -377,13 +377,6 @@ export function fixtureNews() {
       breaking: false,
       home
     })),
-    newscast: {
-      source: 'ABC News Update',
-      title: 'Example newscast (preview)',
-      publishedAt: at(5),
-      audio: 'https://example.com/newscast.mp3',
-      seconds: 300
-    },
     patchTuesday: '2026-12-08',
     total: 15,
     sources: [
@@ -392,19 +385,6 @@ export function fixtureNews() {
       { name: 'Preview Releases', id: 'c', ok: false, count: 0, error: 'timeout' }
     ],
     fetchedAt: new Date().toISOString()
-  };
-}
-
-// SYNTHETIC preview tides. Not real predictions.
-export function fixtureTides() {
-  const h = 3600000;
-  return {
-    station: { id: '8454000', name: 'Providence' },
-    predictions: [2, 8, 14, 20, 26].map((offset, i) => ({
-      at: new Date(Date.now() + offset * h).toISOString(),
-      height: i % 2 ? 0.2 : 4.5,
-      type: i % 2 ? 'low' : 'high'
-    }))
   };
 }
 
@@ -469,5 +449,76 @@ export function fixtureRoutingSecurity() {
     announcedAvailable: true,
     announced: [],
     checkedAt: new Date().toISOString()
+  };
+}
+
+// SYNTHETIC cloud network health: Radar sees Azure's network disrupted, so the degraded
+// OpenAI (which runs on Azure) shows a possible cause. Not real events.
+export function fixtureCloudHealth() {
+  const now = Date.now();
+  return {
+    available: true,
+    configured: true,
+    checkedAt: new Date(now).toISOString(),
+    providers: CLOUD_NETWORKS.map(network => {
+      const active = network.id === 'azure';
+      return {
+        ...network,
+        active,
+        events: active
+          ? [
+              {
+                kind: 'anomaly',
+                description: 'Traffic anomaly on MICROSOFT-CORP (synthetic preview)',
+                start: new Date(now - 40 * 60000).toISOString(),
+                end: null,
+                ongoing: true
+              }
+            ]
+          : []
+      };
+    })
+  };
+}
+
+// SYNTHETIC CISA KEV entries: two in the district's software, one not. Not real CVEs.
+export function fixtureKev() {
+  const day = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  return {
+    available: true,
+    catalogVersion: 'preview',
+    checkedAt: new Date().toISOString(),
+    items: [
+      {
+        cveID: 'CVE-2026-90001',
+        vendor: 'Google',
+        product: 'Chromium V8',
+        name: 'Example type confusion (preview)',
+        dateAdded: day(-1),
+        dueDate: day(20),
+        ransomware: false,
+        ours: true
+      },
+      {
+        cveID: 'CVE-2026-90002',
+        vendor: 'Example Vendor',
+        product: 'Example CMS',
+        name: 'Example injection (preview)',
+        dateAdded: day(-2),
+        dueDate: day(19),
+        ransomware: true,
+        ours: false
+      },
+      {
+        cveID: 'CVE-2026-90003',
+        vendor: 'Cisco',
+        product: 'Meraki MX',
+        name: 'Example authentication bypass (preview)',
+        dateAdded: day(-5),
+        dueDate: day(16),
+        ransomware: false,
+        ours: true
+      }
+    ]
   };
 }

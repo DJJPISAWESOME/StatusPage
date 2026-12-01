@@ -143,6 +143,40 @@ impl Upstream {
             .map_err(|_| Error::Timeout)?
     }
 
+    /// Posts a form (an OAuth token request) and parses the JSON answer within the limits.
+    pub async fn post_form(
+        &self,
+        url: &str,
+        form: &[(&str, &str)],
+        fetch: Fetch,
+    ) -> Result<serde_json::Value> {
+        let headers = self.headers(&fetch);
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(form)
+            .finish();
+        let request = self
+            .client
+            .post(self.target(url))
+            .headers(headers)
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(body);
+        let limit = fetch.limit;
+        let work = async move {
+            let response = request.send().await.map_err(transport_error)?;
+            if !response.status().is_success() {
+                return Err(status_error(url, &response));
+            }
+            let bytes = read_limited(response, limit).await?;
+            Ok(serde_json::from_slice(&bytes)?)
+        };
+        tokio::time::timeout(fetch.timeout, work)
+            .await
+            .map_err(|_| Error::Timeout)?
+    }
+
     /// Fetches and parses JSON within the limits.
     pub async fn json(&self, url: &str, fetch: Fetch) -> Result<serde_json::Value> {
         let body = self.text(url, fetch).await?;

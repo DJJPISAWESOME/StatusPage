@@ -102,29 +102,6 @@ impl Job for Weather {
     }
 }
 
-pub struct Marine(pub Point);
-impl Job for Marine {
-    const NAME: &'static str = "marine";
-    const TTL: u64 = 1800;
-    type Output = Value;
-    fn key(&self) -> String {
-        self.0.key()
-    }
-    async fn run(self, ctx: Context) -> Result<Value> {
-        weather::marine(&ctx.weather(), self.0).await
-    }
-}
-
-pub struct Tides;
-impl Job for Tides {
-    const NAME: &'static str = "tides";
-    const TTL: u64 = 3600;
-    type Output = Value;
-    async fn run(self, ctx: Context) -> Result<Value> {
-        weather::tides(&ctx.http, crate::time::now_ms()).await
-    }
-}
-
 pub struct Power {
     pub point: Point,
     pub region: Option<Region>,
@@ -148,6 +125,32 @@ impl Job for Closings {
     type Output = crate::closings::Closings;
     async fn run(self, ctx: Context) -> Result<Self::Output> {
         Ok(crate::closings::closings(&ctx.http).await)
+    }
+}
+
+pub struct Kev;
+impl Job for Kev {
+    const NAME: &'static str = "kev";
+    const TTL: u64 = 3600;
+    type Output = crate::kev::Kev;
+    async fn run(self, ctx: Context) -> Result<Self::Output> {
+        let stack = crate::kev::parse_stack(&ctx.config.kev.stack);
+        Ok(crate::kev::kev(&ctx.http, &stack, crate::time::now_ms()).await)
+    }
+}
+
+pub struct CloudHealth;
+impl Job for CloudHealth {
+    const NAME: &'static str = "cloud-health";
+    const TTL: u64 = 600;
+    type Output = crate::cloud_health::CloudHealth;
+    async fn run(self, ctx: Context) -> Result<Self::Output> {
+        Ok(crate::cloud_health::cloud_health(
+            &ctx.http,
+            ctx.secrets.radar_api_token.as_deref(),
+            crate::time::now_ms(),
+        )
+        .await)
     }
 }
 
