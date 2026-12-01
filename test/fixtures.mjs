@@ -421,6 +421,85 @@ export function fixtureClosings() {
   };
 }
 
+// Thirty days of observation intervals for every service, shaped like History.query() in
+// src/history.js (filters, totals, 100-row pages with a `before` cursor). Mostly operational,
+// with a few incidents, maintenance windows and a failing source, so uptime views have
+// something to show.
+export function fixtureHistory({ days = 7, service = '', status = '', before = 0, now = Date.now() } = {}) {
+  const HOUR = 3600000,
+    since = now - days * 86400000,
+    start = now - 30 * 86400000;
+  // [hours from now, length in hours, state]
+  const events = {
+    openai: [
+      [-30, 2, 'degraded'],
+      [-1.5, 1.5, 'degraded']
+    ],
+    cloudflare: [
+      [-100, 3, 'outage'],
+      [-0.7, 0.7, 'outage']
+    ],
+    akamai: [[-50, 6, 'degraded']],
+    duo: [[-2, 2, 'maintenance']],
+    fastly: [[-140, 4, 'maintenance']],
+    aws: [[-75, 0.5, 'degraded']],
+    'ibm-cloud': [[-20, 20, 'unknown']],
+    clever: [[-120, 1, 'outage']]
+  };
+  const intervals = [];
+  for (const { id: serviceId } of SERVICES) {
+    let at = start;
+    const marks = (events[serviceId] || [])
+      .map(([offset, hours, state]) => [now + offset * HOUR, now + (offset + hours) * HOUR, state])
+      .sort((a, b) => a[0] - b[0]);
+    for (const [from, to, state] of marks) {
+      if (from > at) intervals.push([serviceId, at, from, 'operational', 'observed']);
+      intervals.push([serviceId, from, to, state, state === 'unknown' ? 'source_error' : 'observed']);
+      at = to;
+    }
+    if (at < now) intervals.push([serviceId, at, now, 'operational', 'observed']);
+  }
+  const rows = intervals.map(([service_id, start_ms, end, state, reason], i) => {
+    const ongoing = end >= now;
+    return {
+      id: i + 1,
+      service_id,
+      start_ms,
+      end_ms: ongoing ? null : end,
+      last_seen_ms: ongoing ? now - 60000 : end,
+      ttl_ms: ongoing ? 600000 : 0,
+      status: state,
+      reason,
+      effectiveEndMs: Math.min(now, end),
+      ongoing
+    };
+  });
+  const inWindow = rows.filter(
+    r => r.start_ms <= now && r.effectiveEndMs > since && (!service || r.service_id === service)
+  );
+  const totals = new Map();
+  for (const r of inWindow) {
+    const key = `${r.service_id}|${r.status}`;
+    totals.set(key, (totals.get(key) || 0) + Math.max(0, r.effectiveEndMs - Math.max(r.start_ms, since)));
+  }
+  const found = inWindow
+    .filter(r => (!status || r.status === status) && (!before || r.id < before))
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 101);
+  const page = found.slice(0, 100);
+  return {
+    rows: page,
+    nextCursor: found.length > 100 ? page.at(-1).id : null,
+    totals: [...totals].map(([key, duration_ms]) => {
+      const [service_id, state] = key.split('|');
+      return { service_id, status: state, duration_ms };
+    }),
+    since,
+    until: now,
+    retentionDays: 30
+  };
+}
+
 // Routing security as RIPEstat reported it for AS402280 before launch (November 2026).
 export function fixtureRoutingSecurity() {
   return {

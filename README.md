@@ -24,6 +24,7 @@ It has two views:
 - [Working on the code](#working-on-the-code)
 - [Testing](#testing)
 - [Source map](#source-map)
+- [New UI (web/)](#new-ui-web)
 
 ## What it monitors
 
@@ -511,3 +512,70 @@ CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backen
 | `test/`, `scripts/`                                               | Unit tests, fixtures, preview server, runtime/browser/live checks                                |
 | `eslint.config.js`, `.prettierrc.json`                            | Lint rules and code formatting                                                                   |
 | `docs/WEBHOOKS.md`, `docs/network-relevance.md`                   | Webhook setup; which network reports the Board shows and why                                     |
+
+## New UI (web/)
+
+`web/` is a rewrite of the browser UI in [Svelte 5](https://svelte.dev/) (runes) with [Vite](https://vite.dev/), TypeScript and [Apache ECharts](https://echarts.apache.org/). It is built side by side with the current UI in `public/`, which stays live until the new one is switched in. It has its own `package.json`.
+
+The design is "Ambient": every Board page is one plain sentence on a full-bleed field whose colour is the state (green: calm, amber: attention, red: problem; the weather pages paint the sky), with a row of soft cards for the facts. The dashboard opens with the same sentence in a band of the state colour, then cards, then the full service list and the other sections. The dashboard has light and dark themes; the Board is always the light design. Instrument Sans is bundled with the app.
+
+### Develop, build and test
+
+Use Node.js 24 or later. Run these in `web/`:
+
+```bash
+npm ci
+```
+
+```bash
+npm run dev
+```
+
+`npm run dev` serves the app at `http://localhost:5183` and proxies `/api` (and the `/api/live` WebSocket) to the synthetic preview API, which you start from the repository root with `PORT=4183 npm run preview`. The preview answers `/api/live` with 503, so the app falls back to polling, as it would without the Worker's WebSocket.
+
+| Command            | What it does                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `npm run build`    | Builds `web/dist`: hashed JS and CSS, `version.json`, and the static files in `web/public/`         |
+| `npm run preview`  | Serves `web/dist` at `http://127.0.0.1:4184` with the CSP from `_headers`, proxying `/api` as above |
+| `npm run check`    | `svelte-check`: types and Svelte diagnostics; warnings fail                                         |
+| `npm run lint`     | ESLint with `eslint-plugin-svelte` and `typescript-eslint`                                          |
+| `npm run format`   | Prettier with `prettier-plugin-svelte` (the same style as the repository root)                      |
+| `npm test`         | Vitest: the sentence rules, rotation engine, network alarm, uptime maths, news helpers and hot swap |
+| `npm run test:e2e` | Playwright, in parallel on Chromium, Firefox and WebKit (`-- --project=chromium` to pick one)       |
+
+The browser tests start both servers themselves: the synthetic API from `scripts/preview.mjs` and `vite preview` of a fresh build. Each area has its own small spec file in `web/tests/e2e/`. Every test fails on a page error or a Content Security Policy violation. Traces are off; add `--trace on` to record them. Set `SIGNAL_API_PORT` or `SIGNAL_WEB_PORT` if port 4183 or 4184 is taken, and `CHROME_PATH` to use an installed Chrome for the Chromium project.
+
+### How it is put together
+
+- **One source of truth.** The plain logic modules in `public/` (board summaries, weather helpers, network verdicts, sound and speech, closings, preferences, policy, radio recovery, stations, the update check and more) are imported unchanged through the `$legacy` alias and typed in `web/src/legacy.d.ts`. Only DOM-bound code was rewritten, in `web/src/lib` (lifetime, hot swap, power map, train) and as components.
+- **Logic apart from layout.** State lives in stores (`web/src/lib/stores/`, `lib/signal.svelte.ts`). The Board's rotation is `lib/board/engine.svelte.ts` and its alerts `lib/board/alerts.svelte.ts`. What each page says comes from small, unit-tested modules in `lib/sentences/`. Pages in `web/src/board/pages/` and `web/src/dashboard/` only draw.
+- **Design tokens.** Colours (both dashboard themes and the state fields), type, spacing, radii, elevation and motion are custom properties in `web/src/styles/tokens.css`. Charts read the same tokens.
+- **Charts.** ECharts is tree-shaken (`echarts/core` with the line, bar, heatmap and custom charts and the SVG renderer). Charts follow the theme, resize with their box and don't animate under reduced motion.
+- **CSP.** The build has no inline script or style (`modulePreload.polyfill` is off and component CSS is extracted), so it runs under the `script-src 'self'; style-src 'self'` policy in `public/_headers`. Fonts are bundled, so nothing loads from Google at runtime.
+
+### New in this UI
+
+- **Running version.** The Network channel's first page and the dashboard's diagnostics show which version the display runs, when it last updated, and whether that was a page load or a hot swap.
+- **Network alert.** When the Network verdict stays "bad" for three minutes, the Board plays the outage tone and says so once; when it recovers, it says that once. It never repeats while the network stays bad.
+- **Uptime.** A Services page with the last seven days per service from `/api/history?days=7`: one cell per service and day, coloured by the worst state seen and labelled with the operational share of confirmed time. Unknown time never counts as uptime.
+- **Vendor news and exploited flaws.** News is grouped by the vendors behind your services, each with its live status. A panel and a ticker item list CISA Known Exploited Vulnerabilities in software you run (`/api/kev`).
+- **Possible cause.** When the status snapshot links a degraded service to an infrastructure provider's active incident (`service.causes`), the Board's issue page and the dashboard's service details name it.
+
+### Updates after a deploy (hot swap)
+
+The `<audio id="audio">` element is in `web/index.html`, outside the Svelte root, so the app can be replaced without touching the stream. When `/version.json` changes and the radio is on:
+
+1. The new `index.html` is fetched, and its hashed stylesheet and entry script are read. Vite gives every changed file a new name, so the browser loads the new code fresh; no `/v/` route is needed.
+2. The new stylesheet loads beside the old one, and the entry script is preloaded.
+3. The old copy is retired (its API calls stop settling) and unmounted. Its radio lets go of the element without pausing it.
+4. The new entry is imported and mounted with a handoff: radio on, station, Board mode and the new version. Its radio adopts the playing stream.
+
+If a step before the old copy is retired fails, the page reloads instead and resumes the radio and the Board from `sessionStorage`, as today. A visible page announces the update and waits 30 seconds (longer while the Board plays an alert or the sounder); a hidden one updates at once.
+
+### Cut-over
+
+1. In the Pages build, run `npm ci && npm run build` in `web/` and set the output directory to `web/dist` instead of `public`. `web/dist` holds everything the site serves: the app, `version.json`, `_headers`, `icon.svg`, `sw.js` and `help.html`. `functions/v/` and the `/v/*` entry in `_routes.json` are no longer needed.
+2. Have the root `npm run build` build `web/` too. The new build writes its own `version.json` (a hash of the built files), so `scripts/version.mjs` can go.
+3. When the old UI is retired, move the logic modules that `web/` imports from `public/` into `web/src/lib` (with their unit tests) and drop the `$legacy` alias.
+
+Open pages of the old UI reload into the new one at the first update after cut-over: with the radio on, the old hot swap can't find `/v/<version>/app.js` and falls back to a reload.
