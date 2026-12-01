@@ -45,6 +45,10 @@ export async function verifyNetworkStates(browser) {
     );
   });
   await context.route('**/api/asn-names?**', route => route.fulfill({ json: { names: empty.names } }));
+  // No closings here: their pop-up would cover the channel buttons these checks click.
+  await context.route('**/api/closings', route =>
+    route.fulfill({ json: { available: true, count: 0, home: [], entries: [] } })
+  );
   // Settle pointer movement under the controlled clock before real mouse activation.
   async function activate(page, button) {
     await button.hover();

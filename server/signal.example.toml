@@ -1,0 +1,108 @@
+# Signal server configuration. Copy to signal.toml and adjust.
+# Every setting is optional; the values below are the defaults unless noted.
+# Relative paths are resolved against this file's directory.
+#
+# Secrets never go in this file. They are read from the environment:
+#   WEBHOOK_SECRETS     JSON object: service id -> HMAC secret (32+ characters)
+#   STATUSPAGE_TOKENS   JSON object: service id -> native Statuspage callback token
+#   RADAR_API_TOKEN     Cloudflare Radar read token (optional; Radar feeds show as unavailable without it)
+#   OPEN_METEO_API_KEY  only for commercial Open-Meteo use
+#   M365_TENANT_ID, M365_CLIENT_ID, M365_CLIENT_SECRET
+#                       optional app registration (ServiceHealth.Read.All) for the tenant's
+#                       Microsoft 365 service health; without it the public status post is used
+
+[server]
+listen = "127.0.0.1:8787"
+# The browser app: the repository's public/ directory (default "public").
+public_dir = "../public"
+# Where signal.sqlite3 (history and the latest snapshot) is kept.
+data_dir = "data"
+# The address browsers use. Same-origin checks compare the Origin header with it.
+# Empty: taken from the request's Host header (and X-Forwarded-Proto when trusted).
+public_origin = ""
+# Behind a reverse proxy that sets X-Forwarded-For / X-Forwarded-Proto, turn this on so
+# rate limits and live-connection caps apply per visitor, not to the proxy.
+trust_proxy_headers = false
+rate_limit_per_minute = 60
+max_live_connections = 200
+max_live_per_ip = 10
+
+# Answers /api/location (Cloudflare derived it from each visitor's IP address).
+[location]
+latitude = 41.82
+longitude = -71.41
+label = "Providence, RI"
+region_code = "RI"
+country = "US"
+timezone = "America/New_York"
+
+[status]
+# Every status page is checked on this period, aligned to the clock.
+refresh_minutes = 5
+# Service ids kept current by webhook and re-checked hourly (each needs a secret).
+webhook_services = []
+# Status pages fetched at the same time.
+concurrency = 4
+
+[weather]
+# Sent to the National Weather Service in the User-Agent, as they ask.
+contact = "https://github.com/DJJPISAWESOME/StatusPage/issues"
+
+[network]
+# Shown as the "edge" on the Connection panel; Cloudflare showed its data center.
+edge_label = ""
+# This site's public address, used for browsers on the local network.
+# Empty: looked up from RIPEstat once an hour.
+public_address = ""
+
+# Networks on the Network channel. A network with `launch` shows as "launch pending" until
+# RIPE RIS sees it announce routes; then the networks it `replaces` leave the watch.
+# `upstreams` optionally lists expected providers.
+[[network.watch]]
+asn = 25710
+
+[[network.watch]]
+asn = 32145
+
+[[network.watch]]
+asn = 402280
+launch = { upstreams = [], replaces = [25710, 32145] }
+
+[radio]
+# Hosts a stream may redirect to (and their subdomains).
+redirect_hosts = ["aiir.com", "streamtheworld.com", "revma.ihrhls.com", "nebcoradio.com"]
+
+# Stations whose now-playing text /api/radio reads. Keep in step with public/stations.js.
+[[radio.stations]]
+id = "river"
+stream = "https://stream.aiir.com/zldowpltglhtv"
+metadata_stream = "https://nebcoradio.com:8443/WXRV"
+
+[[radio.stations]]
+id = "wror"
+stream = "https://playerservices.streamtheworld.com/api/livestream-redirect/WRORFM.mp3"
+
+[[radio.stations]]
+id = "x1023"
+stream = "https://stream.x1023.fm/HD1"
+# Sends now-playing as "Song - Artist".
+song_first = true
+
+[[radio.stations]]
+id = "hjy"
+stream = "https://stream.revma.ihrhls.com/zc2049"
+
+# CISA Known Exploited Vulnerabilities (/api/kev): entries in this stack are marked as the
+# district's own software and shown on the Board and the Signal Desk. "Vendor" or
+# "Vendor:product" (case-insensitive; the product matches anywhere in CISA's product name).
+[kev]
+stack = [
+  "Google:Chrom", "Apple", "Microsoft:Windows", "Microsoft:Edge", "Cisco", "Fortinet",
+  "Mozilla", "Adobe", "Ivanti", "SonicWall", "VMware", "Zyxel", "Jamf",
+]
+
+[http]
+user_agent = "SignalStatus/3.0"
+# Extra PEM roots for outbound HTTPS (e.g. a proxy's CA); the system store is always used.
+# HTTPS_PROXY / NO_PROXY from the environment are honored.
+# ca_bundle = "/etc/ssl/certs/proxy-ca.pem"

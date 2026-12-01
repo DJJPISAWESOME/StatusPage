@@ -9,9 +9,10 @@ import {
   timelineLanes,
   timelineReports,
   launchSteps,
+  securitySteps,
   WINDOW
 } from '../public/network-board.js';
-import { fixtureNetworkWatch, fixtureNetworkRoute } from './fixtures.mjs';
+import { fixtureNetworkWatch, fixtureNetworkRoute, fixtureRoutingSecurity } from './fixtures.mjs';
 
 const healthyDiag = {
   stats: { median: 40, p95: 60, jitter: 4, loss: 0, count: 12, replies: 12 },
@@ -138,8 +139,20 @@ test('launch control ticks steps from live data', () => {
   const report = fixtureNetworkWatch();
   const pending = report.networks.find(n => n.asn === 402280);
   assert.deepEqual(
+    launchSteps(report, pending).map(s => s.title),
+    [
+      'Incident feeds connected',
+      'Routing security',
+      'Routes announced',
+      'Prefixes visible',
+      'Upstreams in BGP',
+      'Launch alert armed'
+    ]
+  );
+  report.security = { 402280: fixtureRoutingSecurity() };
+  assert.deepEqual(
     launchSteps(report, pending).map(s => s.state),
-    ['done', 'waiting', 'waiting', 'waiting', 'done']
+    ['done', 'done', 'done', 'waiting', 'waiting', 'waiting', 'done']
   );
   const live = {
     ...pending,
@@ -148,8 +161,27 @@ test('launch control ticks steps from live data', () => {
     bgp: { available: true, peers: 300, prefixes: ['192.0.2.0/24'] },
     launch: { phase: 'live', planned: [] }
   };
+  const security = {
+    ...fixtureRoutingSecurity(),
+    announced: [{ prefix: '204.29.171.0/24', status: 'valid' }]
+  };
   assert.deepEqual(
-    launchSteps({ ...report, radarConfigured: false }, live).map(s => s.state),
-    ['blocked', 'done', 'done', 'done', 'done']
+    launchSteps({ ...report, radarConfigured: false, security: { 402280: security } }, live).map(
+      s => s.state
+    ),
+    ['blocked', 'done', 'done', 'done', 'done', 'done', 'done', 'done']
   );
+});
+
+test('routing security flags missing registry objects and RPKI-invalid announcements', () => {
+  const security = fixtureRoutingSecurity();
+  security.irr[1] = { prefix: '2602:f42b::/36', available: true, objects: [], matches: false };
+  security.announced = [{ prefix: '204.29.171.0/24', status: 'invalid' }];
+  const steps = securitySteps(security);
+  assert.equal(steps[1].state, 'blocked');
+  assert.match(steps[1].detail, /2602:f42b::\/36/);
+  assert.equal(steps[2].state, 'blocked');
+  assert.match(steps[2].detail, /RPKI-invalid: 204\.29\.171\.0\/24/);
+  assert.equal(securitySteps({ ...security, roas: [], irr: [], announced: [] })[0].state, 'blocked');
+  assert.equal(securitySteps(null)[0].state, 'waiting');
 });

@@ -27,7 +27,6 @@ import {
   localConditions,
   weatherEffect,
   restOfDay,
-  modelDailyHighs,
   weekWatch
 } from './board-weather.js';
 import {
@@ -39,11 +38,12 @@ import {
 } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
 import { breakingMode, createBreakingGate } from './board-sound.js';
-import { newscastDue, createNewscastLog } from './board-newscast.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
 import { weatherInfo, weatherIcon } from './weather-icons.js';
-import { DESK, relatedServices as storyServices } from './news-desk.js';
+import { DESK, relatedServices as storyServices, ourKev, kevLine } from './news-desk.js';
+import { possibleCause, causeText } from './dependencies.js';
+import { modelDays, outlookSummary } from './ai-outlook.js';
 const $ = id => document.getElementById(id);
 const SCENES = [
   { id: 'services', ms: 3 * 60_000 },
@@ -69,8 +69,7 @@ const number = (value, suffix = '') => (Number.isFinite(value) ? `${Math.round(v
 const condition = code => weatherInfo(code).label;
 
 export function initTV({ api, setAudioDuck }) {
-  let coast = null,
-    active = false,
+  let active = false,
     sceneId = 'services',
     deadline = 0,
     timer,
@@ -113,8 +112,7 @@ export function initTV({ api, setAudioDuck }) {
   const audio = $('audio');
   const sound = createBoardAlerts({
     setDuckGain: setAudioDuck,
-    button: $('tv-audio'),
-    onNewscast: cast => showNewscast(cast)
+    button: $('tv-audio')
   });
   function radioState() {
     radio.dataset.playing = String(!audio.paused && !audio.ended && audio.readyState >= 3);
@@ -536,6 +534,8 @@ export function initTV({ api, setAudioDuck }) {
       );
       if (service.held) fact('Check', `failed · status from ${ago(service.lastSuccessAt)}`);
       card.append(facts);
+      const cause = possibleCause(service, snapshot?.services || [], { stateOf: status, cloud });
+      if (cause) card.append(node('p', 'mc-cause', causeText(cause)));
       spot.append(card);
     } else {
       const calm = node('div', 'tv-calm');
@@ -656,7 +656,7 @@ export function initTV({ api, setAudioDuck }) {
     }
   }
 
-  // The Signal Desk: tech news from /api/news. Breaking stories come only from official and
+  // The Signal Desk: vendor and security news from /api/news. Breaking stories come only from official and
   // news sources; service outages are shown on the Services channel and in alerts instead.
   let closings = null,
     closingsRefresh;
@@ -717,50 +717,42 @@ export function initTV({ api, setAudioDuck }) {
   let news = null,
     newsVersion = 0,
     newsRefresh;
-  const breakingGate = createBreakingGate(),
-    newscastLog = createNewscastLog();
-  // While ABC's newscast plays, an on-air panel names it, the story behind it, and offers Stop.
-  let newscastPanel = null;
-  function showNewscast(cast) {
-    newscastPanel?.remove();
-    newscastPanel = null;
-    if (!cast) return;
-    const panel = node('article', 'tv-notice tv-notice-newscast');
-    panel.dataset.status = 'newscast';
-    const heading = node('div', 'tv-notice-heading'),
-      icon = node('span', 'tv-notice-icon', '●');
-    icon.setAttribute('aria-hidden', 'true');
-    const label = node('div', '');
-    label.append(
-      node('span', 'tv-notice-kicker', 'ON AIR · RADIO MUTED'),
-      node('strong', 'tv-notice-title', cast.source)
-    );
-    heading.append(icon, label);
-    panel.append(heading);
-    const row = node('div', 'tv-notice-row');
-    row.append(node('strong', '', cast.title), node('span', '', `ABC News is covering: ${cast.story.title}`));
-    panel.append(row);
-    const stop = node('button', 'outline-button tv-newscast-stop', 'Stop newscast');
-    stop.type = 'button';
-    stop.onclick = () => sound.stopNewscast();
-    panel.append(stop);
-    $('tv-notifications').append(panel);
-    newscastPanel = panel;
+  const breakingGate = createBreakingGate();
+  // CISA's exploited flaws in the district's software, refreshed with the news (cached an hour).
+  let kev = null,
+    kevAt = 0;
+  async function refreshKev() {
+    if (Date.now() - kevAt < 30 * 60_000) return;
+    try {
+      kev = await api('/api/kev');
+      kevAt = Date.now();
+    } catch {
+      /* The Security column works without it. */
+    }
+  }
+  // Cloud network health from Cloudflare Radar, for possible causes.
+  let cloud = null,
+    cloudRefresh;
+  async function refreshCloud() {
+    if (!active) return;
+    try {
+      cloud = await api('/api/cloud-health');
+      if (active) paintTicker();
+    } catch {
+      /* Status pages alone still give possible causes. */
+    }
   }
   async function refreshNews() {
     if (!active) return;
     const version = ++newsVersion;
     try {
-      const data = await api('/api/news');
+      const [data] = await Promise.all([api('/api/news'), refreshKev()]);
       if (!active || version !== newsVersion) return;
       news = data;
       // Only major breaking stories get the sounder, within sound hours and limits.
       const story = breakingGate.pick((news.breaking || []).filter(item => item.major)),
         mode = breakingMode();
       if (story && mode !== 'silent') sound.breaking(story, mode);
-      // ABC News on the hour and half hour while ABC covers a major national or tech story.
-      const cast = newscastDue(news, { played: newscastLog.played });
-      if (cast && mode === 'full' && sound.newscast(cast)) newscastLog.remember(cast.audio);
     } catch {
       if (!active || version !== newsVersion) return;
       news = news && !news.error ? { ...news, refreshFailed: true } : { error: true };
@@ -787,6 +779,11 @@ export function initTV({ api, setAudioDuck }) {
       for (const related of relatedServices(urgent))
         ticker.append(node('span', '', `Your status page · ${related.text}`));
     }
+    // Apps in trouble whose cloud is in trouble too.
+    for (const service of snapshot?.services || []) {
+      const cause = possibleCause(service, snapshot.services, { stateOf: status, cloud });
+      if (cause) ticker.append(node('span', '', `${service.name} · ${causeText(cause)}`));
+    }
     const shut = closingsSummary(closings);
     if (shut?.count) {
       ticker.append(node('b', shut.home.length ? 'mc-breaking-label' : '', 'CLOSINGS'));
@@ -801,8 +798,13 @@ export function initTV({ api, setAudioDuck }) {
           )
         );
     }
+    const flaws = ourKev(kev);
+    if (flaws.length) {
+      ticker.append(node('b', 'mc-breaking-label', 'EXPLOITED FLAWS IN SOFTWARE YOU RUN'));
+      for (const item of flaws.slice(0, 4)) ticker.append(node('span', '', kevLine(item)));
+    }
     const items = deskItems().filter(item => item.url !== urgent?.url);
-    ticker.append(node('b', '', 'TECH NEWS'));
+    ticker.append(node('b', '', 'VENDOR & SECURITY'));
     if (!items.length && !urgent) {
       ticker.append(node('span', '', news?.error ? 'headlines unavailable right now' : 'loading headlines…'));
       return;
@@ -842,7 +844,7 @@ export function initTV({ api, setAudioDuck }) {
       node(
         'p',
         'tv-subtitle',
-        `Tech briefing for IT · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone })}`
+        `Vendor & security briefing for IT · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone })}`
       )
     );
     const chips = node('div', 'mc-chips');
@@ -877,7 +879,7 @@ export function initTV({ api, setAudioDuck }) {
     const masthead = node('header', 'tv-heading mc-masthead');
     masthead.append(
       node('h1', 'tv-title', 'National & Rhode Island'),
-      node('p', 'tv-subtitle', 'NPR · ABC · CBS · NBC · PBS · WPRI 12 · Rhode Island Current')
+      node('p', 'tv-subtitle', 'ABC News · CBS News · NBC News · WPRI 12')
     );
     paper.append(masthead);
     const urgent = news && !news.error ? (news.breaking || []).find(item => item.desk !== 'tech') : null;
@@ -982,8 +984,16 @@ export function initTV({ api, setAudioDuck }) {
       const column = node('section', `mc-section mc-section-${key}`);
       column.append(node('h3', '', label));
       const items = news.sections?.[key] || [];
-      if (!items.length) column.append(node('p', 'mc-none', 'No new stories.'));
-      for (const item of items.slice(0, 3)) {
+      // CISA KEV entries in the district's software lead the Security column.
+      const flaws = key === 'security' ? ourKev(kev) : [];
+      if (flaws.length) {
+        const box = node('div', 'mc-kev');
+        box.append(node('b', '', 'Exploited flaws in software you run'));
+        for (const item of flaws.slice(0, 3)) box.append(node('span', '', kevLine(item)));
+        column.append(box);
+      }
+      if (!items.length && !flaws.length) column.append(node('p', 'mc-none', 'No new stories.'));
+      for (const item of items.slice(0, flaws.length ? 2 : 4)) {
         const story = node('div', 'mc-story');
         story.append(node('strong', '', item.title), node('small', '', storyMeta(item)));
         column.append(story);
@@ -1005,11 +1015,11 @@ export function initTV({ api, setAudioDuck }) {
   const weatherPages = [
     'Local conditions',
     'Hour by hour',
-    'AI temperature outlook',
+    'AI model outlook',
     'The week ahead',
-    'Alerts, coast & sky'
+    'Alerts & sky'
   ];
-  const newsPages = ['Tech front page', 'National & Rhode Island'];
+  const newsPages = ['Vendor & security news', 'National & Rhode Island'];
   let newsPage = 0,
     newsDeadline = 0;
   let weatherPage = 0,
@@ -1233,7 +1243,7 @@ export function initTV({ api, setAudioDuck }) {
     renderedWeatherHour = Math.floor(Date.now() / 3600000);
     title(weatherPages[weatherPage], WARREN.label);
     screen.dataset.weatherPage = String(weatherPage);
-    [weatherCurrent, weatherHourly, weatherModels, weatherDays, weatherCoast][weatherPage]();
+    [weatherCurrent, weatherHourly, weatherModels, weatherDays, weatherAlertsSky][weatherPage]();
     const alerts = forecast?.alerts?.items || [];
     if (alerts.length && weatherPage !== 4)
       content.append(
@@ -1468,128 +1478,150 @@ export function initTV({ api, setAudioDuck }) {
     layout.append(list, side);
     content.append(layout);
   }
+  // The AI model outlook: what the models say (plain-language lines), each model's daily high
+  // and low as lines, its rain and snow as bars, and whether the models agree, for up to 15 days.
   function weatherModels() {
-    const start = Math.floor(Date.now() / 3600000) * 3600,
-      end = start + 48 * 3600;
-    const models = (forecast?.models || []).map(m => ({
-      ...m,
-      points: m.available
-        ? (m.hourly?.time || [])
-            .map((t, i) => [t, m.hourly.temperature_2m?.[i]])
-            .filter(([t]) => t >= start && t <= end)
-        : []
-    }));
-    const values = models.flatMap(m => m.points.map(p => p[1])).filter(Number.isFinite);
+    const models = forecast?.models || [];
+    const rows = modelDays(models, WARREN.timezone);
     const legend = node('div', 'tv-model-legend');
-    models.forEach((m, i) =>
-      legend.append(
-        node(
-          'span',
-          `tv-model-${i}`,
-          `${m.name} · ${m.available && m.points.some(p => Number.isFinite(p[1])) ? '48-hour forecast' : 'unavailable'}`
-        )
-      )
-    );
+    models.forEach((m, i) => {
+      const days = rows.filter(r => r.models[i]).length;
+      legend.append(node('span', `tv-model-${i}`, `${m.name} · ${days ? `${days} days` : 'unavailable'}`));
+    });
     content.append(legend);
-    if (!values.length) {
+    if (!rows.length) {
       content.append(node('p', 'tv-empty', 'AI forecasts are unavailable. No substitute model is shown.'));
       return;
     }
+    const lines = node('ul', 'mc-outlook');
+    lines.setAttribute('aria-label', 'What the AI models say');
+    for (const line of outlookSummary(rows))
+      lines.append(node('li', `mc-outlook-${line.tone} mc-outlook-${line.kind}`, line.text));
+    content.append(lines);
     const svg = (tag, attrs = {}, text) => {
       const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
       for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
       if (text !== undefined) el.textContent = text;
       return el;
     };
+    const names = models.map(m => m.name).join(' and ');
     const chart = svg('svg', {
-      viewBox: '0 0 1100 390',
+      viewBox: '0 0 1100 455',
       role: 'img',
-      'aria-label': 'Temperature forecast over the next 48 hours from ECMWF AIFS and NOAA AIGFS',
-      class: 'tv-model-chart'
+      'aria-label': `Daily highs, lows, rain and snow for the next ${rows.length} days from ${names}`,
+      class: 'tv-model-chart tv-outlook-chart'
     });
-    const low = Math.floor((Math.min(...values) - 4) / 5) * 5,
-      high = Math.ceil((Math.max(...values) + 4) / 5) * 5;
-    const x = t => 75 + ((t - start) / (end - start)) * 980,
-      y = v => 325 - ((v - low) / (high - low)) * 290;
-    for (let i = 0; i <= 4; i++) {
-      const v = low + ((high - low) * i) / 4;
+    const temps = rows.flatMap(r => r.models.flatMap(d => (d ? [d.high, d.low] : [])));
+    const low = Math.floor((Math.min(...temps) - 3) / 5) * 5,
+      high = Math.ceil((Math.max(...temps) + 3) / 5) * 5;
+    const wet = rows.flatMap(r => r.models.flatMap(d => (d ? [d.precipitation ?? 0, d.snowfall ?? 0] : [])));
+    const wetTop = Math.max(0.5, ...wet);
+    const step = 980 / rows.length,
+      x = i => 85 + step * (i + 0.5),
+      y = v => 40 + ((high - v) / (high - low)) * 210,
+      bar = v => (Math.min(v, wetTop) / wetTop) * 90;
+    for (let i = 0; i <= 3; i++) {
+      const v = low + ((high - low) * i) / 3;
       chart.append(
-        svg('line', { x1: 75, x2: 1055, y1: y(v), y2: y(v), class: 'tv-chart-grid' }),
-        svg('text', { x: 60, y: y(v) + 6, 'text-anchor': 'end' }, `${Math.round(v)}°`)
+        svg('line', { x1: 85, x2: 1065, y1: y(v), y2: y(v), class: 'tv-chart-grid' }),
+        svg('text', { x: 72, y: y(v) + 7, 'text-anchor': 'end' }, `${Math.round(v)}°`)
       );
     }
-    for (let h = 0; h <= 48; h += 12) {
-      const t = start + h * 3600;
-      chart.append(
+    chart.append(
+      svg('line', { x1: 85, x2: 1065, y1: 370, y2: 370, class: 'tv-chart-grid' }),
+      svg('text', { x: 72, y: 372, 'text-anchor': 'end', class: 'tv-outlook-axis' }, '0 in'),
+      svg(
+        'text',
+        { x: 72, y: 290, 'text-anchor': 'end', class: 'tv-outlook-axis' },
+        `${wetTop.toFixed(1)} in`
+      )
+    );
+    rows.forEach((row, i) => {
+      chart.append(svg('text', { x: x(i), y: 405, 'text-anchor': 'middle' }, row.weekday));
+      // Rain bars, with snow (as its own depth) beside them; one pair per model.
+      row.models.forEach((d, m) => {
+        if (!d) return;
+        const width = Math.max(4, step / (models.length * 2 + 1)),
+          left = x(i) - (models.length * width * 2) / 2 + m * width * 2;
+        const rain = bar(d.precipitation ?? 0),
+          snow = bar(d.snowfall ?? 0);
+        if (rain > 0.5)
+          chart.append(
+            svg('rect', {
+              x: left,
+              y: 370 - rain,
+              width,
+              height: rain,
+              class: `tv-outlook-rain tv-model-${m}`
+            })
+          );
+        if (snow > 0.5)
+          chart.append(
+            svg('rect', {
+              x: left + width,
+              y: 370 - snow,
+              width,
+              height: snow,
+              class: `tv-outlook-snow tv-model-${m}`
+            })
+          );
+      });
+    });
+    models.forEach((m, mi) => {
+      for (const [key, cls] of [
+        ['high', 'tv-model-line'],
+        ['low', 'tv-model-line tv-model-low']
+      ]) {
+        let path = '',
+          pen = false;
+        rows.forEach((row, i) => {
+          const v = row.models[mi]?.[key];
+          if (!Number.isFinite(v)) {
+            pen = false;
+            return;
+          }
+          path += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)} `;
+          pen = true;
+        });
+        if (path) chart.append(svg('path', { d: path, class: `${cls} tv-model-${mi}`, pathLength: 1 }));
+      }
+    });
+    // One dot a day under its name: do the models agree on temperature, rain and snow?
+    rows.forEach((row, i) => {
+      const dot = svg('circle', {
+        cx: x(i) - 16,
+        cy: 437,
+        r: 7,
+        class: `tv-agree tv-agree-${row.agreement.toLowerCase().replace(/\s+/g, '-')}`
+      });
+      dot.append(
         svg(
-          'text',
-          { x: x(t), y: 365, 'text-anchor': 'middle' },
-          `${new Date(t * 1000).toLocaleDateString([], { weekday: 'short', timeZone: forecast?.conditions?.timezone })} ${localTime(t)}`
+          'title',
+          {},
+          `${row.weekday}: ${row.agreement}${row.rain === 'split' ? ' · rain split' : ''}${row.snow === 'split' ? ' · snow split' : ''}`
         )
       );
-    }
-    models.forEach((m, i) => {
-      let path = '',
-        pen = false,
-        last = 0;
-      for (const [t, v] of m.points) {
-        if (!Number.isFinite(v)) {
-          pen = false;
-          continue;
-        }
-        path += `${pen && t - last <= 3600 ? 'L' : 'M'}${x(t).toFixed(1)},${y(v).toFixed(1)} `;
-        pen = true;
-        last = t;
-      }
-      chart.append(svg('path', { d: path, class: `tv-model-line tv-model-${i}`, pathLength: 1 }));
-    });
-    chart.dataset.start = String(start);
-    chart.dataset.end = String(end);
-    const marker = svg('g', { class: 'tv-now-marker' });
-    marker.append(
-      svg('line', { x1: 0, x2: 0, y1: 35, y2: 325 }),
-      svg('circle', { cx: 0, cy: 325, r: 6 }),
-      svg('rect', { x: 0, y: 7, width: 170, height: 26, rx: 5 }),
-      svg('text', { x: 10, y: 27 })
-    );
-    chart.append(marker);
-    content.append(chart);
-    const rows = modelDailyHighs(forecast?.models || []);
-    if (rows.length) {
-      const table = node('div', 'mc-model-table');
-      const head = node('div', 'mc-model-row mc-model-head');
-      head.append(
-        node('span', '', 'Daily high'),
-        ...models.map((m, i) => node('span', `tv-model-${i}`, m.name)),
-        node('span', '', 'Agreement')
+      chart.append(
+        dot,
+        svg(
+          'text',
+          { x: x(i) - 4, y: 444, class: 'tv-outlook-axis' },
+          row.gap === null ? '—' : `${Math.round(row.gap)}°`
+        )
       );
-      table.append(head);
-      for (const row of rows) {
-        const line = node('div', 'mc-model-row');
-        line.append(
-          node('b', '', row.weekday),
-          ...row.highs.map(v => node('span', '', number(v, '°'))),
-          node(
-            'span',
-            `mc-agree mc-agree-${row.agreement.toLowerCase().replace(/\s+/g, '-')}`,
-            row.gap === null ? row.agreement : `${row.agreement} · ${Math.round(row.gap)}°`
-          )
-        );
-        table.append(line);
-      }
-      content.append(table);
-    }
+    });
+    content.append(chart);
     content.append(
       node(
         'p',
         'tv-muted',
-        'Independent AI models · lines show predicted temperatures, not a confidence range. Gaps mean missing data. Hourly values may be interpolated.'
+        'Lines: daily high (solid) and low (dashed). Bars: rain (left) and snowfall (right) per model. Dots: models agree (green), some spread (yellow) or split (red), with the gap between their highs.'
       )
     );
     updateWeatherTime();
   }
-  function weatherCoast() {
-    const layout = node('div', 'mc-coast');
+  function weatherAlertsSky() {
+    const layout = node('div', 'mc-alerts-sky');
     const alertsBox = node('section', 'mc-weather-box mc-alerts');
     alertsBox.append(node('h3', '', 'National Weather Service'));
     const alerts = forecast?.alerts?.items || [];
@@ -1624,71 +1656,45 @@ export function initTV({ api, setAudioDuck }) {
             : 'No active alerts for Warren, RI.'
         )
       );
-    const tideBox = node('section', 'mc-weather-box');
-    tideBox.append(node('h3', '', `Tides · ${coast?.tides?.station?.name || 'Providence'} station`));
-    const upcoming = (coast?.tides?.predictions || []).filter(p => Date.parse(p.at) > Date.now()).slice(0, 4);
-    if (upcoming.length) {
-      const grid = node('div', 'mc-tides');
-      for (const p of upcoming) {
-        const cell = node('div', `mc-tide mc-tide-${p.type}`);
-        cell.append(
-          node('small', '', p.type === 'high' ? 'High tide' : 'Low tide'),
-          node(
-            'b',
-            '',
-            new Date(p.at).toLocaleTimeString([], {
-              hour: 'numeric',
-              minute: '2-digit',
-              timeZone: WARREN.timezone
-            })
-          ),
-          node(
-            'span',
-            '',
-            `${p.height.toFixed(1)} ft · ${new Date(p.at).toLocaleDateString([], { weekday: 'short', timeZone: WARREN.timezone })}`
-          )
-        );
-        grid.append(cell);
-      }
-      tideBox.append(grid);
-    } else tideBox.append(node('p', 'mc-quiet', 'Tide predictions are unavailable right now.'));
-    const waveBox = node('section', 'mc-weather-box');
-    waveBox.append(node('h3', '', 'Narragansett Bay · waves'));
-    const marine = coast?.marine?.hourly,
-      now = Math.floor(Date.now() / 1000);
-    const waveIndex = (marine?.time || []).findIndex(t => t + 3600 > now),
-      next24 = (marine?.time || []).map((t, i) => ({ t, i })).filter(({ t }) => t >= now && t < now + 86400);
-    if (waveIndex >= 0) {
-      const max = Math.max(...next24.map(({ i }) => marine.wave_height?.[i]).filter(Number.isFinite));
-      const grid = node('div', 'mc-tides');
-      for (const [label, value] of [
-        ['Now', `${number(marine.wave_height?.[waveIndex], ' ft')}`],
-        ['Period', number(marine.wave_period?.[waveIndex], ' s')],
-        ['Next 24 h max', Number.isFinite(max) ? `${max.toFixed(1)} ft` : '—']
-      ]) {
-        const cell = node('div', 'mc-tide');
-        cell.append(node('small', '', label), node('b', '', value));
-        grid.append(cell);
-      }
-      waveBox.append(grid);
-    } else waveBox.append(node('p', 'mc-quiet', 'Coastal forecast is unavailable right now.'));
     const daily = forecast?.conditions?.daily,
       day = localDayIndex(daily?.time, WARREN.timezone);
     const skyBox = node('section', 'mc-weather-box');
     skyBox.append(node('h3', '', 'Sky & air'));
     const sky = node('div', 'mc-tides');
+    const daylight = daily?.daylight_duration?.[day];
     for (const [label, value] of [
       ['Air quality', forecast?.air?.available ? `${Math.round(forecast.air.aqi)} AQI` : '—'],
+      [
+        'Fine particles',
+        forecast?.air?.available && Number.isFinite(forecast.air.pm2_5)
+          ? `${Math.round(forecast.air.pm2_5)} µg/m³`
+          : '—'
+      ],
       ['UV max today', number(daily?.uv_index_max?.[day])],
+      ['Gusts up to', number(daily?.wind_gusts_10m_max?.[day], ' mph')],
       ['Sunrise', detailedTime(daily?.sunrise?.[day])],
-      ['Sunset', detailedTime(daily?.sunset?.[day])]
+      ['Sunset', detailedTime(daily?.sunset?.[day])],
+      [
+        'Daylight',
+        Number.isFinite(daylight)
+          ? `${Math.floor(daylight / 3600)}h ${Math.round((daylight % 3600) / 60)}m`
+          : '—'
+      ],
+      [
+        'Rain today',
+        Number.isFinite(daily?.precipitation_sum?.[day])
+          ? `${daily.precipitation_sum[day].toFixed(2)} in`
+          : '—'
+      ]
     ]) {
       const cell = node('div', 'mc-tide');
       cell.append(node('small', '', label), node('b', '', value));
       sky.append(cell);
     }
     skyBox.append(sky);
-    layout.append(alertsBox, tideBox, waveBox, skyBox);
+    // With no alerts the sky readings take two thirds of the page.
+    layout.classList.toggle('mc-alerts-quiet', !alerts.length);
+    layout.append(alertsBox, skyBox);
     content.append(layout);
   }
   function updateWeatherTime() {
@@ -1848,10 +1854,20 @@ export function initTV({ api, setAudioDuck }) {
         api('/api/network-route').catch(() => null)
       ]);
       if (!active || version !== watchVersion) return;
+      // Routing security (RPKI, IRR) for networks being launched; the server caches it for an hour.
+      const security = Object.fromEntries(
+        await Promise.all(
+          (data.networks || [])
+            .filter(n => n.launch)
+            .map(async n => [n.asn, await api(`/api/routing-security?asn=${n.asn}`).catch(() => null)])
+        )
+      );
+      if (!active || version !== watchVersion) return;
       const routeNames = route?.asn && route.organization ? { [route.asn]: route.organization } : {};
       watchReport = {
         ...data,
         route: route || watchReport?.route || null,
+        security,
         names: { ...watchReport?.names, ...routeNames, ...data.names }
       };
       attemptedNames.clear();
@@ -1989,16 +2005,6 @@ export function initTV({ api, setAudioDuck }) {
       if (!active || version !== weatherVersion) return;
       if (forecast) forecast.refreshFailed = true;
     }
-    // Coastal data is optional context for the last weather page.
-    const [marineResult, tideResult] = await Promise.allSettled([
-      api(`/api/marine?lat=${WARREN.latitude}&lon=${WARREN.longitude}`),
-      api('/api/tides')
-    ]);
-    if (!active || version !== weatherVersion) return;
-    coast = {
-      marine: marineResult.status === 'fulfilled' ? marineResult.value : coast?.marine || null,
-      tides: tideResult.status === 'fulfilled' ? tideResult.value : coast?.tides || null
-    };
     ribbon();
     if (sceneId === 'weather') weather();
   }
@@ -2034,6 +2040,7 @@ export function initTV({ api, setAudioDuck }) {
     void refreshWatch();
     void refreshNews();
     void refreshClosings();
+    void refreshCloud();
     void refreshWeek();
     newsRefresh = setInterval(refreshNews, 2 * 60_000);
     weekRefresh = setInterval(refreshWeek, 30 * 60_000);
@@ -2041,6 +2048,7 @@ export function initTV({ api, setAudioDuck }) {
     weatherRefresh = setInterval(refreshWeather, 15 * 60_000);
     powerRefresh = setInterval(refreshPower, 5 * 60_000);
     closingsRefresh = setInterval(refreshClosings, 5 * 60_000);
+    cloudRefresh = setInterval(refreshCloud, 10 * 60_000);
   }
   function stop() {
     diag.stop();
@@ -2049,6 +2057,7 @@ export function initTV({ api, setAudioDuck }) {
     ++weekVersion;
     clearInterval(newsRefresh);
     clearInterval(closingsRefresh);
+    clearInterval(cloudRefresh);
     clearInterval(weekRefresh);
     sound.stop();
     clearTimeout(nameTimer);
@@ -2109,6 +2118,6 @@ export function initTV({ api, setAudioDuck }) {
     void refreshPower();
   });
   $('tv-skip').addEventListener('click', next);
-  // Busy while sound is playing, so an update can wait for the sounder or a newscast to finish.
+  // Busy while sound is playing, so an update can wait for the sounder to finish.
   return { start, stop, update, busy: () => active && sound.busy };
 }

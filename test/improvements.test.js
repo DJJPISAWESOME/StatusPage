@@ -5,7 +5,7 @@ import { History, nextInterval, RETENTION_MS } from '../src/history.js';
 import { scopeService, quietHours, shouldNotify, disagreement, historySummary } from '../public/policy.js';
 import { normalizePreferences } from '../public/preferences.js';
 import { RadioRecovery } from '../public/radio-player.js';
-import { marine, weather } from '../src/weather.js';
+import { weather } from '../src/weather.js';
 import worker from '../src/worker.js';
 const settings = normalizePreferences().alerts;
 test('component scope excludes unrelated mapped incidents, preserves unmapped risk and missing data', () => {
@@ -151,8 +151,8 @@ test('radio retries are bounded, manual stop cancels retries, and stale play rej
   assert.equal(tasks.size, 0);
   assert.equal(player.retryPending, false);
 });
-test('marine and history endpoints reject invalid coordinates and filter injection', async () => {
-  await assert.rejects(() => marine({ latitude: 999, longitude: 0 }), /latitude|coordinates/i);
+test('weather and history endpoints reject invalid coordinates and filter injection', async () => {
+  await assert.rejects(() => weather({ latitude: 999, longitude: 0 }), /latitude|coordinates/i);
   const r = await worker.fetch(new Request('https://signal.test/api/history?service=unknown'), {});
   assert.equal(r.status, 400);
   const bad = await worker.fetch(new Request('https://signal.test/api/history?before=-1'), {});
@@ -162,9 +162,10 @@ test('forecast metadata failure preserves usable model data and null-only models
   const fetcher = async url => {
     if (url.includes('/data/')) return new Response('Unavailable', { status: 503 });
     if (url.includes('weather.gov')) return Response.json({ features: [] });
-    if (url.includes('ncep_aigfs025'))
-      return Response.json({ hourly: { time: [1], temperature_2m: [null] } });
-    if (url.includes('models=')) return Response.json({ hourly: { time: [1], temperature_2m: [65] } });
+    if (url.includes('models='))
+      return Response.json({
+        hourly: { time: [1], temperature_2m_ecmwf_aifs025_single: [65], temperature_2m_ncep_aigfs025: [null] }
+      });
     return Response.json({ current: { temperature_2m: 65 }, hourly: { time: [1], wind_gusts_10m: [15] } });
   };
   const result = await weather({ latitude: 41.82, longitude: -71.41 }, {}, fetcher, null);

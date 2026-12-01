@@ -543,22 +543,6 @@ export function initEnhancements({ api, onChange }) {
         'fine-print'
       )
     );
-    const marineResult = el('div');
-    const coastal = button('Load coastal outlook', async () => {
-      coastal.disabled = true;
-      marineResult.textContent = 'Loading coastal forecast…';
-      try {
-        const data = await api(`/api/marine?lat=${place.latitude}&lon=${place.longitude}`);
-        const i = data.hourly.time.findIndex(t => t >= Date.now() / 1000);
-        marineResult.textContent = `Sea grid ${data.latitude.toFixed(2)}, ${data.longitude.toFixed(2)} · waves ${amount(data.hourly.wave_height[i], ' ft', 1)} · period ${amount(data.hourly.wave_period[i], ' s', 1)}. Not a tide or navigation forecast.`;
-      } catch (error) {
-        marineResult.textContent = error.message;
-      } finally {
-        coastal.disabled = false;
-      }
-    });
-    coastal.id = 'coastal-button';
-    section.append(coastal, marineResult);
     $('forecast').append(section);
   }
   applyLayout();

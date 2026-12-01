@@ -884,16 +884,13 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.mc-chip-ai {
-  background: #6d28d9;
-}
 .mc-chip-security {
   background: #b91c1c;
 }
 .mc-chip-updates {
   background: #0e7490;
 }
-.mc-chip-industry {
+.mc-chip-vendor {
   background: #a16207;
 }
 .mc-breaking {
@@ -953,14 +950,14 @@
   text-transform: uppercase;
   color: #a16207;
 }
-.mc-kicker-ai {
-  color: #6d28d9;
-}
 .mc-kicker-security {
   color: #b91c1c;
 }
 .mc-kicker-updates {
   color: #0e7490;
+}
+.mc-kicker-vendor {
+  color: #a16207;
 }
 .mc-lead h2 {
   font-size: 48px;
@@ -1028,7 +1025,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   padding-top: 12px;
   border-top: 2px solid #16140f;
@@ -1051,17 +1048,38 @@
   text-transform: uppercase;
   color: var(--desk);
 }
-.mc-section-ai {
-  --desk: #6d28d9;
-}
 .mc-section-security {
   --desk: #b91c1c;
 }
 .mc-section-updates {
   --desk: #0e7490;
 }
-.mc-section-industry {
+.mc-section-vendor {
   --desk: #a16207;
+}
+/* CISA KEV: exploited flaws in software the district runs, at the top of Security. */
+.mc-kev {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: #fbe9e7;
+  border-left: 4px solid #b91c1c;
+}
+.mc-kev b {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b91c1c;
+}
+.mc-kev span {
+  font:
+    600 16px/1.3 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  color: #16140f;
+  overflow-wrap: anywhere;
 }
 .mc-story {
   display: flex;
@@ -1126,6 +1144,19 @@
   }
   .mc-lead h2 {
     font-size: 36px;
+    -webkit-line-clamp: 2;
+  }
+  .mc-lead p {
+    -webkit-line-clamp: 1;
+  }
+  .mc-watch .mc-watch-item:nth-of-type(n + 3) {
+    display: none;
+  }
+  .tv-board .mc-masthead .tv-title {
+    white-space: nowrap;
+  }
+  .mc-masthead .tv-subtitle {
+    font-size: 13px;
   }
   .mc-story strong {
     font-size: 17px;
@@ -1145,7 +1176,7 @@
     grid-template-columns: minmax(0, 1fr) 340px;
   }
   .mc-sections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
 }
 @media (max-width: 1100px) {
@@ -1258,7 +1289,7 @@
   }
 }
 
-/* Weather: readings, rest of today, school day, week rows, model table, coast page. */
+/* Weather: readings, rest of today, school day, week rows, model table, alerts & sky page. */
 .tv-board .tv-current-stage {
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 0.95fr);
   gap: 16px;
@@ -1422,6 +1453,30 @@
 .tv-board .tv-model-chart {
   max-height: 52vh;
 }
+.mc-outlook {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  flex: none;
+}
+.mc-outlook li {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--mc-line);
+  background: var(--mc-panel);
+  font-size: 19px;
+  font-weight: 600;
+}
+.mc-outlook-agree {
+  border-color: #2f6b4f;
+}
+.mc-outlook-split {
+  border-color: #6b5418;
+  color: var(--warn);
+}
 .mc-model-table {
   display: grid;
   gap: 2px;
@@ -1457,21 +1512,22 @@
 .mc-agree-some-spread:before {
   background: var(--warn);
 }
-.mc-agree-uncertain:before {
+.mc-agree-uncertain:before,
+.mc-agree-models-split:before {
   background: var(--bad);
 }
 .mc-agree-one-model:before {
   background: var(--unk);
 }
-.mc-coast {
+.mc-alerts-sky {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
   flex: 1;
   min-height: 0;
 }
-.mc-coast .mc-weather-box {
+.mc-alerts-sky .mc-weather-box {
   padding: 18px 20px;
   gap: 12px;
 }
@@ -1526,12 +1582,6 @@
   font-size: 14px;
   color: var(--mc-muted);
 }
-.mc-tide-high b {
-  color: #7dd3fc;
-}
-.mc-tide-low b {
-  color: #c4b5fd;
-}
 @media (max-width: 1400px) {
   .tv-board .tv-current-stage {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1552,11 +1602,11 @@
   }
 }
 @media (max-width: 1100px) {
-  .mc-coast,
+  .mc-alerts-sky,
   .tv-board .tv-current-stage {
     grid-template-columns: minmax(0, 1fr);
   }
-  .mc-coast {
+  .mc-alerts-sky {
     grid-template-rows: none;
   }
   .mc-weather-side {
@@ -1571,7 +1621,7 @@
     display: none;
   }
 }
-/* Weather layout fixes: compact day-part rows, four-up daylight row, aligned week rows, content-height coast boxes. */
+/* Weather layout fixes: compact day-part rows, four-up daylight row, aligned week rows, content-height alerts & sky boxes. */
 .mc-part {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 70px 78px;
   grid-template-rows: auto;
@@ -1596,12 +1646,38 @@
 .tv-board .mc-day h2 {
   align-self: center;
 }
-.mc-coast {
-  grid-template-rows: auto auto;
-  align-content: start;
+.mc-alerts-sky {
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
 }
-.mc-coast .mc-tide b {
-  font-size: 32px;
+/* Eight sky readings fill the right half in a 2 × 4 grid. */
+.mc-alerts-sky .mc-tides {
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+.mc-alerts-sky .mc-tide {
+  justify-content: center;
+  padding: 14px 20px;
+}
+.mc-alerts-sky .mc-tide small {
+  font-size: 16px;
+}
+.mc-alerts-sky .mc-tide b {
+  font-size: 40px;
+}
+.mc-alerts-sky.mc-alerts-quiet {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+.mc-alerts-sky.mc-alerts-quiet .mc-tides {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mc-alerts-sky .mc-alert b {
+  font-size: 24px;
+}
+.mc-alerts-sky .mc-alert span {
+  font-size: 18px;
+  -webkit-line-clamp: 4;
 }
 
 /* Network diagnostics on the Your connection page. */
@@ -1854,22 +1930,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* ABC newscast on air: red panel with a Stop button. */
-.tv-notice-newscast {
-  --notice-accent: #f87171;
-}
-.tv-notice-newscast .tv-notice-icon {
-  color: #f87171;
-  animation: mc-pulse 1.6s ease-in-out infinite;
-}
-.tv-newscast-stop {
-  margin-top: 16px;
-  pointer-events: auto;
-}
-#tv-notifications .tv-notice-newscast {
-  pointer-events: auto;
-}
-
 /* Services: layer stack with a spotlight (verdict on top, layers left, spotlight right, context below). */
 .tv-board .mc-stack-view {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
@@ -2061,6 +2121,16 @@
     monospace;
   color: var(--mc-ink);
   overflow-wrap: anywhere;
+}
+/* A cloud provider in trouble behind the app in focus: a hint, not a diagnosis. */
+.mc-cause {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: #1d1a10;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--mc-ink);
 }
 .mc-queue {
   list-style: none;
@@ -2763,5 +2833,27 @@
     -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+}
+/* Launch control on short displays: seven steps must fit beside the change panel. */
+@media (max-height: 849px) and (min-width: 700px) {
+  .tv-board .net-steps {
+    gap: 6px;
+  }
+  .tv-board .net-step {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 5px 14px;
+  }
+  .tv-board .net-step-mark {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+  .tv-board .net-step strong {
+    font-size: 17px;
+  }
+  .tv-board .net-step span {
+    font-size: 13px;
   }
 }

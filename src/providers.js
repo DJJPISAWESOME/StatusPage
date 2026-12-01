@@ -1,5 +1,6 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { upstream } from './security.js';
+import { fetchM365 } from './m365.js';
 import { foreignOnly, componentRelevant, awsRegionRelevant, googleLocationRelevant } from './relevance.js';
 export const RANK = { outage: 0, degraded: 1, maintenance: 2, unknown: 3, operational: 4 };
 // Lookup tables have no prototype, so keys such as "constructor" can't match.
@@ -268,7 +269,10 @@ function parseApple(service, d, now) {
   const incidents = [],
     notices = [],
     upcoming = [];
+  // Only the components a school district depends on (service.onlyComponents) count.
+  const wanted = service.onlyComponents ? new Set(service.onlyComponents) : null;
   for (const x of d.services) {
+    if (wanted && !wanted.has(String(x.serviceName || '').trim())) continue;
     for (const event of array(x.events)) {
       const start = Number(event.epochStartDate);
       if (['upcoming', 'scheduled'].includes(state(event)) && start > now && start - now < 7 * DAY)
@@ -563,6 +567,55 @@ function parseFastly(service, raw, now) {
   };
 }
 
+// Webex's incidents.rss lists only open incidents and maintenance (it is empty when all is
+// well). Each description starts with the affected regions, then the newest update as
+// "<status> - <text>". Webex Calling is the component that matters most here.
+const WEBEX_STAGE =
+  /\b(investigating|identified|monitoring|resolved|scheduled|in progress|completed|update)\s+-\s/i;
+const WEBEX_US = /\b(?:AMER|Americas|North America|NA|US|USA|United States|Global|All Regions?)\b/i;
+export function parseWebex(service, raw) {
+  const incidents = [],
+    notices = [],
+    upcoming = [];
+  for (const item of parseFeed(raw)) {
+    const stage = WEBEX_STAGE.exec(item.body)?.[1]?.toLowerCase() || 'investigating';
+    if (stage === 'resolved' || stage === 'completed') continue;
+    const regions =
+      /Regions:\s*(.+?)\s+(?:Change #|Affected|\w+(?: \w+)? - )/i.exec(item.body)?.[1]?.trim() || '';
+    const calling = /\bCalling\b/i.test(`${item.title} ${item.body}`);
+    const maintenance = /maintenance/i.test(item.title) || stage === 'scheduled' || stage === 'in progress';
+    const entry = {
+      ...feedIncident(
+        item,
+        service,
+        maintenance ? 'maintenance' : 'degraded',
+        maintenance ? 'maintenance' : 'incident'
+      ),
+      status: stage,
+      components: calling ? ['Webex Calling'] : [],
+      componentCount: calling ? 1 : 0,
+      region: regions || null
+    };
+    if (regions && !WEBEX_US.test(regions))
+      notices.push({
+        kind: 'region',
+        title: item.title,
+        body: `${regions}: ${item.body.slice(0, 380)}`,
+        url: entry.url
+      });
+    else if (stage === 'scheduled') upcoming.push(entry);
+    else incidents.push(entry);
+  }
+  // Calling first: it is the phone system.
+  incidents.sort((a, b) => b.componentCount - a.componentCount);
+  return {
+    status: incidents.length ? worst(incidents.map(x => x.impact)) : 'operational',
+    incidents: incidents.slice(0, 8),
+    notices: notices.slice(0, 6),
+    upcoming: upcoming.slice(0, 5)
+  };
+}
+
 // health.aws.amazon.com/public/currentevents lists open events with region and status.
 function parseAws(service, d) {
   if (!Array.isArray(d)) throw new Error('AWS schema changed');
@@ -622,7 +675,7 @@ export function unwrapCallback(text) {
 
 export function parseProvider(service, raw, now = Date.now()) {
   let d;
-  if (!['rss', 'statusio-html', 'azure-rss', 'ibm-rss', 'fastly-rss'].includes(service.parser)) {
+  if (!['azure-rss', 'ibm-rss', 'fastly-rss', 'webex-rss'].includes(service.parser)) {
     const text = raw.replace(/^\uFEFF/, '').trim();
     d = JSON.parse(service.parser === 'apple' ? unwrapCallback(text) : text);
   }
@@ -656,49 +709,7 @@ export function parseProvider(service, raw, now = Date.now()) {
   if (service.parser === 'azure-rss') return parseAzure(service, raw);
   if (service.parser === 'ibm-rss') return parseIbm(service, raw);
   if (service.parser === 'fastly-rss') return parseFastly(service, raw, now);
-  if (service.parser === 'statusio-html') {
-    const label = raw
-      .match(/id=["']statusbar_text["'][^>]*>([^<]+)/i)?.[1]
-      ?.trim()
-      .toLowerCase();
-    if (!label) throw new Error('Status.io HTML changed');
-    const state = /^all systems operational$/.test(label)
-      ? 'operational'
-      : /maintenance/.test(label)
-        ? 'maintenance'
-        : /degraded|partial/.test(label)
-          ? 'degraded'
-          : /outage|critical|down/.test(label)
-            ? 'outage'
-            : 'unknown';
-    return {
-      status: state,
-      incidents:
-        state === 'operational'
-          ? []
-          : [
-              {
-                kind: 'incident',
-                title: text(label),
-                body: 'The provider page shows this banner. Open it for details.',
-                impact: state === 'unknown' ? 'degraded' : state,
-                url: link(service.homepage),
-                components: [],
-                componentCount: 0
-              }
-            ]
-    };
-  }
-  if (service.parser === 'rss') {
-    // Generic update feeds describe changes, not a complete health snapshot.
-    return {
-      status: 'unknown',
-      note: 'Update feed only; open the provider page for current health.',
-      incidents: parseFeed(raw)
-        .slice(0, 6)
-        .map(x => ({ title: x.title, body: x.body, updatedAt: x.at }))
-    };
-  }
+  if (service.parser === 'webex-rss') return parseWebex(service, raw);
   throw new Error('Unsupported provider');
 }
 
@@ -761,10 +772,19 @@ export function describeFailure(error, service, timeout) {
   };
 }
 
-export async function collectService(service, fetcher = fetch) {
+export async function collectService(service, fetcher = fetch, env = {}) {
   const checkedAt = new Date().toISOString();
   const timeout = service.timeout || 12000;
   try {
+    if (service.parser === 'm365')
+      return {
+        id: service.id,
+        notices: [],
+        upcoming: [],
+        ...(await fetchM365(service, env, { fetcher, timeout })),
+        checkedAt,
+        lastSuccessAt: checkedAt
+      };
     if (service.parser === 'adobe') {
       // Documented in the migration: do not impersonate a browser to bypass Adobe's WAF.
       const raw = await upstream('https://data.status.adobe.com/adobestatus/StatusEvents', {
