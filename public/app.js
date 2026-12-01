@@ -9,6 +9,7 @@ import { initDashboardExtras } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 import { createUpdateCheck } from './update-check.js';
+import { possibleCause, causeText } from './dependencies.js';
 
 // Board styles were loaded without blocking the first paint (media="print" in index.html).
 for (const sheet of document.querySelectorAll('link[data-board-css]')) sheet.media = 'all';
@@ -46,7 +47,8 @@ const state = {
   reconnect: null,
   fallback: null,
   attempts: 0,
-  weatherVersion: 0
+  weatherVersion: 0,
+  cloud: null
 };
 const labels = {
   operational: 'Operational',
@@ -234,6 +236,10 @@ function showService(id) {
       el('p', 'fine-print', `Last successful fetch: ${new Date(s.lastSuccessAt).toLocaleString()}`)
     );
   if (s.scope) body.append(el('p', 'fine-print', `Coverage: ${s.scope}`));
+  const cause = possibleCause(s, state.services, { stateOf: effective, cloud: state.cloud });
+  if (cause) body.append(el('p', 'possible-cause', causeText(cause)));
+  if (s.runsOnSource)
+    body.append(el('p', 'fine-print', `Runs on ${s.runsOn.join(', ')} (source: ${s.runsOnSource}).`));
   if (s.held)
     body.append(
       el(
@@ -951,6 +957,18 @@ setInterval(() => {
 setInterval(() => {
   if (!document.hidden) loadWeather();
 }, 15 * 60000);
+// Cloud network health (Cloudflare Radar) adds possible causes to troubled apps.
+async function loadCloud() {
+  try {
+    state.cloud = await api('/api/cloud-health');
+  } catch {
+    /* Status pages alone still give possible causes. */
+  }
+}
+void loadCloud();
+setInterval(() => {
+  if (!document.hidden) void loadCloud();
+}, 10 * 60000);
 document.addEventListener(
   'visibilitychange',
   () => {

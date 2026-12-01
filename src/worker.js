@@ -68,6 +68,7 @@ export default {
         return json(await runJob(env, 'routing-security', { asn: String(asn) }));
       }
       if (path === '/api/closings') return json(await runJob(env, 'closings', {}));
+      if (path === '/api/cloud-health') return json(await runJob(env, 'cloud-health', {}));
       if (path === '/api/power') {
         const region = url.searchParams.get('region') || '';
         if (region && region !== 'RI') throw new HttpError(400, 'Invalid power region');

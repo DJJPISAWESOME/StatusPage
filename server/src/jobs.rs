@@ -128,6 +128,21 @@ impl Job for Closings {
     }
 }
 
+pub struct CloudHealth;
+impl Job for CloudHealth {
+    const NAME: &'static str = "cloud-health";
+    const TTL: u64 = 600;
+    type Output = crate::cloud_health::CloudHealth;
+    async fn run(self, ctx: Context) -> Result<Self::Output> {
+        Ok(crate::cloud_health::cloud_health(
+            &ctx.http,
+            ctx.secrets.radar_api_token.as_deref(),
+            crate::time::now_ms(),
+        )
+        .await)
+    }
+}
+
 pub struct NetworkWatch;
 impl Job for NetworkWatch {
     const NAME: &'static str = "network-watch";

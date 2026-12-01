@@ -2040,6 +2040,16 @@
   color: var(--mc-ink);
   overflow-wrap: anywhere;
 }
+/* A cloud provider in trouble behind the app in focus: a hint, not a diagnosis. */
+.mc-cause {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: #1d1a10;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--mc-ink);
+}
 .mc-queue {
   list-style: none;
   margin: 0;

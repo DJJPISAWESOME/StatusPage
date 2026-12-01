@@ -43,6 +43,7 @@ import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
 import { weatherInfo, weatherIcon } from './weather-icons.js';
 import { DESK, relatedServices as storyServices } from './news-desk.js';
+import { possibleCause, causeText } from './dependencies.js';
 const $ = id => document.getElementById(id);
 const SCENES = [
   { id: 'services', ms: 3 * 60_000 },
@@ -533,6 +534,8 @@ export function initTV({ api, setAudioDuck }) {
       );
       if (service.held) fact('Check', `failed · status from ${ago(service.lastSuccessAt)}`);
       card.append(facts);
+      const cause = possibleCause(service, snapshot?.services || [], { stateOf: status, cloud });
+      if (cause) card.append(node('p', 'mc-cause', causeText(cause)));
       spot.append(card);
     } else {
       const calm = node('div', 'tv-calm');
@@ -715,6 +718,17 @@ export function initTV({ api, setAudioDuck }) {
     newsVersion = 0,
     newsRefresh;
   const breakingGate = createBreakingGate();
+  // Cloud network health from Cloudflare Radar, for possible causes.
+  let cloud = null,
+    cloudRefresh;
+  async function refreshCloud() {
+    if (!active) return;
+    try {
+      cloud = await api('/api/cloud-health');
+    } catch {
+      /* Status pages alone still give possible causes. */
+    }
+  }
   async function refreshNews() {
     if (!active) return;
     const version = ++newsVersion;
@@ -751,6 +765,11 @@ export function initTV({ api, setAudioDuck }) {
       );
       for (const related of relatedServices(urgent))
         ticker.append(node('span', '', `Your status page · ${related.text}`));
+    }
+    // Apps in trouble whose cloud is in trouble too.
+    for (const service of snapshot?.services || []) {
+      const cause = possibleCause(service, snapshot.services, { stateOf: status, cloud });
+      if (cause) ticker.append(node('span', '', `${service.name} · ${causeText(cause)}`));
     }
     const shut = closingsSummary(closings);
     if (shut?.count) {
@@ -1971,6 +1990,7 @@ export function initTV({ api, setAudioDuck }) {
     void refreshWatch();
     void refreshNews();
     void refreshClosings();
+    void refreshCloud();
     void refreshWeek();
     newsRefresh = setInterval(refreshNews, 2 * 60_000);
     weekRefresh = setInterval(refreshWeek, 30 * 60_000);
@@ -1978,6 +1998,7 @@ export function initTV({ api, setAudioDuck }) {
     weatherRefresh = setInterval(refreshWeather, 15 * 60_000);
     powerRefresh = setInterval(refreshPower, 5 * 60_000);
     closingsRefresh = setInterval(refreshClosings, 5 * 60_000);
+    cloudRefresh = setInterval(refreshCloud, 10 * 60_000);
   }
   function stop() {
     diag.stop();
@@ -1986,6 +2007,7 @@ export function initTV({ api, setAudioDuck }) {
     ++weekVersion;
     clearInterval(newsRefresh);
     clearInterval(closingsRefresh);
+    clearInterval(cloudRefresh);
     clearInterval(weekRefresh);
     sound.stop();
     clearTimeout(nameTimer);

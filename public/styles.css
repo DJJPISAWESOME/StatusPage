@@ -700,6 +700,12 @@ input::placeholder {
   color: var(--muted);
   margin-top: 15px;
 }
+.possible-cause {
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--warn, #d97706);
+  font-size: 13px;
+}
 .fine-print a {
   text-decoration: underline;
   text-underline-offset: 3px;

@@ -411,6 +411,11 @@ async fn weather_and_places() {
         json!({"error": "Latitude and longitude are required"})
     );
 
+    let (status, cloud) = s.get_json("/api/cloud-health").await;
+    assert_eq!(status, 200);
+    assert_eq!(cloud["configured"], false);
+    assert_eq!(cloud["providers"].as_array().unwrap().len(), 8);
+
     for gone in ["/api/marine?lat=41.4&lon=-71.3", "/api/tides"] {
         assert_eq!(s.get_json(gone).await.0, 404, "{gone}");
     }

@@ -251,6 +251,12 @@ pub async fn closings(State(app): State<AppState>) -> ApiResult {
         .map_err(job_error)?)
 }
 
+pub async fn cloud_health(State(app): State<AppState>) -> ApiResult {
+    ok(&*jobs::run(&app.ctx, jobs::CloudHealth)
+        .await
+        .map_err(job_error)?)
+}
+
 pub async fn power(State(app): State<AppState>, params: Params) -> ApiResult {
     let region = match param(&params, "region").filter(|r| !r.is_empty()) {
         Some(r) => {

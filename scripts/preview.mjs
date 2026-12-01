@@ -8,7 +8,8 @@ import {
   fixtureNetworkRoute,
   fixtureNews,
   fixtureClosings,
-  fixtureRoutingSecurity
+  fixtureRoutingSecurity,
+  fixtureCloudHealth
 } from '../test/fixtures.mjs';
 const root = resolve('public');
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
@@ -84,6 +85,7 @@ createServer(async (req, res) => {
   else if (url.pathname === '/api/ping') data = { time: Date.now() };
   else if (url.pathname === '/api/news') data = fixtureNews();
   else if (url.pathname === '/api/closings') data = fixtureClosings();
+  else if (url.pathname === '/api/cloud-health') data = fixtureCloudHealth();
   else if (url.pathname === '/api/routing-security') data = fixtureRoutingSecurity();
   else if (url.pathname === '/api/places')
     data = {

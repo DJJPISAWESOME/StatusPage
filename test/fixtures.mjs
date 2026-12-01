@@ -1,5 +1,6 @@
 // SYNTHETIC TEST/PREVIEW DATA. This file is never deployed as a static asset.
 import { SERVICES } from '../src/catalog.js';
+import { CLOUD_NETWORKS } from '../src/cloud-health.js';
 export function fixtureStatus() {
   const now = new Date().toISOString();
   const snapshot = {
@@ -447,5 +448,34 @@ export function fixtureRoutingSecurity() {
     announcedAvailable: true,
     announced: [],
     checkedAt: new Date().toISOString()
+  };
+}
+
+// SYNTHETIC cloud network health: Radar sees Azure's network disrupted, so the degraded
+// OpenAI (which runs on Azure) shows a possible cause. Not real events.
+export function fixtureCloudHealth() {
+  const now = Date.now();
+  return {
+    available: true,
+    configured: true,
+    checkedAt: new Date(now).toISOString(),
+    providers: CLOUD_NETWORKS.map(network => {
+      const active = network.id === 'azure';
+      return {
+        ...network,
+        active,
+        events: active
+          ? [
+              {
+                kind: 'anomaly',
+                description: 'Traffic anomaly on MICROSOFT-CORP (synthetic preview)',
+                start: new Date(now - 40 * 60000).toISOString(),
+                end: null,
+                ongoing: true
+              }
+            ]
+          : []
+      };
+    })
   };
 }

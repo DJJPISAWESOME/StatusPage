@@ -17,6 +17,7 @@ import { networkWatch, networkWatchPage, browserRoute } from './network-watch.js
 import { powerStatus } from './power.js';
 import { closings } from './closings.js';
 import { routingSecurity } from './routing-security.js';
+import { cloudHealth } from './cloud-health.js';
 
 // Each job: how long an answer stays fresh (seconds) and how to produce it. Jobs run with no
 // Cache API of their own (cache = null); the Jobs object's memory and the Worker cache replace it.
@@ -29,6 +30,7 @@ export const JOBS = {
   },
   'network-route': { ttl: 600, run: (env, args) => browserRoute(args, fetch, null) },
   closings: { ttl: 300, run: () => closings(fetch) },
+  'cloud-health': { ttl: 600, run: env => cloudHealth(env, fetch) },
   'routing-security': { ttl: 3600, run: (env, { asn }) => routingSecurity(Number(asn), fetch) },
   power: {
     ttl: 300,
