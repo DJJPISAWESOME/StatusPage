@@ -6,6 +6,7 @@ use crate::history::Store;
 use crate::http::Upstream;
 use crate::hub::Hub;
 use crate::jobs::Context;
+use crate::local::Monitor;
 use crate::ratelimit::RateLimiter;
 use crate::statics::Statics;
 use crate::{routes, statics};
@@ -18,6 +19,8 @@ pub struct App {
     pub secrets: Arc<Secrets>,
     pub ctx: Context,
     pub hub: Arc<Hub>,
+    /// Local monitoring (`[[checks]]`, `/api/local`).
+    pub local: Arc<Monitor>,
     pub limiter: RateLimiter,
     pub statics: Arc<Statics>,
 }
@@ -27,6 +30,22 @@ pub type AppState = Arc<App>;
 impl App {
     /// Builds the application around an opened store and an HTTP client.
     pub fn new(config: Config, secrets: Secrets, http: Upstream, store: Store) -> AppState {
+        Self::with_env(config, secrets, http, store, crate::local::process_env())
+    }
+
+    /// As `new`, with the environment local checks read their credentials from.
+    pub fn with_env(
+        config: Config,
+        secrets: Secrets,
+        http: Upstream,
+        store: Store,
+        env: crate::local::Env,
+    ) -> AppState {
+        let checks = crate::local::config::build_checks(&config.checks).unwrap_or_else(|error| {
+            tracing::error!(%error, "local checks are invalid; none will run");
+            Vec::new()
+        });
+        let local = Arc::new(Monitor::new(checks, store.clone(), env));
         let config = Arc::new(config);
         let secrets = Arc::new(secrets);
         let hub = Arc::new(Hub::new(
@@ -45,6 +64,7 @@ impl App {
                 secrets: secrets.clone(),
             },
             hub,
+            local,
             config,
             secrets,
         })
@@ -64,6 +84,9 @@ impl App {
     /// Starts the status schedule and webhook queue.
     pub fn start(&self) {
         self.hub.start();
+        if self.local.configured() {
+            self.local.start();
+        }
     }
 }
 
@@ -78,6 +101,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/closings", any(routes::closings))
         .route("/api/cloud-health", any(routes::cloud_health))
         .route("/api/kev", any(routes::kev))
+        .route("/api/local", any(routes::local))
         .route("/api/power", any(routes::power))
         .route("/api/places", any(routes::places))
         .route("/api/radio", any(routes::radio))

@@ -7,6 +7,8 @@
 //!   `history` keeps observations in SQLite.
 //! - `jobs` runs the data sources (news, weather, power, closings, network) through one
 //!   in-process `cache`.
+//! - `local` watches things inside the network (`[[checks]]`): web apps, ports, DNS, UPSes
+//!   and dnsdist, for `/api/local`.
 //! - `http` is the one outbound client with its limits, plus inbound security checks.
 
 pub mod app;
@@ -22,6 +24,7 @@ pub mod hub;
 pub mod jobs;
 pub mod json;
 pub mod kev;
+pub mod local;
 pub mod network;
 pub mod news;
 pub mod pattern;

@@ -19,6 +19,8 @@ pub struct Config {
     pub radio: RadioConfig,
     pub http: HttpConfig,
     pub kev: KevConfig,
+    /// Local monitoring (`[[checks]]`): only on this server, never on Cloudflare.
+    pub checks: Vec<crate::local::config::CheckConfig>,
 }
 
 /// CISA Known Exploited Vulnerabilities: which entries count as the district's own software.
@@ -294,6 +296,11 @@ impl Config {
         if let Some(ca) = &config.http.ca_bundle {
             config.http.ca_bundle = Some(base.join(ca));
         }
+        for check in &mut config.checks {
+            if let Some(ca) = &check.ca_file {
+                check.ca_file = Some(base.join(ca));
+            }
+        }
         config.validate()?;
         Ok(config)
     }
@@ -314,6 +321,7 @@ impl Config {
         if self.network.watch.iter().any(|n| n.asn == 0) {
             return Err("network.watch: ASNs must be positive".into());
         }
+        crate::local::config::build_checks(&self.checks)?;
         Ok(())
     }
 }
@@ -376,10 +384,30 @@ mod tests {
         assert_eq!(config.network.watch, NetworkConfig::default().watch);
         assert_eq!(config.radio.stations, RadioConfig::default().stations);
         assert!(config.server.public_dir.ends_with("web/dist"));
+        // The example's checks are commented out: a copied file monitors nothing by surprise.
+        assert!(config.checks.is_empty());
         assert_eq!(
             ServerConfig::default().public_dir,
             PathBuf::from("../web/dist")
         );
+    }
+
+    #[test]
+    fn the_example_checks_are_valid_once_uncommented() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("signal.example.toml");
+        let raw = std::fs::read_to_string(path).unwrap();
+        let start = raw.find("# # A core switch").expect("example checks");
+        let checks: String = raw[start..]
+            .lines()
+            .filter(|l| !l.starts_with("# #"))
+            .map(|l| l.strip_prefix("# ").or(l.strip_prefix('#')).unwrap_or(l))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let config: Config = toml::from_str(&checks).expect("checks parse");
+        let built = crate::local::config::build_checks(&config.checks).expect("checks are valid");
+        assert_eq!(built.len(), 9);
+        assert!(built.iter().any(|c| c.probe.kind() == "ups"));
+        assert!(built.iter().any(|c| c.probe.kind() == "dnsdist"));
     }
 
     #[test]

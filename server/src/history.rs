@@ -100,6 +100,14 @@ pub struct HistoryPage {
     pub retention_days: u32,
 }
 
+/// A local check's change of state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalEvent {
+    pub at_ms: i64,
+    pub state: String,
+    pub reason: String,
+}
+
 /// A validated `/api/history` query.
 #[derive(Debug, Clone, Default)]
 pub struct HistoryQuery {
@@ -125,7 +133,9 @@ impl Store {
              CREATE TABLE IF NOT EXISTS intervals (id INTEGER PRIMARY KEY, service_id TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER, last_seen_ms INTEGER NOT NULL, ttl_ms INTEGER NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS history_service ON intervals(service_id,start_ms);
              CREATE INDEX IF NOT EXISTS history_end ON intervals(end_ms);
-             CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS local_events (id INTEGER PRIMARY KEY, check_name TEXT NOT NULL, at_ms INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS local_events_check ON local_events(check_name,at_ms);",
         )?;
         Ok(Store {
             db: Arc::new(Mutex::new(db)),
@@ -200,10 +210,46 @@ impl Store {
     }
 
     pub fn prune(&self, now: i64) -> rusqlite::Result<usize> {
-        self.db().execute(
+        let db = self.db();
+        db.execute(
+            "DELETE FROM local_events WHERE at_ms < ?",
+            [now - RETENTION_MS],
+        )?;
+        db.execute(
             "DELETE FROM intervals WHERE end_ms IS NOT NULL AND end_ms < ?",
             [now - RETENTION_MS],
         )
+    }
+
+    /// Records a local check changing state (the "On our network" history).
+    pub fn record_local(
+        &self,
+        check: &str,
+        at_ms: i64,
+        state: &str,
+        reason: &str,
+    ) -> rusqlite::Result<()> {
+        self.db().execute(
+            "INSERT INTO local_events(check_name,at_ms,state,reason) VALUES(?,?,?,?)",
+            params![check, at_ms, state, reason],
+        )?;
+        Ok(())
+    }
+
+    /// A local check's latest changes of state, newest first.
+    pub fn local_events(&self, check: &str, limit: usize) -> rusqlite::Result<Vec<LocalEvent>> {
+        self.db()
+            .prepare(
+                "SELECT at_ms,state,reason FROM local_events WHERE check_name=? ORDER BY at_ms DESC, id DESC LIMIT ?",
+            )?
+            .query_map(params![check, limit as i64], |r| {
+                Ok(LocalEvent {
+                    at_ms: r.get(0)?,
+                    state: r.get(1)?,
+                    reason: r.get(2)?,
+                })
+            })?
+            .collect()
     }
 
     /// Intervals overlapping the last `days`, newest first, 100 per page. Coverage totals
@@ -383,6 +429,22 @@ mod tests {
         assert!(second.rows.iter().all(|r| r.id < first.rows[99].id));
         store.prune(now + 31 * DAY).unwrap();
         assert_eq!(store.query(&q, now).unwrap().rows.len(), 1);
+    }
+
+    #[test]
+    fn local_events_are_kept_newest_first_and_pruned() {
+        let store = Store::in_memory();
+        let t0 = 1_800_000_000_000;
+        store.record_local("Aspen", t0, "ok", "Answered").unwrap();
+        store
+            .record_local("Aspen", t0 + MINUTE, "problem", "HTTP 503")
+            .unwrap();
+        store.record_local("Core", t0, "ok", "Connected").unwrap();
+        let events = store.local_events("Aspen", 5).unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].state, "problem");
+        store.prune(t0 + 31 * DAY).unwrap();
+        assert!(store.local_events("Aspen", 5).unwrap().is_empty());
     }
 
     #[test]

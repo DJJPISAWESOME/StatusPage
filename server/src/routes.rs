@@ -255,6 +255,15 @@ pub async fn kev(State(app): State<AppState>) -> ApiResult {
     ok(&*jobs::run(&app.ctx, jobs::Kev).await.map_err(job_error)?)
 }
 
+/// Local monitoring (`[[checks]]`): `{"configured": false}` when nothing is configured.
+pub async fn local(State(app): State<AppState>) -> ApiResult {
+    let monitor = app.local.clone();
+    let report = tokio::task::spawn_blocking(move || monitor.report())
+        .await
+        .map_err(|_| ApiError::new(503, "Service temporarily unavailable"))?;
+    ok(&report)
+}
+
 pub async fn cloud_health(State(app): State<AppState>) -> ApiResult {
     ok(&*jobs::run(&app.ctx, jobs::CloudHealth)
         .await
