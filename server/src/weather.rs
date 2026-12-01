@@ -1,12 +1,12 @@
-//! Weather: Open-Meteo forecasts (two AI models, current conditions and air quality), NWS
-//! alerts, Open-Meteo marine waves, NOAA tides and place search. Each part is cached on its
+//! Weather: Open-Meteo forecasts (AI models, current conditions and air quality), NWS
+//! alerts and place search. Each part is cached on its
 //! own lifetime and fails on its own: a missing model never hides the forecast.
 
 use crate::cache::Cache;
 use crate::error::{Error, Result};
 use crate::http::{Fetch, Point, Upstream, point};
 use crate::json::{number, string, truthy};
-use crate::time::{HOUR, iso, now_iso, parse_date};
+use crate::time::now_iso;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -293,98 +293,6 @@ pub async fn weather(ctx: &WeatherContext, p: Point) -> Forecast {
     }
 }
 
-/// Waves for a coastal point (the browser asks only on request).
-pub async fn marine(ctx: &WeatherContext, p: Point) -> Result<Value> {
-    let host = ctx.host(
-        "marine-api.open-meteo.com",
-        "customer-marine-api.open-meteo.com",
-    );
-    let pairs = [
-        ("latitude", p.latitude.to_string()),
-        ("longitude", p.longitude.to_string()),
-        ("hourly", "wave_height,wave_period,wave_direction".into()),
-        ("length_unit", "imperial".into()),
-        ("timezone", "auto".into()),
-        ("timeformat", "unixtime".into()),
-        ("forecast_days", "2".into()),
-        ("cell_selection", "sea".into()),
-    ];
-    let url = format!("https://{host}/v1/marine?{}", ctx.query(&pairs));
-    let data = ctx.http.json(&url, Fetch::default()).await?;
-    if !any_finite(&data["hourly"]["wave_height"]) {
-        return Err(Error::http(
-            503,
-            "Coastal forecast unavailable for this location",
-        ));
-    }
-    Ok(json!({
-        "latitude": data["latitude"],
-        "longitude": data["longitude"],
-        "timezone": data["timezone"],
-        "hourly": data["hourly"],
-        "units": data["hourly_units"],
-    }))
-}
-
-/// High and low tides from NOAA CO-OPS for the nearest primary station to Warren, RI
-/// (Providence, 8454000). Times are requested in GMT so they convert without ambiguity.
-pub const TIDE_STATION_ID: &str = "8454000";
-pub const TIDE_STATION_NAME: &str = "Providence";
-
-pub fn tide_day(now: i64) -> String {
-    iso(now - 6 * HOUR)[..10].replace('-', "")
-}
-
-pub async fn tides(http: &Upstream, now: i64) -> Result<Value> {
-    let pairs = [
-        ("product", "predictions"),
-        ("application", "signal_status"),
-        ("begin_date", &tide_day(now)),
-        ("range", "48"),
-        ("datum", "MLLW"),
-        ("station", TIDE_STATION_ID),
-        ("time_zone", "gmt"),
-        ("units", "english"),
-        ("interval", "hilo"),
-        ("format", "json"),
-    ];
-    let query = url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(pairs)
-        .finish();
-    let data = http
-        .json(
-            &format!("https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?{query}"),
-            Fetch::default().limit(100_000),
-        )
-        .await?;
-    Ok(json!({
-        "station": { "id": TIDE_STATION_ID, "name": TIDE_STATION_NAME },
-        "predictions": parse_tides(&data)?,
-    }))
-}
-
-pub fn parse_tides(data: &Value) -> Result<Vec<Value>> {
-    let predictions = data["predictions"]
-        .as_array()
-        .ok_or_else(|| Error::http(503, "Tide predictions unavailable"))?;
-    Ok(predictions
-        .iter()
-        .take(12)
-        .filter_map(|p| {
-            let at = parse_date(&format!("{}:00Z", string(&p["t"]).replacen(' ', "T", 1)))?;
-            let height = match &p["v"] {
-                Value::Number(_) | Value::String(_) => number(&p["v"])?,
-                _ => return None,
-            };
-            Some(json!({
-                "at": iso(at),
-                "height": height,
-                "type": if p["type"] == "H" { "high" } else { "low" },
-            }))
-        })
-        .collect())
-}
-
 /// Place search for the location dialog.
 pub async fn geocode(http: &Upstream, name: Option<&str>) -> Result<Vec<Value>> {
     let name = name.unwrap_or_default();
@@ -440,38 +348,4 @@ pub async fn geocode(http: &Upstream, name: Option<&str>) -> Result<Vec<Value>> 
             Ok(place)
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tides_are_utc_high_and_low() {
-        let data = json!({"predictions": [
-            {"t": "2026-11-29 18:41", "v": "4.512", "type": "H"},
-            {"t": "2026-11-30 00:58", "v": "-0.20", "type": "L"},
-            {"t": "bad", "v": "1", "type": "L"}
-        ]});
-        let parsed = parse_tides(&data).unwrap();
-        assert_eq!(parsed.len(), 2);
-        assert_eq!(
-            parsed[0],
-            json!({"at": "2026-11-29T18:41:00.000Z", "height": 4.512, "type": "high"})
-        );
-        assert_eq!(parsed[1]["type"], "low");
-        assert!(parse_tides(&json!({})).is_err());
-    }
-
-    #[test]
-    fn the_tide_day_starts_six_hours_late() {
-        assert_eq!(
-            tide_day(parse_date("2026-11-29T05:00:00Z").unwrap()),
-            "20261128"
-        );
-        assert_eq!(
-            tide_day(parse_date("2026-11-29T07:00:00Z").unwrap()),
-            "20261129"
-        );
-    }
 }

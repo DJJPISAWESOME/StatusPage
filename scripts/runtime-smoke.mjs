@@ -68,11 +68,10 @@ try {
     newsBody.sources.every(s => !s.ok),
     true
   );
-  const tide = await mf.dispatchFetch('https://signal.test/api/tides');
-  assert.equal(tide.status >= 500, true);
-  assert.match((await tide.json()).error, /unavailable/i);
+  const kev = await (await mf.dispatchFetch('https://signal.test/api/kev')).json();
+  assert.equal(kev.available, false);
   const history = await (await mf.dispatchFetch('https://signal.test/api/history?days=1')).json();
-  assert.equal(history.rows.length, 32);
+  assert.equal(history.rows.length, 22);
   assert.equal(
     history.rows.every(r => r.reason === 'source_error'),
     true

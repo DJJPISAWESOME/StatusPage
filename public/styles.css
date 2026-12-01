@@ -1574,7 +1574,7 @@ body[data-density='compact'] .panel {
   }
 }
 
-/* Mission Control features on the dashboard: breaking news, Tech news, sky & coast, diagnostics, network watch. */
+/* Mission Control features on the dashboard: breaking news, Tech news, sky & air, diagnostics, network watch. */
 .nav-breaking {
   background: #b42318;
   color: #fff;
@@ -1728,21 +1728,11 @@ body[data-density='compact'] .panel {
 .sky-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
-.tides h3 {
-  margin-bottom: 10px;
-}
-.tide-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-.tide-row div,
 .sky-grid div {
   display: grid;
   gap: 3px;
 }
 .sky-panel span,
-.tide-row span,
 .weather-more span,
 .diag-facts span {
   color: var(--muted);
@@ -1853,9 +1843,6 @@ body[data-density='compact'] .panel {
   .news-sections,
   .diag-checks {
     grid-template-columns: 1fr;
-  }
-  .tide-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .diag-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));

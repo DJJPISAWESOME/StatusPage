@@ -319,7 +319,6 @@ export function fixtureNews() {
         breaking: true,
         desk: 'tech',
         major: false,
-        abc: false,
         outlets: 1
       }
     ],
@@ -376,13 +375,6 @@ export function fixtureNews() {
       breaking: false,
       home
     })),
-    newscast: {
-      source: 'ABC News Update',
-      title: 'Example newscast (preview)',
-      publishedAt: at(5),
-      audio: 'https://example.com/newscast.mp3',
-      seconds: 300
-    },
     patchTuesday: '2026-12-08',
     total: 15,
     sources: [
@@ -391,19 +383,6 @@ export function fixtureNews() {
       { name: 'Preview Releases', id: 'c', ok: false, count: 0, error: 'timeout' }
     ],
     fetchedAt: new Date().toISOString()
-  };
-}
-
-// SYNTHETIC preview tides. Not real predictions.
-export function fixtureTides() {
-  const h = 3600000;
-  return {
-    station: { id: '8454000', name: 'Providence' },
-    predictions: [2, 8, 14, 20, 26].map((offset, i) => ({
-      at: new Date(Date.now() + offset * h).toISOString(),
-      height: i % 2 ? 0.2 : 4.5,
-      type: i % 2 ? 'low' : 'high'
-    }))
   };
 }
 

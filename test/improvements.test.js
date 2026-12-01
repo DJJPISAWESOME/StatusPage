@@ -5,7 +5,7 @@ import { History, nextInterval, RETENTION_MS } from '../src/history.js';
 import { scopeService, quietHours, shouldNotify, disagreement, historySummary } from '../public/policy.js';
 import { normalizePreferences } from '../public/preferences.js';
 import { RadioRecovery } from '../public/radio-player.js';
-import { marine, weather } from '../src/weather.js';
+import { weather } from '../src/weather.js';
 import worker from '../src/worker.js';
 const settings = normalizePreferences().alerts;
 test('component scope excludes unrelated mapped incidents, preserves unmapped risk and missing data', () => {
@@ -151,8 +151,8 @@ test('radio retries are bounded, manual stop cancels retries, and stale play rej
   assert.equal(tasks.size, 0);
   assert.equal(player.retryPending, false);
 });
-test('marine and history endpoints reject invalid coordinates and filter injection', async () => {
-  await assert.rejects(() => marine({ latitude: 999, longitude: 0 }), /latitude|coordinates/i);
+test('weather and history endpoints reject invalid coordinates and filter injection', async () => {
+  await assert.rejects(() => weather({ latitude: 999, longitude: 0 }), /latitude|coordinates/i);
   const r = await worker.fetch(new Request('https://signal.test/api/history?service=unknown'), {});
   assert.equal(r.status, 400);
   const bad = await worker.fetch(new Request('https://signal.test/api/history?before=-1'), {});

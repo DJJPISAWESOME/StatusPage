@@ -73,8 +73,6 @@ pub fn router(app: AppState) -> Router {
         .route("/api/status", any(routes::status))
         .route("/api/live", any(routes::live))
         .route("/api/history", any(routes::history))
-        .route("/api/marine", any(routes::marine))
-        .route("/api/tides", any(routes::tides))
         .route("/api/weather", any(routes::weather))
         .route("/api/routing-security", any(routes::routing_security))
         .route("/api/closings", any(routes::closings))

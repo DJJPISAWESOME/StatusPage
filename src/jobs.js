@@ -11,7 +11,7 @@
 //   in-flight fetch between simultaneous callers, so upstream sites see at most one fetch per
 //   time to live, whichever location asks.
 import { HttpError, json, coordinates } from './security.js';
-import { cachedJSON, weather, marine, tides } from './weather.js';
+import { cachedJSON, weather } from './weather.js';
 import { techNews } from './news.js';
 import { networkWatch, networkWatchPage, browserRoute } from './network-watch.js';
 import { powerStatus } from './power.js';
@@ -38,12 +38,7 @@ export const JOBS = {
   weather: {
     ttl: 300,
     run: (env, { latitude, longitude }) => weather(coordinates(latitude, longitude), env, fetch, null)
-  },
-  marine: {
-    ttl: 1800,
-    run: (env, { latitude, longitude }) => marine(coordinates(latitude, longitude), env, fetch, null)
-  },
-  tides: { ttl: 3600, run: () => tides(Date.now(), fetch, null) }
+  }
 };
 
 const MEMORY_LIMIT = 200;

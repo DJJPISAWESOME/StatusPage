@@ -1,4 +1,4 @@
-//! Power outages from the regional utility. These are regional (or town) totals, never a
+//! Power outages from Rhode Island Energy. These are town totals, never a
 //! household's power status, and an unreadable source is "unknown", never zero outages.
 
 use crate::error::{Error, Result};
@@ -8,72 +8,28 @@ use crate::time::now_iso;
 use serde::Serialize;
 use serde_json::Value;
 
+/// The only utility region: Rhode Island Energy covers Warren and Bristol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Region {
     RI,
-    MA,
-    NY,
 }
 
 impl Region {
     pub fn parse(value: &str) -> Option<Region> {
-        match value {
-            "RI" => Some(Region::RI),
-            "MA" => Some(Region::MA),
-            "NY" => Some(Region::NY),
-            _ => None,
-        }
+        (value == "RI").then_some(Region::RI)
     }
 }
 
-struct Utility {
-    name: &'static str,
-    map: &'static str,
-    /// Kubra storm-center instance and view (National Grid).
-    kubra: Option<(&'static str, &'static str)>,
-}
+const PROVIDER: &str = "Rhode Island Energy";
+const MAP: &str = "https://outagemap.rienergy.com/OMAP";
 
-fn utility(region: Region) -> Utility {
-    match region {
-        Region::RI => Utility {
-            name: "Rhode Island Energy",
-            map: "https://outagemap.rienergy.com/OMAP",
-            kubra: None,
-        },
-        Region::MA => Utility {
-            name: "National Grid",
-            map: "https://outagemap.ma.nationalgridus.com/",
-            kubra: Some((
-                "9cb2e5b7-d321-4575-a552-4ae7078cbc31",
-                "ec79df5b-2c54-4fb9-a86a-b20775678236",
-            )),
-        },
-        Region::NY => Utility {
-            name: "National Grid",
-            map: "https://outagemap.ny.nationalgridus.com/",
-            kubra: Some((
-                "9cb2e5b7-d321-4575-a552-4ae7078cbc31",
-                "1b69b604-7588-4753-8591-9f135a962a2f",
-            )),
-        },
-    }
-}
-
-/// The utility region for a point, unless one is asked for (borders overlap).
+/// Rhode Island for a point in the state (or when it is asked for), otherwise none.
 pub fn power_region(p: Point, preferred: Option<Region>) -> Option<Region> {
     if preferred.is_some() {
         return preferred;
     }
     let (lat, lon) = (p.latitude, p.longitude);
-    if (41.14..=42.02).contains(&lat) && (-71.91..=-71.12).contains(&lon) {
-        Some(Region::RI)
-    } else if (41.24..=42.89).contains(&lat) && (-73.51..=-69.9).contains(&lon) {
-        Some(Region::MA)
-    } else if (40.48..=45.02).contains(&lat) && (-79.77..=-71.85).contains(&lon) {
-        Some(Region::NY)
-    } else {
-        None
-    }
+    ((41.14..=42.02).contains(&lat) && (-71.91..=-71.12).contains(&lon)).then_some(Region::RI)
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -198,38 +154,6 @@ async fn local_power(http: &Upstream) -> Result<Local> {
     })
 }
 
-/// National Grid's count: the current state names a rotating data path; its summary holds
-/// the total.
-async fn kubra_count(http: &Upstream, instance: &str, view: &str) -> Result<u64> {
-    let fetch = || Fetch::default().timeout_ms(8000);
-    let state = http
-        .json(
-            &format!("https://kubra.io/stormcenter/api/v1/stormcenters/{instance}/views/{view}/currentState?preview=false"),
-            fetch(),
-        )
-        .await?;
-    let path = state["data"]["interval_generation_data"]
-        .as_str()
-        .filter(|p| {
-            (1..=200).contains(&p.len())
-                && p.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))
-                && !p.split('/').any(|s| s == "..")
-        })
-        .ok_or_else(|| Error::invalid("Unexpected data path"))?;
-    let summary = http
-        .json(
-            &format!(
-                "https://kubra.io/{}/public/summary-1/data.json",
-                path.trim_start_matches('/')
-            ),
-            fetch(),
-        )
-        .await?;
-    safe_count(&summary["summaryFileData"]["totals"][0]["total_outages"])
-        .ok_or_else(|| Error::invalid("Missing total"))
-}
-
 pub async fn power_status(http: &Upstream, p: Point, preferred: Option<Region>) -> PowerStatus {
     let Some(region) = power_region(p, preferred) else {
         return PowerStatus {
@@ -248,32 +172,18 @@ pub async fn power_status(http: &Upstream, p: Point, preferred: Option<Region>) 
             locations_available: None,
         };
     };
-    let source = utility(region);
-    let (count, local) = match source.kubra {
-        Some((instance, view)) => (kubra_count(http, instance, view).await.ok(), None),
-        None => match local_power(http).await {
-            Ok(local) => (Some(local.count), Some(local)),
-            Err(_) => (None, None),
-        },
-    };
+    let local = local_power(http).await.ok();
+    let count = local.as_ref().map(|l| l.count);
     PowerStatus {
         available: count.is_some(),
         active: count.is_some_and(|c| c > 0),
         count: Some(count),
-        count_kind: Some(if source.kubra.is_some() {
-            "outages"
-        } else {
-            "customers"
-        }),
+        count_kind: Some("customers"),
         region: Some(region),
-        provider: Some(source.name),
-        map_url: Some(source.map),
+        provider: Some(PROVIDER),
+        map_url: Some(MAP),
         checked_at: Some(now_iso()),
-        scope: Some(if region == Region::RI {
-            "Warren & Bristol, RI".into()
-        } else {
-            format!("{region:?} regional total")
-        }),
+        scope: Some("Warren & Bristol, RI".into()),
         reason: None,
         towns: local.as_ref().map(|l| l.towns.clone()),
         locations: local.as_ref().map(|l| l.locations.clone()),
@@ -294,12 +204,10 @@ mod tests {
     }
 
     #[test]
-    fn region_follows_the_request_where_borders_overlap() {
-        assert_eq!(
-            power_region(p(41.94, -71.28), Some(Region::MA)),
-            Some(Region::MA)
-        );
+    fn only_rhode_island_has_a_utility() {
         assert_eq!(power_region(p(41.68, -71.27), None), Some(Region::RI));
+        assert_eq!(power_region(p(42.1, -71.2), None), None);
+        assert_eq!(Region::parse("MA"), None);
         assert_eq!(power_region(p(35.0, -80.0), None), None);
     }
 

@@ -1258,7 +1258,7 @@
   }
 }
 
-/* Weather: readings, rest of today, school day, week rows, model table, coast page. */
+/* Weather: readings, rest of today, school day, week rows, model table, alerts & sky page. */
 .tv-board .tv-current-stage {
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 0.95fr);
   gap: 16px;
@@ -1463,15 +1463,15 @@
 .mc-agree-one-model:before {
   background: var(--unk);
 }
-.mc-coast {
+.mc-alerts-sky {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
   flex: 1;
   min-height: 0;
 }
-.mc-coast .mc-weather-box {
+.mc-alerts-sky .mc-weather-box {
   padding: 18px 20px;
   gap: 12px;
 }
@@ -1526,12 +1526,6 @@
   font-size: 14px;
   color: var(--mc-muted);
 }
-.mc-tide-high b {
-  color: #7dd3fc;
-}
-.mc-tide-low b {
-  color: #c4b5fd;
-}
 @media (max-width: 1400px) {
   .tv-board .tv-current-stage {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1552,11 +1546,11 @@
   }
 }
 @media (max-width: 1100px) {
-  .mc-coast,
+  .mc-alerts-sky,
   .tv-board .tv-current-stage {
     grid-template-columns: minmax(0, 1fr);
   }
-  .mc-coast {
+  .mc-alerts-sky {
     grid-template-rows: none;
   }
   .mc-weather-side {
@@ -1571,7 +1565,7 @@
     display: none;
   }
 }
-/* Weather layout fixes: compact day-part rows, four-up daylight row, aligned week rows, content-height coast boxes. */
+/* Weather layout fixes: compact day-part rows, four-up daylight row, aligned week rows, content-height alerts & sky boxes. */
 .mc-part {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 70px 78px;
   grid-template-rows: auto;
@@ -1596,11 +1590,11 @@
 .tv-board .mc-day h2 {
   align-self: center;
 }
-.mc-coast {
-  grid-template-rows: auto auto;
+.mc-alerts-sky {
+  grid-template-rows: auto;
   align-content: start;
 }
-.mc-coast .mc-tide b {
+.mc-alerts-sky .mc-tide b {
   font-size: 32px;
 }
 
@@ -1854,22 +1848,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* ABC newscast on air: red panel with a Stop button. */
-.tv-notice-newscast {
-  --notice-accent: #f87171;
-}
-.tv-notice-newscast .tv-notice-icon {
-  color: #f87171;
-  animation: mc-pulse 1.6s ease-in-out infinite;
-}
-.tv-newscast-stop {
-  margin-top: 16px;
-  pointer-events: auto;
-}
-#tv-notifications .tv-notice-newscast {
-  pointer-events: auto;
-}
-
 /* Services: layer stack with a spotlight (verdict on top, layers left, spotlight right, context below). */
 .tv-board .mc-stack-view {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);

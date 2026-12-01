@@ -47,13 +47,6 @@ fn healthy(host: &str, path: &str, query: &str) -> Option<Answer> {
             {"id": "y", "properties": {"status": "Test"}}
         ]})),
         ("air-quality-api.open-meteo.com", _) => json(json!({"current": {"us_aqi": 30, "pm2_5": 4.1, "ozone": 50}})),
-        ("marine-api.open-meteo.com", _) => json(json!({
-            "latitude": 41.4, "longitude": -71.3, "timezone": "America/New_York",
-            "hourly": {"time": [1], "wave_height": [2.3]}, "hourly_units": {"wave_height": "ft"}
-        })),
-        ("api.tidesandcurrents.noaa.gov", _) => json(json!({"predictions": [
-            {"t": "2026-11-29 18:41", "v": "4.512", "type": "H"}
-        ]})),
         ("www.ribroadcasters.com", _) => Some((
             200,
             "text/html",
@@ -393,7 +386,7 @@ async fn webhooks_are_authenticated_and_deduplicated() {
 }
 
 #[tokio::test]
-async fn weather_marine_tides_and_places() {
+async fn weather_and_places() {
     let s = server().await;
     let (status, w) = s.get_json("/api/weather?lat=41.824&lon=-71.4128").await;
     assert_eq!(status, 200);
@@ -418,20 +411,9 @@ async fn weather_marine_tides_and_places() {
         json!({"error": "Latitude and longitude are required"})
     );
 
-    let (status, marine) = s.get_json("/api/marine?lat=41.4&lon=-71.3").await;
-    assert_eq!(status, 200);
-    assert_eq!(marine["hourly"]["wave_height"][0], 2.3);
-
-    let (status, tides) = s.get_json("/api/tides").await;
-    assert_eq!(status, 200);
-    assert_eq!(
-        tides["station"],
-        json!({"id": "8454000", "name": "Providence"})
-    );
-    assert_eq!(
-        tides["predictions"][0],
-        json!({"at": "2026-11-29T18:41:00.000Z", "height": 4.512, "type": "high"})
-    );
+    for gone in ["/api/marine?lat=41.4&lon=-71.3", "/api/tides"] {
+        assert_eq!(s.get_json(gone).await.0, 404, "{gone}");
+    }
 
     assert_eq!(s.get_json("/api/places?q=x").await.0, 400);
 }
@@ -452,7 +434,6 @@ async fn news_reports_every_source_and_survives_failures() {
     assert_eq!(news["lead"]["category"], "updates");
     assert!(news["sections"]["ai"].is_array());
     assert!(news["patchTuesday"].is_string());
-    assert!(news["newscast"].is_null());
 }
 
 #[tokio::test]
@@ -477,7 +458,7 @@ async fn closings_and_power() {
     assert_eq!(power["towns"][1], json!({"name": "Bristol", "count": 7}));
     assert_eq!(power["locationsAvailable"], true);
     assert_eq!(
-        s.get_json("/api/power?lat=41.73&lon=-71.28&region=CA")
+        s.get_json("/api/power?lat=41.73&lon=-71.28&region=MA")
             .await
             .0,
         400

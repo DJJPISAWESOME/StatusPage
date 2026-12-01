@@ -1016,7 +1016,7 @@ if (validPlace(savedPlace) && savedPlace.source === 'manual') choosePlace(savedP
 else useIP();
 
 // After a deploy, update into the new version. A hidden page updates at once; a visible one says
-// so and waits 30 seconds, and longer while the Board is playing a sounder or newscast.
+// so and waits 30 seconds, and longer while the Board is playing a sounder.
 // While the radio plays, the page is hot-swapped (hot-swap.js) so the music never stops;
 // otherwise it reloads. A Board comes back as a Board either way.
 function retireApp() {
@@ -1050,7 +1050,7 @@ async function applyUpdate(version) {
     recovery.active ? '; the radio keeps playing' : ''
   }.`;
   $('update-notice').hidden = false;
-  // Wait for a sounder or newscast to finish, but never more than five minutes.
+  // Wait for a sounder to finish, but never more than five minutes.
   const deadline = Date.now() + 5 * 60000;
   const whenQuiet = () => (tv.busy() && Date.now() < deadline ? setTimeout(whenQuiet, 10000) : void reload());
   setTimeout(whenQuiet, 30000);

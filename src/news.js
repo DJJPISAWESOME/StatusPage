@@ -267,10 +267,6 @@ export function buildDesk(results, now = Date.now()) {
           : item.desk === 'national'
             ? outlets >= 3
             : item.vendors.length > 0 && outlets >= 2;
-      // ABC News coverage of the same story allows the ABC newscast to play on the hour.
-      item.abc =
-        item.source === 'ABC News' ||
-        items.some(other => other.source === 'ABC News' && sameStory(item, other));
     }
   // Local news first, then national, then tech: the closer to home, the more it matters right now.
   const breaking = [
@@ -321,30 +317,6 @@ function localStories(items, now) {
   return ranked.slice(0, 6).map(i => ({ ...i, home: localRank(i) === 0 }));
 }
 
-// ABC News Update: ABC Audio's newscast, refreshed at the top of the hour, as a one-episode podcast.
-export const NEWSCAST = { name: 'ABC News Update', url: 'https://feeds.megaphone.fm/ESP9792844572' };
-/** The newest newscast episode: title, publish time, https audio URL and length in seconds. */
-export function parseNewscast(raw) {
-  const item = /<item\b[\s\S]*?<\/item>/i.exec(raw)?.[0];
-  if (!item) return null;
-  const field = name =>
-    new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`, 'i')
-      .exec(item)?.[1]
-      ?.replace(/<!\[CDATA\[|\]\]>/g, '')
-      .trim();
-  const audio = /<enclosure\b[^>]*\burl="(https:\/\/[^"\s<>]+)"/i.exec(item)?.[1]?.replace(/&amp;/g, '&');
-  const at = Date.parse(field('pubDate')),
-    seconds = Number(field('itunes:duration'));
-  if (!audio || !Number.isFinite(at)) return null;
-  return {
-    source: NEWSCAST.name,
-    title: text(field('title') || NEWSCAST.name, 120),
-    publishedAt: new Date(at).toISOString(),
-    audio,
-    seconds: Number.isFinite(seconds) && seconds > 0 && seconds < 900 ? seconds : null
-  };
-}
-
 /** Keeps a feed's first `count` entries before parsing, so a full-text feed costs little CPU. */
 export function firstEntries(raw, count = 25) {
   const close = /<\/(item|entry)>/gi;
@@ -373,12 +345,6 @@ export async function techNews(
     'news-v2',
     180,
     async () => {
-      const newscast = upstream(NEWSCAST.url, {
-        fetcher,
-        timeout: 8000,
-        limit: 256 * 1024,
-        accept: 'application/rss+xml, application/xml'
-      }).then(parseNewscast, () => null);
       const results = await Promise.all(
         FEEDS.map(async feed => {
           try {
@@ -406,7 +372,6 @@ export async function techNews(
       const desk = buildDesk(results, now());
       return {
         ...desk,
-        newscast: await newscast,
         sources: results.map(r => ({
           name: r.feed.name,
           id: r.feed.id,

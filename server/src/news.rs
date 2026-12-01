@@ -339,8 +339,6 @@ pub struct Story {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub major: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub abc: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<bool>,
 }
 
@@ -516,7 +514,6 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
                 vendors,
                 outlets: None,
                 major: None,
-                abc: None,
                 home: None,
             });
         }
@@ -533,15 +530,9 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
             Desk::National => outlets >= 3,
             Desk::Tech => item.has_vendors() && outlets >= 2,
         };
-        // ABC News coverage of the same story allows the ABC newscast to play on the hour.
-        let abc = item.source == "ABC News"
-            || items
-                .iter()
-                .any(|other| other.source == "ABC News" && same_story(item, other));
         let item = &mut items[index];
         item.outlets = Some(outlets);
         item.major = Some(major);
-        item.abc = Some(abc);
     }
     let on = |desk: Desk| items.iter().filter(move |i| i.desk == desk);
     let tech: Vec<&Story> = on(Desk::Tech).collect();
@@ -637,55 +628,6 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
     }
 }
 
-/// ABC News Update: ABC Audio's newscast, refreshed at the top of the hour.
-pub const NEWSCAST_NAME: &str = "ABC News Update";
-pub const NEWSCAST_URL: &str = "https://feeds.megaphone.fm/ESP9792844572";
-
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Newscast {
-    pub source: &'static str,
-    pub title: String,
-    pub published_at: String,
-    pub audio: String,
-    pub seconds: Option<f64>,
-}
-
-static NEWSCAST_ITEM: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<item(?-u:\b).*?</item>").unwrap());
-static ENCLOSURE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)<enclosure(?-u:\b)[^>]*(?-u:\b)url="(https://[^"\s<>]+)""#).unwrap()
-});
-
-/// The newest newscast episode: title, publish time, https audio URL and length.
-pub fn parse_newscast(raw: &str) -> Option<Newscast> {
-    let item = NEWSCAST_ITEM.find(raw)?.as_str();
-    let field = |name: &str| -> Option<String> {
-        let pattern = format!(r"(?is)<{0}(?-u:\b)[^>]*>(.*?)</{0}>", regex::escape(name));
-        let caps = Regex::new(&pattern).ok()?.captures(item)?;
-        Some(
-            caps[1]
-                .replace("<![CDATA[", "")
-                .replace("]]>", "")
-                .trim()
-                .to_string(),
-        )
-    };
-    let audio = ENCLOSURE.captures(item)?[1].replace("&amp;", "&");
-    let at = parse_date(&field("pubDate")?)?;
-    let seconds = field("itunes:duration")
-        .and_then(|d| d.trim().parse::<f64>().ok())
-        .filter(|s| s.is_finite() && *s > 0.0 && *s < 900.0);
-    let title = field("title").filter(|t| !t.is_empty());
-    Some(Newscast {
-        source: NEWSCAST_NAME,
-        title: text(title.as_deref().unwrap_or(NEWSCAST_NAME), 120),
-        published_at: iso(at),
-        audio,
-        seconds,
-    })
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct SourceReport {
     pub name: &'static str,
@@ -701,7 +643,6 @@ pub struct SourceReport {
 pub struct TechNews {
     #[serde(flatten)]
     pub front: Front,
-    pub newscast: Option<Newscast>,
     pub sources: Vec<SourceReport>,
 }
 
@@ -715,16 +656,6 @@ fn feed_error(error: &Error) -> String {
 
 /// Fetches every feed (a failing feed is reported, never fatal) and builds the desk.
 pub async fn tech_news(http: &Upstream) -> TechNews {
-    let newscast = async {
-        let fetch = Fetch::default()
-            .timeout_ms(8000)
-            .limit(256 * 1024)
-            .accept("application/rss+xml, application/xml");
-        http.text(NEWSCAST_URL, fetch)
-            .await
-            .ok()
-            .and_then(|raw| parse_newscast(&raw))
-    };
     let feeds = join_all(FEEDS.iter().map(|feed| async move {
         let fetch = Fetch::default()
             .timeout_ms(8000)
@@ -747,10 +678,9 @@ pub async fn tech_news(http: &Upstream) -> TechNews {
             },
         }
     }));
-    let (newscast, results) = tokio::join!(newscast, feeds);
+    let results = feeds.await;
     TechNews {
         front: build_desk(&results, now_ms()),
-        newscast,
         sources: results
             .iter()
             .map(|r| SourceReport {
@@ -894,7 +824,6 @@ mod tests {
                 .iter()
                 .all(|s| s.major == Some(true) && s.outlets == Some(3))
         );
-        assert!(desk.breaking.iter().all(|s| s.abc == Some(true)));
         let alone = build_desk(&results[..1], NOW);
         assert_eq!(alone.breaking[0].major, Some(false));
         // National breaking expires after six hours.
@@ -942,7 +871,6 @@ mod tests {
             vendors: None,
             outlets: None,
             major: None,
-            abc: None,
             home: None,
         };
         assert!(same_story(
@@ -966,16 +894,5 @@ mod tests {
         assert_eq!(next_patch_tuesday(dec8).as_deref(), Some("2026-12-08"));
         let dec9 = parse_date("2026-12-09T00:00:00Z").unwrap();
         assert_eq!(next_patch_tuesday(dec9).as_deref(), Some("2027-01-12"));
-    }
-
-    #[test]
-    fn the_newscast_is_the_newest_https_episode() {
-        let raw = r#"<rss><channel><item><title><![CDATA[ABC News Update 11am]]></title><pubDate>Sun, 29 Nov 2026 16:00:00 +0000</pubDate><itunes:duration>180</itunes:duration><enclosure url="https://audio.example.test/a.mp3?x=1&amp;y=2" type="audio/mpeg"/></item><item><title>older</title></item></channel></rss>"#;
-        let cast = parse_newscast(raw).unwrap();
-        assert_eq!(cast.title, "ABC News Update 11am");
-        assert_eq!(cast.audio, "https://audio.example.test/a.mp3?x=1&y=2");
-        assert_eq!(cast.seconds, Some(180.0));
-        assert_eq!(cast.published_at, "2026-11-29T16:00:00.000Z");
-        assert!(parse_newscast(&raw.replace("https://", "http://")).is_none());
     }
 }

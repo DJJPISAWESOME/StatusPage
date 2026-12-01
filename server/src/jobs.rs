@@ -102,29 +102,6 @@ impl Job for Weather {
     }
 }
 
-pub struct Marine(pub Point);
-impl Job for Marine {
-    const NAME: &'static str = "marine";
-    const TTL: u64 = 1800;
-    type Output = Value;
-    fn key(&self) -> String {
-        self.0.key()
-    }
-    async fn run(self, ctx: Context) -> Result<Value> {
-        weather::marine(&ctx.weather(), self.0).await
-    }
-}
-
-pub struct Tides;
-impl Job for Tides {
-    const NAME: &'static str = "tides";
-    const TTL: u64 = 3600;
-    type Output = Value;
-    async fn run(self, ctx: Context) -> Result<Value> {
-        weather::tides(&ctx.http, crate::time::now_ms()).await
-    }
-}
-
 pub struct Power {
     pub point: Point,
     pub region: Option<Region>,

@@ -1,6 +1,6 @@
 import { SERVICES } from '../src/catalog.js';
 import { collectService } from '../src/providers.js';
-import { weather, marine } from '../src/weather.js';
+import { weather } from '../src/weather.js';
 import { STATIONS } from '../public/stations.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 const report = { checkedAt: new Date().toISOString(), services: [], weather: {}, radio: [] };
@@ -32,13 +32,6 @@ report.weather = {
   models: w.models.map(m => ({ id: m.id, available: m.available, metadataAvailable: !!m.metadata })),
   alertsAvailable: w.alerts.available
 };
-try {
-  await marine(point, {}, fetch, null);
-  report.weather.marineAvailable = true;
-} catch (error) {
-  report.weather.marineAvailable = false;
-  report.weather.marineError = error.message;
-}
 for (const station of STATIONS) {
   try {
     const response = await fetch(station.stream, {
@@ -65,7 +58,6 @@ if (
   report.radio.some(s => !s.available) ||
   report.weather.models.some(m => !m.available) ||
   !report.weather.currentAvailable ||
-  !report.weather.alertsAvailable ||
-  !report.weather.marineAvailable
+  !report.weather.alertsAvailable
 )
   process.exitCode = 1;

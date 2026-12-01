@@ -221,17 +221,6 @@ pub async fn history(State(app): State<AppState>, params: Params) -> ApiResult {
     ok(&app.hub.history(query).await?)
 }
 
-pub async fn marine(State(app): State<AppState>, params: Params) -> ApiResult {
-    let p = point(&params)?;
-    ok(&*jobs::run(&app.ctx, jobs::Marine(p))
-        .await
-        .map_err(job_error)?)
-}
-
-pub async fn tides(State(app): State<AppState>) -> ApiResult {
-    ok(&*jobs::run(&app.ctx, jobs::Tides).await.map_err(job_error)?)
-}
-
 pub async fn weather(State(app): State<AppState>, params: Params) -> ApiResult {
     let p = point(&params)?;
     ok(&*jobs::run(&app.ctx, jobs::Weather(p))

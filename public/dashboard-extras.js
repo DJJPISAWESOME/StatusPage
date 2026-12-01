@@ -64,15 +64,6 @@ const storyMeta = item =>
   ]
     .filter(Boolean)
     .join(' · ');
-const PROVIDENCE = { latitude: 41.807, longitude: -71.401 };
-function kmBetween(a, b) {
-  const rad = x => (x * Math.PI) / 180,
-    dLat = rad(b.latitude - a.latitude),
-    dLon = rad(b.longitude - a.longitude);
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(h));
-}
 export const aqiLabel = aqi =>
   !Number.isFinite(aqi)
     ? 'Unavailable'
@@ -88,7 +79,6 @@ export function initDashboardExtras({
   let news = null,
     watch = null,
     route = null,
-    tides = null,
     newsTimer = null,
     watchTimer = null,
     diagOn = false,
@@ -269,7 +259,7 @@ export function initDashboardExtras({
   }
 
   // ---- Weather ---------------------------------------------------------------------
-  function weather(w, place) {
+  function weather(w) {
     const c = w?.conditions?.current || {},
       d = w?.conditions?.daily || {},
       tz = w?.conditions?.timezone;
@@ -290,7 +280,7 @@ export function initDashboardExtras({
     $('sky-panel')?.remove();
     const sky = el('section', 'panel sky-panel');
     sky.id = 'sky-panel';
-    sky.append(el('span', 'eyebrow', 'SKY, AIR & COAST'));
+    sky.append(el('span', 'eyebrow', 'SKY & AIR'));
     const grid = el('div', 'weather-metrics sky-grid');
     grid.append(
       metric('Sunrise', time(d.sunrise?.[0])),
@@ -307,50 +297,7 @@ export function initDashboardExtras({
       )
     );
     sky.append(grid);
-    const tideBox = el('div', 'tides');
-    sky.append(tideBox);
     $('forecast').append(sky);
-    // NOAA tide predictions are for the Providence station, so show them only nearby.
-    const near = place && Number.isFinite(place.latitude) && kmBetween(place, PROVIDENCE) < 60;
-    if (!near) {
-      tideBox.append(
-        el(
-          'p',
-          'fine-print',
-          'Tide predictions cover Narragansett Bay (NOAA Providence station) and appear for nearby locations.'
-        )
-      );
-      return;
-    }
-    const paint = () => {
-      const upcoming = (tides?.predictions || []).filter(p => Date.parse(p.at) > Date.now()).slice(0, 4);
-      tideBox.replaceChildren(el('h3', '', `Tides · NOAA ${tides?.station?.name || 'Providence'} station`));
-      if (!upcoming.length) {
-        tideBox.append(el('p', 'fine-print', tides ? 'Tide predictions unavailable.' : 'Loading tides…'));
-        return;
-      }
-      const row = el('div', 'tide-row');
-      for (const p of upcoming)
-        row.append(
-          metric(
-            p.type === 'high' ? 'High tide' : 'Low tide',
-            `${new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })}${Number.isFinite(p.height) ? ` · ${num(p.height, 1)} ft` : ''}`
-          )
-        );
-      tideBox.append(row);
-    };
-    paint();
-    if (!tides)
-      api('/api/tides')
-        .then(
-          data => {
-            tides = data;
-          },
-          () => {
-            tides = { predictions: [] };
-          }
-        )
-        .then(paint);
   }
 
   // ---- Diagnostics -----------------------------------------------------------------

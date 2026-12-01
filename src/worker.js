@@ -60,8 +60,6 @@ export default {
       }
       // Routes that fetch and parse large upstream responses run as jobs (src/jobs.js).
       const point = () => coordinates(url.searchParams.get('lat'), url.searchParams.get('lon'));
-      if (path === '/api/marine') return json(await runJob(env, 'marine', point()));
-      if (path === '/api/tides') return json(await runJob(env, 'tides'));
       if (path === '/api/weather') return json(await runJob(env, 'weather', point()));
       if (path === '/api/routing-security') {
         // Only for the networks Signal watches, so the route cannot be used to query anything.
@@ -72,7 +70,7 @@ export default {
       if (path === '/api/closings') return json(await runJob(env, 'closings', {}));
       if (path === '/api/power') {
         const region = url.searchParams.get('region') || '';
-        if (region && !['RI', 'MA', 'NY'].includes(region)) throw new HttpError(400, 'Invalid power region');
+        if (region && region !== 'RI') throw new HttpError(400, 'Invalid power region');
         return json(await runJob(env, 'power', { ...point(), region }));
       }
       if (path === '/api/places') return json({ results: await geocode(url.searchParams.get('q')) });

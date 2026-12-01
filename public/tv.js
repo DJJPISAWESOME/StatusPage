@@ -39,7 +39,6 @@ import {
 } from './network-channel.js';
 import { createDiagnostics } from './diagnostics.js';
 import { breakingMode, createBreakingGate } from './board-sound.js';
-import { newscastDue, createNewscastLog } from './board-newscast.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
 import { weatherInfo, weatherIcon } from './weather-icons.js';
@@ -69,8 +68,7 @@ const number = (value, suffix = '') => (Number.isFinite(value) ? `${Math.round(v
 const condition = code => weatherInfo(code).label;
 
 export function initTV({ api, setAudioDuck }) {
-  let coast = null,
-    active = false,
+  let active = false,
     sceneId = 'services',
     deadline = 0,
     timer,
@@ -113,8 +111,7 @@ export function initTV({ api, setAudioDuck }) {
   const audio = $('audio');
   const sound = createBoardAlerts({
     setDuckGain: setAudioDuck,
-    button: $('tv-audio'),
-    onNewscast: cast => showNewscast(cast)
+    button: $('tv-audio')
   });
   function radioState() {
     radio.dataset.playing = String(!audio.paused && !audio.ended && audio.readyState >= 3);
@@ -717,36 +714,7 @@ export function initTV({ api, setAudioDuck }) {
   let news = null,
     newsVersion = 0,
     newsRefresh;
-  const breakingGate = createBreakingGate(),
-    newscastLog = createNewscastLog();
-  // While ABC's newscast plays, an on-air panel names it, the story behind it, and offers Stop.
-  let newscastPanel = null;
-  function showNewscast(cast) {
-    newscastPanel?.remove();
-    newscastPanel = null;
-    if (!cast) return;
-    const panel = node('article', 'tv-notice tv-notice-newscast');
-    panel.dataset.status = 'newscast';
-    const heading = node('div', 'tv-notice-heading'),
-      icon = node('span', 'tv-notice-icon', '●');
-    icon.setAttribute('aria-hidden', 'true');
-    const label = node('div', '');
-    label.append(
-      node('span', 'tv-notice-kicker', 'ON AIR · RADIO MUTED'),
-      node('strong', 'tv-notice-title', cast.source)
-    );
-    heading.append(icon, label);
-    panel.append(heading);
-    const row = node('div', 'tv-notice-row');
-    row.append(node('strong', '', cast.title), node('span', '', `ABC News is covering: ${cast.story.title}`));
-    panel.append(row);
-    const stop = node('button', 'outline-button tv-newscast-stop', 'Stop newscast');
-    stop.type = 'button';
-    stop.onclick = () => sound.stopNewscast();
-    panel.append(stop);
-    $('tv-notifications').append(panel);
-    newscastPanel = panel;
-  }
+  const breakingGate = createBreakingGate();
   async function refreshNews() {
     if (!active) return;
     const version = ++newsVersion;
@@ -758,9 +726,6 @@ export function initTV({ api, setAudioDuck }) {
       const story = breakingGate.pick((news.breaking || []).filter(item => item.major)),
         mode = breakingMode();
       if (story && mode !== 'silent') sound.breaking(story, mode);
-      // ABC News on the hour and half hour while ABC covers a major national or tech story.
-      const cast = newscastDue(news, { played: newscastLog.played });
-      if (cast && mode === 'full' && sound.newscast(cast)) newscastLog.remember(cast.audio);
     } catch {
       if (!active || version !== newsVersion) return;
       news = news && !news.error ? { ...news, refreshFailed: true } : { error: true };
@@ -1007,7 +972,7 @@ export function initTV({ api, setAudioDuck }) {
     'Hour by hour',
     'AI temperature outlook',
     'The week ahead',
-    'Alerts, coast & sky'
+    'Alerts & sky'
   ];
   const newsPages = ['Tech front page', 'National & Rhode Island'];
   let newsPage = 0,
@@ -1233,7 +1198,7 @@ export function initTV({ api, setAudioDuck }) {
     renderedWeatherHour = Math.floor(Date.now() / 3600000);
     title(weatherPages[weatherPage], WARREN.label);
     screen.dataset.weatherPage = String(weatherPage);
-    [weatherCurrent, weatherHourly, weatherModels, weatherDays, weatherCoast][weatherPage]();
+    [weatherCurrent, weatherHourly, weatherModels, weatherDays, weatherAlertsSky][weatherPage]();
     const alerts = forecast?.alerts?.items || [];
     if (alerts.length && weatherPage !== 4)
       content.append(
@@ -1588,8 +1553,8 @@ export function initTV({ api, setAudioDuck }) {
     );
     updateWeatherTime();
   }
-  function weatherCoast() {
-    const layout = node('div', 'mc-coast');
+  function weatherAlertsSky() {
+    const layout = node('div', 'mc-alerts-sky');
     const alertsBox = node('section', 'mc-weather-box mc-alerts');
     alertsBox.append(node('h3', '', 'National Weather Service'));
     const alerts = forecast?.alerts?.items || [];
@@ -1624,71 +1589,43 @@ export function initTV({ api, setAudioDuck }) {
             : 'No active alerts for Warren, RI.'
         )
       );
-    const tideBox = node('section', 'mc-weather-box');
-    tideBox.append(node('h3', '', `Tides · ${coast?.tides?.station?.name || 'Providence'} station`));
-    const upcoming = (coast?.tides?.predictions || []).filter(p => Date.parse(p.at) > Date.now()).slice(0, 4);
-    if (upcoming.length) {
-      const grid = node('div', 'mc-tides');
-      for (const p of upcoming) {
-        const cell = node('div', `mc-tide mc-tide-${p.type}`);
-        cell.append(
-          node('small', '', p.type === 'high' ? 'High tide' : 'Low tide'),
-          node(
-            'b',
-            '',
-            new Date(p.at).toLocaleTimeString([], {
-              hour: 'numeric',
-              minute: '2-digit',
-              timeZone: WARREN.timezone
-            })
-          ),
-          node(
-            'span',
-            '',
-            `${p.height.toFixed(1)} ft · ${new Date(p.at).toLocaleDateString([], { weekday: 'short', timeZone: WARREN.timezone })}`
-          )
-        );
-        grid.append(cell);
-      }
-      tideBox.append(grid);
-    } else tideBox.append(node('p', 'mc-quiet', 'Tide predictions are unavailable right now.'));
-    const waveBox = node('section', 'mc-weather-box');
-    waveBox.append(node('h3', '', 'Narragansett Bay · waves'));
-    const marine = coast?.marine?.hourly,
-      now = Math.floor(Date.now() / 1000);
-    const waveIndex = (marine?.time || []).findIndex(t => t + 3600 > now),
-      next24 = (marine?.time || []).map((t, i) => ({ t, i })).filter(({ t }) => t >= now && t < now + 86400);
-    if (waveIndex >= 0) {
-      const max = Math.max(...next24.map(({ i }) => marine.wave_height?.[i]).filter(Number.isFinite));
-      const grid = node('div', 'mc-tides');
-      for (const [label, value] of [
-        ['Now', `${number(marine.wave_height?.[waveIndex], ' ft')}`],
-        ['Period', number(marine.wave_period?.[waveIndex], ' s')],
-        ['Next 24 h max', Number.isFinite(max) ? `${max.toFixed(1)} ft` : '—']
-      ]) {
-        const cell = node('div', 'mc-tide');
-        cell.append(node('small', '', label), node('b', '', value));
-        grid.append(cell);
-      }
-      waveBox.append(grid);
-    } else waveBox.append(node('p', 'mc-quiet', 'Coastal forecast is unavailable right now.'));
     const daily = forecast?.conditions?.daily,
       day = localDayIndex(daily?.time, WARREN.timezone);
     const skyBox = node('section', 'mc-weather-box');
     skyBox.append(node('h3', '', 'Sky & air'));
     const sky = node('div', 'mc-tides');
+    const daylight = daily?.daylight_duration?.[day];
     for (const [label, value] of [
       ['Air quality', forecast?.air?.available ? `${Math.round(forecast.air.aqi)} AQI` : '—'],
+      [
+        'Fine particles',
+        forecast?.air?.available && Number.isFinite(forecast.air.pm2_5)
+          ? `${Math.round(forecast.air.pm2_5)} µg/m³`
+          : '—'
+      ],
       ['UV max today', number(daily?.uv_index_max?.[day])],
+      ['Gusts up to', number(daily?.wind_gusts_10m_max?.[day], ' mph')],
       ['Sunrise', detailedTime(daily?.sunrise?.[day])],
-      ['Sunset', detailedTime(daily?.sunset?.[day])]
+      ['Sunset', detailedTime(daily?.sunset?.[day])],
+      [
+        'Daylight',
+        Number.isFinite(daylight)
+          ? `${Math.floor(daylight / 3600)}h ${Math.round((daylight % 3600) / 60)}m`
+          : '—'
+      ],
+      [
+        'Rain today',
+        Number.isFinite(daily?.precipitation_sum?.[day])
+          ? `${daily.precipitation_sum[day].toFixed(2)} in`
+          : '—'
+      ]
     ]) {
       const cell = node('div', 'mc-tide');
       cell.append(node('small', '', label), node('b', '', value));
       sky.append(cell);
     }
     skyBox.append(sky);
-    layout.append(alertsBox, tideBox, waveBox, skyBox);
+    layout.append(alertsBox, skyBox);
     content.append(layout);
   }
   function updateWeatherTime() {
@@ -1999,16 +1936,6 @@ export function initTV({ api, setAudioDuck }) {
       if (!active || version !== weatherVersion) return;
       if (forecast) forecast.refreshFailed = true;
     }
-    // Coastal data is optional context for the last weather page.
-    const [marineResult, tideResult] = await Promise.allSettled([
-      api(`/api/marine?lat=${WARREN.latitude}&lon=${WARREN.longitude}`),
-      api('/api/tides')
-    ]);
-    if (!active || version !== weatherVersion) return;
-    coast = {
-      marine: marineResult.status === 'fulfilled' ? marineResult.value : coast?.marine || null,
-      tides: tideResult.status === 'fulfilled' ? tideResult.value : coast?.tides || null
-    };
     ribbon();
     if (sceneId === 'weather') weather();
   }
@@ -2119,6 +2046,6 @@ export function initTV({ api, setAudioDuck }) {
     void refreshPower();
   });
   $('tv-skip').addEventListener('click', next);
-  // Busy while sound is playing, so an update can wait for the sounder or a newscast to finish.
+  // Busy while sound is playing, so an update can wait for the sounder to finish.
   return { start, stop, update, busy: () => active && sound.busy };
 }

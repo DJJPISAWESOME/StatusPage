@@ -482,13 +482,13 @@ try {
   assert.equal(await page.locator('#tv-content .tv-extended-day').count(), 7);
   assert.match(await page.locator('#tv-content .mc-weather-box').innerText(), /Watch for[\s\S]*Windy/i);
   await page.screenshot({ path: 'artifacts/board-days.png', animations: 'disabled' });
-  await page.getByRole('button', { name: '05 Alerts, coast & sky' }).click();
-  await page.locator('#tv-content .mc-tide-high').first().waitFor();
+  await page.getByRole('button', { name: '05 Alerts & sky' }).click();
+  await page.locator('#tv-content .mc-alerts-sky').waitFor();
   assert.match(
-    await page.locator('#tv-content .mc-coast').innerText(),
-    /No active alerts[\s\S]*High tide[\s\S]*Now[\s\S]*Air quality/i
+    await page.locator('#tv-content .mc-alerts-sky').innerText(),
+    /No active alerts[\s\S]*Air quality[\s\S]*Sunrise[\s\S]*Daylight/i
   );
-  await page.screenshot({ path: 'artifacts/board-coast.png', animations: 'disabled' });
+  await page.screenshot({ path: 'artifacts/board-alerts-sky.png', animations: 'disabled' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: '02 Hour by hour' }).click();
   assert.equal(await page.locator('.tv-outgoing').count(), 0);
