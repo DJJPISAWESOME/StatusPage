@@ -35,11 +35,14 @@
   import ServicesPage from './pages/ServicesPage.svelte';
   import UptimePage from './pages/UptimePage.svelte';
   import LocalPage from './pages/LocalPage.svelte';
+  import RoutesPage from './pages/RoutesPage.svelte';
+  import { timelineReports, freshChanges } from '$lib/sentences/routes';
   import WeatherPage from './pages/WeatherPage.svelte';
   import PowerPage from './pages/PowerPage.svelte';
   import NetworkPage from './pages/NetworkPage.svelte';
   import NewsPage from './pages/NewsPage.svelte';
 
+  const ROUTES_PAGE = 'Routes from here';
   const signal = useSignal();
   const { status, alerts, watch, boardWeather, power, news, closings, week } = signal;
   const diag = new DiagnosticsStore(5000);
@@ -55,9 +58,15 @@
     'Routing timeline',
     ...(!watch.report || watch.report.error || watch.report.networks?.some(launchPending)
       ? ['Launch control']
-      : [])
+      : []),
+    // The server's traceroutes, where it runs them.
+    ...(signal.local.report?.paths?.targets?.length ? [ROUTES_PAGE] : [])
   ]);
-  const reports = $derived(timelineSection(watch.report).events);
+  // Ongoing route changes seen from here list first, beside Radar's reports.
+  const reports = $derived([
+    ...timelineReports(signal.local.report?.paths),
+    ...timelineSection(watch.report).events
+  ]);
   const engine = new BoardEngine({
     issueCount: () => summary.issues.length,
     networkPages: () => networkPages,
@@ -81,6 +90,16 @@
   $effect(() => {
     const now = engine.now;
     alerts.network(verdict, now);
+  });
+  // A route change the server has confirmed pops up once (the first answer after opening is
+  // silent); a resolver removed from dnsdist is never announced.
+  let seenRoutes: Set<string> | null = null;
+  $effect(() => {
+    const paths = signal.local.report?.paths;
+    if (!paths) return;
+    const { keys, fresh } = freshChanges(paths, seenRoutes);
+    seenRoutes = keys;
+    if (fresh.length) alerts.route(fresh, WARREN.timezone);
   });
   // A new news report can sound the breaking sounder and speak the headline.
   let seenNews: Json = null;
@@ -289,7 +308,11 @@
           {:else if engine.scene === 'power'}
             <PowerPage test={engine.powerTest} />
           {:else if engine.scene === 'network'}
-            <NetworkPage {engine} {groups} {verdict} diag={diag.state} {context} {reports} {reportSize} />
+            {#if networkPages[engine.networkPage] === ROUTES_PAGE}
+              <RoutesPage />
+            {:else}
+              <NetworkPage {engine} {groups} {verdict} diag={diag.state} {context} {reports} {reportSize} />
+            {/if}
           {:else}
             <NewsPage page={engine.newsPage} />
           {/if}

@@ -4,7 +4,9 @@
 //   Services: the overview, "On our network" (where the server runs local checks), one page
 //             per issue, then the 7-day Uptime page, sharing 3 minutes.
 //   Weather: five pages, 36 seconds each, holding on the last.
-//   Network: a page every 45 seconds (the launch page only while a network is still pending);
+//   Network: a page every 45 seconds, or sooner when more than four pages share the 3 minutes
+//            (the launch page only while a network is still pending, "Routes from here" only
+//            where the server traces routes);
 //            the timeline's report list turns every 15 seconds.
 //   News: two pages, 90 seconds each.
 // Progress segments in the header show where the channel is; selecting one jumps there and keeps
@@ -116,7 +118,7 @@ export class BoardEngine {
       : id === 'weather'
         ? CHANNEL_MS / WEATHER_PAGES.length
         : id === 'network'
-          ? NETWORK_STEP
+          ? Math.min(NETWORK_STEP, CHANNEL_MS / Math.max(1, this.#in.networkPages().length))
           : id === 'news'
             ? CHANNEL_MS / NEWS_PAGES.length
             : CHANNEL_MS;
@@ -178,7 +180,7 @@ export class BoardEngine {
     this.servicePage = this.#serviceSlot = 0;
     this.weatherPage = this.networkPage = this.newsPage = 0;
     this.#weatherDeadline = now + this.step('weather');
-    this.#networkDeadline = now + NETWORK_STEP;
+    this.#networkDeadline = now + this.step('network');
     this.#reportDeadline = now + REPORT_STEP;
     this.#newsDeadline = now + this.step('news');
     this.deadline = now + CHANNEL_MS;
@@ -285,7 +287,7 @@ export class BoardEngine {
     if (this.scene === 'network' && now >= this.#networkDeadline) {
       this.#rememberNextReport();
       this.networkPage = (this.networkPage + 1) % this.#in.networkPages().length;
-      this.#networkDeadline = now + NETWORK_STEP;
+      this.#networkDeadline = now + this.step('network');
       this.#reportDeadline = now + REPORT_STEP;
       this.turn++;
     }

@@ -28,6 +28,7 @@
   import Cards from '../../components/Cards.svelte';
   import { useFrame } from '$lib/board/frame.svelte';
   import { networkSentence } from '$lib/sentences/network';
+  import { activeText } from '$lib/sentences/routes';
   import type { Card } from '$lib/sentences/types';
   import VersionLine from '../../components/VersionLine.svelte';
   import RoutingTimeline from '../../components/RoutingTimeline.svelte';
@@ -50,7 +51,8 @@
     reports: Json[];
     reportSize: number;
   } = $props();
-  const { watch } = useSignal();
+  const signal = useSignal();
+  const { watch } = signal;
   const report = $derived(watch.report);
   const ok = $derived(report && !report.error ? report : null);
   const page = $derived(engine.networkPage);
@@ -113,6 +115,9 @@
           detail: 'Its upstreams will appear in the path once routes are announced.'
         });
     }
+    // Traceroutes from the server: an ongoing route change belongs on the path.
+    for (const t of (signal.local.report?.paths?.targets || []).filter((t: Json) => t.active))
+      notes.push({ tone: 'watch', title: `Route change · ${t.name}`, detail: activeText(t, tz) });
     const log = diag.events?.[0];
     if (log)
       notes.push({
@@ -328,8 +333,12 @@
           <h2>{event.type}</h2>
           <p>{event.description.replace(/AS(\d+)/g, (_: string, asn: string) => asnLabel(ok, asn))}</p>
           <small>
-            {date(event.start)} · {event.asns.map((a: number) => asnLabel(ok, a)).join(', ') ||
-              event.countries.join(', ')}{via(event.via)}
+            {[
+              date(event.start),
+              event.asns.map((a: number) => asnLabel(ok, a)).join(', ') || event.countries.join(', ')
+            ]
+              .filter(Boolean)
+              .join(' · ')}{via(event.via)}
           </small>
         </article>
       {:else}

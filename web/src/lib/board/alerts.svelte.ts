@@ -178,6 +178,30 @@ export class BoardAlertsController {
     });
   }
 
+  /** Route changes the server confirmed (two traces in a row): a notice, no sound. */
+  route(targets: Json[], timeZone?: string): void {
+    if (!this.active || !targets.length) return;
+    const at = (value: string) =>
+      new Date(value).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+        ...(timeZone ? { timeZone } : {})
+      });
+    this.#show({
+      tone: 'degraded',
+      icon: '↝',
+      kicker: 'ROUTE CHANGE',
+      title: targets.length === 1 ? targets[0].subject : `${targets.length} routes changed`,
+      rows: targets.slice(0, 3).map(t => ({
+        name: `${t.name} · since ${at(t.active.since)}`,
+        text: t.active.what.replace(/^is /, '').replace(/^\w/, (c: string) => c.toUpperCase()),
+        tone: 'degraded'
+      })),
+      dismissLabel: 'Dismiss route change',
+      ms: 30000
+    });
+  }
+
   closings(entries: Json[]): void {
     if (!this.active || !entries.length) return;
     this.sound.announce(

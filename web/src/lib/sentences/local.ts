@@ -33,6 +33,8 @@ export function shortValue(check: Json): string {
     const power = detail('Power');
     return power === 'Battery' ? 'On battery' : power || '—';
   }
+  if (check.kind === 'reach' && check.state !== 'ok')
+    return check.state === 'problem' ? 'Fails' : check.state === 'attention' ? 'Slow' : 'Unknown';
   if (check.kind === 'dnsdist') return detail('Queries') || (check.state === 'ok' ? 'Up' : '—');
   if (check.state === 'attention' && Number.isFinite(check.certDaysLeft))
     return `Cert ${check.certDaysLeft} ${check.certDaysLeft === 1 ? 'day' : 'days'}`;

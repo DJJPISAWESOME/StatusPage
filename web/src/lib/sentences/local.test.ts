@@ -38,7 +38,7 @@ describe('On our network', () => {
   it('is calm when everything is fine, and honest before the first checks', () => {
     const said = localSentence(fixtureLocal('calm'));
     expect(said).toMatchObject({ field: 'calm', headline: 'Everything on our network is working.' });
-    expect(said.detail).toBe('11 checks across Core, Building and Apps are normal.');
+    expect(said.detail).toBe('15 checks across Core, Building, Apps and From here are normal.');
     const starting = fixtureLocal('calm');
     for (const g of starting.groups) for (const c of g.checks) c.state = 'unknown';
     expect(localSentence(starting).headline).toBe('Our network checks are starting.');
