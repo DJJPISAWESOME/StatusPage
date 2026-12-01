@@ -242,23 +242,25 @@
       <span><i class="bar snow"></i>Snow (model mean)</span>
       <span>• Models split</span>
     </p>
-    <Cards
-      label="The next days by model"
-      size="compact"
-      columns={Math.min(6, outlook.length)}
-      cards={outlook.slice(0, 6).map(row => ({
-        label: outlookDay(row, now),
-        value: row.models.map(m => (m ? round(m.high, '°') : '—')).join(' / '),
-        note: [
-          row.agreement,
-          row.snow !== 'no' ? `snow ${row.snow === 'split' ? 'split' : 'likely'}` : '',
-          row.rain !== 'no' ? `rain ${row.rain === 'split' ? 'split' : 'likely'}` : ''
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        tone: row.agreement === 'Models split' ? 'attention' : ''
-      }))}
-    />
+    <div class="outlook-cards">
+      <Cards
+        label="The next days by model"
+        size="compact"
+        columns={Math.min(6, outlook.length)}
+        cards={outlook.slice(0, 6).map(row => ({
+          label: outlookDay(row, now),
+          value: row.models.map(m => (m ? round(m.high, '°') : '—')).join(' / '),
+          note: [
+            row.agreement,
+            row.snow !== 'no' ? `snow ${row.snow === 'split' ? 'split' : 'likely'}` : '',
+            row.rain !== 'no' ? `rain ${row.rain === 'split' ? 'split' : 'likely'}` : ''
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          tone: row.agreement === 'Models split' ? 'attention' : ''
+        }))}
+      />
+    </div>
   {/if}
 {:else if page === 3}
   {#if !week}
@@ -364,6 +366,12 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* On a short screen the chart keeps its room; the cards repeat what the chart shows. */
+  @container board (max-height: 800px) {
+    .outlook-cards {
+      display: none;
+    }
   }
   .chart {
     flex: 1;

@@ -9,6 +9,7 @@ test.use({ reducedMotion: 'reduce' });
 const CHANNELS = ['services', 'weather', 'power', 'network', 'news'];
 
 for (const [width, height] of [
+  [1280, 720],
   [1366, 768],
   [1920, 1080]
 ]) {

@@ -22,8 +22,12 @@
     level?: 1 | 2;
     children?: Snippet;
   } = $props();
-  // A range like "2–3 in." stays on one line (a word joiner after the dash).
-  const keep = (text: string) => text.replace(/(\d)–(?=\d)/g, '$1–⁠');
+  // A range like "2–3 in." stays on one line (a word joiner after the dash), and a number keeps
+  // its unit ("2 in.", "40 mph").
+  const keep = (text: string) =>
+    text
+      .replace(/(\d)–(?=\d)/g, '$1–\u2060')
+      .replace(/(\d) (?=(?:in|ft|mph|cm|mm|ms|Mbps|Gbps|%|°)(?![A-Za-z]))/g, '$1\u00a0');
 </script>
 
 <div class="sentence size-{size}">
@@ -106,6 +110,7 @@
   /* One line where it fits; never smaller than the Board's smallest headline. */
   .size-board-compact .headline {
     --size: 88;
+    max-width: none;
     font-size: max(72px, calc(var(--u) * var(--size) * var(--fit, 1)));
   }
   .size-board-compact .kicker {

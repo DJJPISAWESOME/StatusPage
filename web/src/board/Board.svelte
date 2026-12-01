@@ -500,6 +500,12 @@
     min-width: 0;
     font-size: max(14px, calc(var(--u) * 18));
   }
+  /* A ticker too narrow to read a headline in is left out. */
+  @container board (max-width: 1500px) {
+    .dock :global(.ticker) {
+      display: none;
+    }
+  }
   .countdown {
     font-size: max(14px, calc(var(--u) * 20));
     opacity: 0.8;
