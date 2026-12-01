@@ -7,3 +7,7 @@ artifacts/
 # Written by npm run build; connected pages reload when it changes.
 public/version.json
 .claude/
+# Rust server: build output, local data and the local config (it may name secrets' variables).
+server/target/
+server/data/
+server/signal.toml

@@ -18,6 +18,7 @@ It has two views:
 - [API](#api)
 - [Run locally](#run-locally)
 - [Deploy](#deploy)
+- [Running on a local server](#running-on-a-local-server)
 - [Configuration and secrets](#configuration-and-secrets)
 - [Working on the code](#working-on-the-code)
 - [Testing](#testing)
@@ -274,7 +275,89 @@ Both projects are required, because Pages cannot host a Durable Object or a Cron
 
 Worker preview builds get isolated Durable Object storage and their own rate-limit namespace, and do not run the production Cron.
 
-If you later move to a local server, the UI is static and the API is one Worker. Running both under `wrangler dev` (workerd) is the most direct path.
+To move off Cloudflare, see [Running on a local server](#running-on-a-local-server).
+
+## Running on a local server
+
+`server/` is a standalone Rust server (`signal-server`) that replaces the Worker, the Durable Objects and Pages with one process and no Cloudflare dependency. It serves `public/` unchanged, with the same API paths, parameters, status codes and JSON shapes.
+
+- **One process:** the API, `/api/live` WebSockets, the 5-minute status collection (aligned to the clock, like the cron), the webhook re-check queue and the static files.
+- **One cache:** an in-process cache with the same time-to-live values as the Worker, and one shared fetch for simultaneous requests. It replaces the Cache API and the Jobs object.
+- **SQLite:** history and the latest snapshot are kept in `signal.sqlite3` in the data directory, so a restart resumes where it left off.
+- **Code layout:** `server/src/` has a module per domain: `providers/` (catalog and status-page parsers), `news`, `weather`, `power`, `closings`, `radio`, `network/` (RIPE, BGP, Radar, report, routing security), `hub/` (collection and live updates), `history`, `jobs` and `cache`, `http/` (outbound client and request security), `config`, `routes` and `statics`. Each data source is a `Job` in `server/src/jobs.rs`, so a new source is a module plus a `Job`.
+
+### Build
+
+Install Rust (stable, edition 2024; `rustup` is the easiest way), then:
+
+```bash
+cd server
+cargo build --release
+```
+
+The binary is `server/target/release/signal-server`.
+
+### Configure
+
+Copy `server/signal.example.toml` to `server/signal.toml` and edit it. Every setting is optional and documented in the example:
+
+- `[server]`: listen address, `public_dir`, `data_dir`, `public_origin`, whether to trust reverse-proxy headers, the per-address rate limit and live-connection caps.
+- `[location]`: the place `/api/location` answers with (Cloudflare used each visitor's IP address).
+- `[status]`: refresh period, webhook-mode services, fetch concurrency.
+- `[network]`: watched networks (AS402280's launch entry included), the edge label and the site's public address.
+- `[radio]`: stations and the hosts their streams may redirect to. Keep them in step with `public/stations.js`.
+- `[http]`: User-Agent and an optional extra CA bundle. `HTTPS_PROXY` and `NO_PROXY` are honored.
+
+Secrets are read only from the environment, never from the file: `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS`, `RADAR_API_TOKEN` (optional) and `OPEN_METEO_API_KEY` (only for commercial use). Their formats are the same as for the Worker.
+
+### Run
+
+```bash
+cd server
+WEBHOOK_SECRETS='{"cloudflare":"…"}' ./target/release/signal-server --config signal.toml
+```
+
+Then open `http://127.0.0.1:8787`. Without `--config`, `signal.toml` in the working directory is used if it exists, and the defaults otherwise. `RUST_LOG=debug` gives more detail.
+
+For a permanent install, `server/deploy/signal.service` is a hardened systemd unit. Its header lists the install steps: a `signal` system user, the binary in `/usr/local/bin`, the config in `/etc/signal/signal.toml`, secrets in `/etc/signal/signal.env` (mode 0600) and the database in `/var/lib/signal`.
+
+### Reverse proxy and TLS
+
+The server speaks plain HTTP and should listen on `127.0.0.1`. Put a TLS-terminating reverse proxy (Caddy, nginx) in front of it and:
+
+- set `public_origin` to the address browsers use, for example `https://signal.example.org`, so same-origin checks and WebSockets match;
+- set `trust_proxy_headers = true` so rate limits and connection caps apply per visitor (from `X-Forwarded-For`), not to the proxy;
+- forward WebSocket upgrades for `/api/live`;
+- optionally pass `X-Forwarded-HTTP-Version` and `X-Forwarded-TLS-Version` (for nginx, `$server_protocol` and `$ssl_protocol`) to fill in the Connection panel.
+
+Caddy does all of this with `reverse_proxy 127.0.0.1:8787` plus `header_up` lines for the two optional headers.
+
+### Backups
+
+All state is in `signal.sqlite3` (WAL mode) in the data directory. Back it up while the server runs with `sqlite3 /var/lib/signal/signal.sqlite3 ".backup /backups/signal-$(date +%F).sqlite3"`, or stop the service and copy the file together with any `-wal` and `-shm` files. Losing it loses only history; the dashboard refills within one refresh.
+
+### Differences from the Cloudflare deployment
+
+- **Visitor location:** `/api/location` answers with the configured `[location]`, with `source: "configured"`, instead of each visitor's IP location.
+- **Connection panel (`/api/network`):** there is no Cloudflare edge, so `colo` is the optional `edge_label` (otherwise null) and `region` is null. ASN, organization and country come from RIPEstat for the visitor's /24 or /48 block. Browsers on the local network have private addresses, so the site's public address stands in (from `public_address`, or RIPEstat's `whats-my-ip`, cached an hour). `protocol` is the HTTP version of the connection to this server, and `tls` is filled in only when a trusted reverse proxy passes it on.
+- **This display's route (`/api/network-route`):** uses the same RIPEstat lookup instead of `request.cf`. As before, only the address block is ever sent to RIPE.
+- **Cloudflare Radar** stays optional through `RADAR_API_TOKEN`. Without it, Radar feeds report "Radar feed not configured", as before.
+- **Caching:** one in-memory cache per server instead of one per Cloudflare location. It is empty after a restart. The status snapshot and history are persisted.
+- **Collection:** no free-plan subrequest budget, so a round never skips retries for budget reasons. Concurrency (default 4) and the single retry of transient failures are kept.
+- **Rate limit:** a fixed 60-second window per address (`rate_limit_per_minute`, default 60), counted in this process.
+- **Static files:** headers from `public/_headers` are applied to every static response, and files starting with `_` or `.` are not served. Responses carry `Cache-Control: public, max-age=0, must-revalidate`. `/version.json` is computed by the server from `public/` and the server's own sources, recomputed at most every 10 seconds, so `npm run build` is not needed for update checks.
+- **Radio stations** are read from the config file, not from `public/stations.js`.
+
+### Checks
+
+```bash
+cd server
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+The tests cover every parser with fixtures and start the router in-process against a mocked upstream server. They never use the network. CI runs them in the `rust` job.
 
 ## Configuration and secrets
 
@@ -349,7 +432,7 @@ What each command covers:
 - **test:status-ui:** stale and delayed snapshots are rejected.
 - **test:live** (`npm run test:live`): probes the real providers and writes `artifacts/live-check.json`. It exits nonzero when a source is down.
 
-CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backend checks, and the browser suite on Chromium, Firefox and WebKit.
+CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backend checks, the Rust server's checks, and the browser suite on Chromium, Firefox and WebKit.
 
 ## Source map
 
@@ -374,6 +457,7 @@ CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backen
 | `public/diagnostics.js`, `network-*.js`, `power-map.js`           | Network diagnostics, network-watch pages, power map                                                 |
 | `public/radio-player.js`, `radio-control.js`, `stations.js`       | Stream recovery, volume and ducking, stations                                                       |
 | `public/_headers`                                                 | CSP and security headers                                                                            |
+| `server/`                                                         | Standalone Rust server for running on a local server (see above)                                    |
 | `test/`, `scripts/`                                               | Unit tests, fixtures, preview server, runtime/browser/live checks                                   |
 | `eslint.config.js`, `.prettierrc.json`                            | Lint rules and code formatting                                                                      |
 | `docs/WEBHOOKS.md`, `docs/network-relevance.md`                   | Webhook setup; which network reports the Board shows and why                                        |
