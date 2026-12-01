@@ -4,9 +4,9 @@ export const SERVICES = [
     id: 'i-ready',
     name: 'i-Ready',
     category: 'applications',
-    url: 'https://i-ready.status.io/',
+    url: 'https://api.status.io/1.0/status/64d25bf4adb04b052efa180e',
     homepage: 'https://i-ready.status.io/',
-    parser: 'statusio-html'
+    parser: 'statusio'
   },
   {
     id: 'hmh',
@@ -112,7 +112,20 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://www.apple.com/support/systemstatus/data/system_status_en_US.js',
     homepage: 'https://www.apple.com/support/systemstatus/',
-    parser: 'apple'
+    parser: 'apple',
+    // Only what students and staff use at school; Apple Music, Wallet and the rest are ignored.
+    onlyComponents: [
+      'Apple School Manager',
+      'Schoolwork',
+      'Volume Purchase Program',
+      'Apple Account',
+      'Managed Apple Account',
+      'iCloud Account & Sign In',
+      'iCloud Drive',
+      'iCloud Backup',
+      'iCloud Web Apps (iCloud.com)',
+      'iOS Device Activation'
+    ]
   },
   {
     id: 'apple-developer',
@@ -120,15 +133,9 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://www.apple.com/support/systemstatus/data/developer/system_status_en_US.js',
     homepage: 'https://developer.apple.com/system-status/',
-    parser: 'apple'
-  },
-  {
-    id: 'openai',
-    name: 'OpenAI',
-    category: 'applications',
-    url: 'https://status.openai.com/api/v2/summary.json',
-    homepage: 'https://status.openai.com',
-    parser: 'statuspage'
+    parser: 'apple',
+    // Push notifications (MDM commands to every managed device) and automated enrollment.
+    onlyComponents: ['APNS', 'Apple Push Notification service', 'Device Enrollment Program']
   },
   {
     id: 'cloudflare',
@@ -183,85 +190,11 @@ export const SERVICES = [
     limit: 4194304
   },
   {
-    id: 'azure',
-    name: 'Azure',
-    category: 'infrastructure',
-    url: 'https://azure.status.microsoft/en-us/status/feed/',
-    homepage: 'https://azure.status.microsoft/en-us/status',
-    parser: 'azure-rss'
-  },
-  {
-    id: 'google-cloud',
-    name: 'Google Cloud',
-    category: 'infrastructure',
-    url: 'https://status.cloud.google.com/incidents.json',
-    homepage: 'https://status.cloud.google.com',
-    parser: 'google',
-    linkBase: 'https://status.cloud.google.com/'
-  },
-  {
-    id: 'oracle-cloud',
-    name: 'Oracle Cloud',
-    category: 'infrastructure',
-    url: 'https://ocistatus.oraclecloud.com/api/v2/status.json',
-    homepage: 'https://ocistatus.oraclecloud.com',
-    parser: 'statuspage'
-  },
-  {
-    id: 'ibm-cloud',
-    name: 'IBM Cloud',
-    category: 'infrastructure',
-    url: 'https://cloud.ibm.com/status/api/notifications/feed.rss',
-    homepage: 'https://cloud.ibm.com/status',
-    parser: 'ibm-rss',
-    limit: 8388608
-  },
-  {
-    id: 'akamai',
-    name: 'Akamai',
-    category: 'infrastructure',
-    url: 'https://www.akamaistatus.com/api/v2/summary.json',
-    homepage: 'https://www.akamaistatus.com',
-    parser: 'statuspage'
-  },
-  {
-    id: 'fastly',
-    name: 'Fastly',
-    category: 'infrastructure',
-    url: 'https://www.fastlystatus.com/rss/',
-    homepage: 'https://www.fastlystatus.com',
-    parser: 'fastly-rss'
-  },
-  {
-    id: 'bunny-net',
-    name: 'Bunny.net',
-    category: 'infrastructure',
-    url: 'https://status.bunny.net/api/v2/summary.json',
-    homepage: 'https://status.bunny.net',
-    parser: 'statuspage'
-  },
-  {
-    id: 'cachefly',
-    name: 'CacheFly',
-    category: 'infrastructure',
-    url: 'https://www.cacheflystatus.com/api/v2/summary.json',
-    homepage: 'https://www.cacheflystatus.com',
-    parser: 'statuspage'
-  },
-  {
     id: 'mimecast',
     name: 'Mimecast',
     category: 'applications',
     url: 'https://api.status.io/1.0/status/5d849b1c02e65b3ec45369d4',
     homepage: 'https://status.mimecast.com',
     parser: 'statusio'
-  },
-  {
-    id: 'wasabi',
-    name: 'Wasabi',
-    category: 'infrastructure',
-    url: 'https://status.wasabi.com/api/v2/summary.json',
-    homepage: 'https://status.wasabi.com',
-    parser: 'statuspage'
   }
 ];

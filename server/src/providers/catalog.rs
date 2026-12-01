@@ -1,10 +1,9 @@
-//! The 32 watched services. A fixed allowlist: no URL supplied by a browser is ever fetched.
+//! The 22 watched services. A fixed allowlist: no URL supplied by a browser is ever fetched.
 
 /// How a status source is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Parser {
     Statuspage,
-    StatusioHtml,
     Statusio,
     Follett,
     Adobe,
@@ -12,11 +11,6 @@ pub enum Parser {
     Apple,
     Betterstack,
     AwsHealth,
-    AzureRss,
-    IbmRss,
-    FastlyRss,
-    /// A generic update feed: it describes changes, not health (no service uses it today).
-    Rss,
 }
 
 impl Parser {
@@ -24,7 +18,6 @@ impl Parser {
     pub fn name(self) -> &'static str {
         match self {
             Parser::Statuspage => "statuspage",
-            Parser::StatusioHtml => "statusio-html",
             Parser::Statusio => "statusio",
             Parser::Follett => "follett",
             Parser::Adobe => "adobe",
@@ -32,18 +25,7 @@ impl Parser {
             Parser::Apple => "apple",
             Parser::Betterstack => "betterstack",
             Parser::AwsHealth => "aws-health",
-            Parser::AzureRss => "azure-rss",
-            Parser::IbmRss => "ibm-rss",
-            Parser::FastlyRss => "fastly-rss",
-            Parser::Rss => "rss",
         }
-    }
-
-    pub fn is_feed(self) -> bool {
-        matches!(
-            self,
-            Parser::AzureRss | Parser::IbmRss | Parser::FastlyRss | Parser::Rss
-        )
     }
 }
 
@@ -63,6 +45,8 @@ pub struct Service {
     pub link_base: Option<&'static str>,
     /// Continent groups on this status page are individual CDN data centers.
     pub points_of_presence: bool,
+    /// When not empty, only these components count (Apple's feeds list every consumer service).
+    pub only_components: &'static [&'static str],
 }
 
 impl Service {
@@ -83,13 +67,14 @@ pub static SERVICES: &[Service] = &[
         id: "i-ready",
         name: "i-Ready",
         category: "applications",
-        url: "https://i-ready.status.io/",
+        url: "https://api.status.io/1.0/status/64d25bf4adb04b052efa180e",
         homepage: "https://i-ready.status.io/",
-        parser: Parser::StatusioHtml,
+        parser: Parser::Statusio,
         limit: None,
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "hmh",
@@ -102,6 +87,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "follett",
@@ -114,6 +100,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "incidentiq",
@@ -126,6 +113,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "clever",
@@ -138,6 +126,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "seesaw",
@@ -150,6 +139,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "jamf",
@@ -162,6 +152,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "duo",
@@ -174,6 +165,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "imagine-learning",
@@ -186,6 +178,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "finalsite",
@@ -198,6 +191,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "dexcom",
@@ -210,6 +204,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "adobe-cc",
@@ -222,6 +217,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "google-workspace",
@@ -234,6 +230,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: Some("https://www.google.com/appsstatus/dashboard/"),
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "apple-services",
@@ -246,6 +243,18 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[
+            "Apple School Manager",
+            "Schoolwork",
+            "Volume Purchase Program",
+            "Apple Account",
+            "Managed Apple Account",
+            "iCloud Account & Sign In",
+            "iCloud Drive",
+            "iCloud Backup",
+            "iCloud Web Apps (iCloud.com)",
+            "iOS Device Activation",
+        ],
     },
     Service {
         id: "apple-developer",
@@ -258,18 +267,11 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
-    },
-    Service {
-        id: "openai",
-        name: "OpenAI",
-        category: "applications",
-        url: "https://status.openai.com/api/v2/summary.json",
-        homepage: "https://status.openai.com",
-        parser: Parser::Statuspage,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
+        only_components: &[
+            "APNS",
+            "Apple Push Notification service",
+            "Device Enrollment Program",
+        ],
     },
     Service {
         id: "cloudflare",
@@ -282,6 +284,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: true,
+        only_components: &[],
     },
     Service {
         id: "tailscale",
@@ -294,6 +297,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "quad9",
@@ -306,6 +310,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "dnsfilter",
@@ -318,6 +323,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: Some(20000),
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "meraki",
@@ -330,6 +336,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "aws",
@@ -342,102 +349,7 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
-    },
-    Service {
-        id: "azure",
-        name: "Azure",
-        category: "infrastructure",
-        url: "https://azure.status.microsoft/en-us/status/feed/",
-        homepage: "https://azure.status.microsoft/en-us/status",
-        parser: Parser::AzureRss,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
-    },
-    Service {
-        id: "google-cloud",
-        name: "Google Cloud",
-        category: "infrastructure",
-        url: "https://status.cloud.google.com/incidents.json",
-        homepage: "https://status.cloud.google.com",
-        parser: Parser::Google,
-        limit: None,
-        timeout_ms: None,
-        link_base: Some("https://status.cloud.google.com/"),
-        points_of_presence: false,
-    },
-    Service {
-        id: "oracle-cloud",
-        name: "Oracle Cloud",
-        category: "infrastructure",
-        url: "https://ocistatus.oraclecloud.com/api/v2/status.json",
-        homepage: "https://ocistatus.oraclecloud.com",
-        parser: Parser::Statuspage,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
-    },
-    Service {
-        id: "ibm-cloud",
-        name: "IBM Cloud",
-        category: "infrastructure",
-        url: "https://cloud.ibm.com/status/api/notifications/feed.rss",
-        homepage: "https://cloud.ibm.com/status",
-        parser: Parser::IbmRss,
-        limit: Some(8388608),
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
-    },
-    Service {
-        id: "akamai",
-        name: "Akamai",
-        category: "infrastructure",
-        url: "https://www.akamaistatus.com/api/v2/summary.json",
-        homepage: "https://www.akamaistatus.com",
-        parser: Parser::Statuspage,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
-    },
-    Service {
-        id: "fastly",
-        name: "Fastly",
-        category: "infrastructure",
-        url: "https://www.fastlystatus.com/rss/",
-        homepage: "https://www.fastlystatus.com",
-        parser: Parser::FastlyRss,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
-    },
-    Service {
-        id: "bunny-net",
-        name: "Bunny.net",
-        category: "infrastructure",
-        url: "https://status.bunny.net/api/v2/summary.json",
-        homepage: "https://status.bunny.net",
-        parser: Parser::Statuspage,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
-    },
-    Service {
-        id: "cachefly",
-        name: "CacheFly",
-        category: "infrastructure",
-        url: "https://www.cacheflystatus.com/api/v2/summary.json",
-        homepage: "https://www.cacheflystatus.com",
-        parser: Parser::Statuspage,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
+        only_components: &[],
     },
     Service {
         id: "mimecast",
@@ -450,17 +362,6 @@ pub static SERVICES: &[Service] = &[
         timeout_ms: None,
         link_base: None,
         points_of_presence: false,
-    },
-    Service {
-        id: "wasabi",
-        name: "Wasabi",
-        category: "infrastructure",
-        url: "https://status.wasabi.com/api/v2/summary.json",
-        homepage: "https://status.wasabi.com",
-        parser: Parser::Statuspage,
-        limit: None,
-        timeout_ms: None,
-        link_base: None,
-        points_of_presence: false,
+        only_components: &[],
     },
 ];

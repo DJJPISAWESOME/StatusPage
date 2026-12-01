@@ -6,12 +6,12 @@ export function fixtureStatus() {
     type: 'snapshot',
     demo: true,
     updatedAt: now,
-    history: [{ id: 'preview-1', serviceId: 'openai', from: 'operational', to: 'degraded', at: now }],
+    history: [{ id: 'preview-1', serviceId: 'seesaw', from: 'operational', to: 'degraded', at: now }],
     services: SERVICES.map(({ url, parser, ...s }, i) => ({
       ...s,
       componentSupport: parser === 'statuspage',
       components:
-        s.id === 'openai'
+        s.id === 'seesaw'
           ? [
               { id: 'us', name: 'United States', status: 'operational' },
               { id: 'eu', name: 'Europe', status: 'degraded' }
@@ -20,9 +20,9 @@ export function fixtureStatus() {
       sourceType: parser,
       nextCheckAt: new Date(Date.now() + 300000).toISOString(),
       consecutiveFailures: 0,
-      status: i === 15 ? 'degraded' : parser === 'rss' ? 'unknown' : 'operational',
+      status: s.id === 'seesaw' ? 'degraded' : 'operational',
       incidents:
-        i === 15
+        s.id === 'seesaw'
           ? [
               {
                 title: 'Example incident — synthetic preview',
@@ -30,7 +30,6 @@ export function fixtureStatus() {
               }
             ]
           : [],
-      note: parser === 'rss' ? 'Update feed only; confirm health on provider page.' : undefined,
       checkedAt: now,
       lastSuccessAt: now,
       mode: i % 3 === 0 ? 'webhook' : 'scheduled',
@@ -45,7 +44,7 @@ export function fixtureStatus() {
       values
     );
   // Richer synthetic states so the Board preview exercises every section.
-  patch('openai', {
+  patch('seesaw', {
     incidents: [
       {
         kind: 'incident',
@@ -55,12 +54,12 @@ export function fixtureStatus() {
         impact: 'degraded',
         startedAt: ago(95),
         updatedAt: ago(12),
-        components: ['API', 'ChatGPT'],
+        components: ['Activities', 'Journal'],
         componentCount: 2,
         url: null
       }
     ],
-    affected: [{ name: 'API', status: 'degraded' }],
+    affected: [{ name: 'Activities', status: 'degraded' }],
     affectedCount: 1
   });
   patch('cloudflare', {
@@ -96,7 +95,7 @@ export function fixtureStatus() {
       }
     ]
   });
-  patch('akamai', {
+  patch('meraki', {
     status: 'degraded',
     held: true,
     error: 'status.example.test returned HTTP 503; its status page is having trouble.',
@@ -115,16 +114,16 @@ export function fixtureStatus() {
       }
     ]
   });
-  patch('ibm-cloud', {
+  patch('dnsfilter', {
     status: 'unknown',
-    error: 'cloud.ibm.example did not answer within 12 seconds.',
+    error: 'status.dnsfilter.example did not answer within 12 seconds.',
     lastSuccessAt: ago(25),
     consecutiveFailures: 5
   });
   patch('quad9', {
     notices: [{ kind: 'region', title: 'Synthetic notice outside the US', body: 'Preview data.' }]
   });
-  patch('fastly', {
+  patch('tailscale', {
     upcoming: [
       {
         kind: 'maintenance',

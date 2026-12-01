@@ -5,7 +5,7 @@ use super::catalog::{Parser, Service};
 use super::failure::describe;
 use super::model::{ServiceState, Status};
 use super::{adobe, parse_provider};
-use crate::http::{FEED_ACCEPT, Fetch, Upstream};
+use crate::http::{Fetch, Upstream};
 use crate::time::{now_iso, now_ms, parse_date};
 use futures_util::StreamExt;
 use futures_util::stream;
@@ -20,11 +20,7 @@ pub async fn collect_service(service: &Service, http: &Upstream) -> ServiceState
         let fetch = Fetch::default()
             .limit(service.limit())
             .timeout_ms(service.timeout_ms())
-            .accept(if service.parser.is_feed() {
-                FEED_ACCEPT
-            } else {
-                "*/*"
-            });
+            .accept("*/*");
         match http.text(service.url, fetch).await {
             Ok(raw) => parse_provider(service, &raw, now_ms()),
             Err(error) => Err(error),

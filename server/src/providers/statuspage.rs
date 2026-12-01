@@ -291,10 +291,10 @@ mod tests {
 
     #[test]
     fn missing_schema_never_implies_operational() {
-        let svc = service("openai").unwrap();
+        let svc = service("jamf").unwrap();
         assert!(parse_provider(svc, "{}", NOW).is_err());
         assert_eq!(
-            parse("openai", json!({"status": {"indicator": "unrecognized"}})).status,
+            parse("jamf", json!({"status": {"indicator": "unrecognized"}})).status,
             Status::Unknown
         );
     }
@@ -302,18 +302,18 @@ mod tests {
     #[test]
     fn active_incidents_components_and_maintenance() {
         let resolved = json!({"status": {"indicator": "none"}, "incidents": [{"status": "resolved", "impact": "major"}]});
-        assert_eq!(parse("openai", resolved).status, Status::Operational);
+        assert_eq!(parse("jamf", resolved).status, Status::Operational);
         let open = parse(
-            "openai",
+            "jamf",
             json!({"status": {"indicator": "none"}, "incidents": [{"name": "Outage", "status": "investigating", "impact": "major", "incident_updates": [{"body": "Working on it"}]}]}),
         );
         assert_eq!(open.status, Status::Outage);
         assert_eq!(open.incidents[0].body, "Working on it");
         let maintenance = json!({"status": {"indicator": "none"}, "scheduled_maintenances": [{"status": "in_progress", "name": "Work"}]});
-        assert_eq!(parse("openai", maintenance).status, Status::Maintenance);
+        assert_eq!(parse("jamf", maintenance).status, Status::Maintenance);
         let component =
             json!({"status": {"indicator": "none"}, "components": [{"status": "partial_outage"}]});
-        assert_eq!(parse("openai", component).status, Status::Degraded);
+        assert_eq!(parse("jamf", component).status, Status::Degraded);
     }
 
     #[test]
@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn prototype_named_values_are_just_unknown() {
         let page = json!({"status": {"indicator": "none"}, "components": [{"id": "a", "name": "API", "status": "constructor"}], "incidents": [], "scheduled_maintenances": []});
-        let result = parse("openai", page);
+        let result = parse("jamf", page);
         assert_eq!(result.components.unwrap()[0].status, Status::Unknown);
     }
 }

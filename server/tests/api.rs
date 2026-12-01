@@ -201,7 +201,7 @@ async fn status_snapshot_and_history_after_a_collection() {
     assert_eq!(snapshot["type"], "snapshot");
     assert!(snapshot["updatedAt"].is_string());
     let services = snapshot["services"].as_array().unwrap();
-    assert_eq!(services.len(), 32);
+    assert_eq!(services.len(), 22);
     let find = |id: &str| services.iter().find(|x| x["id"] == id).unwrap().clone();
     let cloudflare = find("cloudflare");
     assert_eq!(cloudflare["status"], "operational");
@@ -267,7 +267,7 @@ async fn live_connections_get_snapshots_and_pongs() {
     let first = socket.next().await.unwrap().unwrap();
     let snapshot: Value = serde_json::from_str(first.to_text().unwrap()).unwrap();
     assert_eq!(snapshot["type"], "snapshot");
-    assert_eq!(snapshot["services"].as_array().unwrap().len(), 32);
+    assert_eq!(snapshot["services"].as_array().unwrap().len(), 22);
 
     socket.send(Message::Text("ping".into())).await.unwrap();
     // A collection may publish a snapshot first; skip to the pong.
@@ -310,7 +310,7 @@ async fn live_connections_get_snapshots_and_pongs() {
 async fn webhooks_are_authenticated_and_deduplicated() {
     let secrets = Secrets {
         webhook_secrets: [("cloudflare".to_string(), SECRET.to_string())].into(),
-        statuspage_tokens: [("openai".to_string(), "x".repeat(40))].into(),
+        statuspage_tokens: [("jamf".to_string(), "x".repeat(40))].into(),
         ..Secrets::default()
     };
     let s = start(config(), secrets, Arc::new(healthy)).await;
@@ -357,7 +357,7 @@ async fn webhooks_are_authenticated_and_deduplicated() {
     // A service without a secret is not configured.
     assert_eq!(
         s.client
-            .post(s.url("/api/webhooks/signed/openai"))
+            .post(s.url("/api/webhooks/signed/jamf"))
             .send()
             .await
             .unwrap()
@@ -376,7 +376,7 @@ async fn webhooks_are_authenticated_and_deduplicated() {
     let token = s
         .client
         .post(s.url(&format!(
-            "/api/webhooks/statuspage/openai?token={}",
+            "/api/webhooks/statuspage/jamf?token={}",
             "x".repeat(40)
         )))
         .send()
@@ -385,7 +385,7 @@ async fn webhooks_are_authenticated_and_deduplicated() {
     assert_eq!(token.status(), 202);
     let wrong = s
         .client
-        .post(s.url("/api/webhooks/statuspage/openai?token=nope"))
+        .post(s.url("/api/webhooks/statuspage/jamf?token=nope"))
         .send()
         .await
         .unwrap();
@@ -567,12 +567,12 @@ async fn the_snapshot_survives_a_restart() {
     let secrets = Arc::new(Secrets::default());
     let first = Hub::new(store.clone(), http.clone(), cfg.clone(), secrets.clone());
     first
-        .refresh(Some(vec!["openai".into()]), true)
+        .refresh(Some(vec!["jamf".into()]), true)
         .await
         .unwrap();
     let before = first.snapshot();
-    assert_eq!(before["services"][15]["id"], "openai");
-    assert!(before["services"][15]["error"].is_string());
+    assert_eq!(before["services"][6]["id"], "jamf");
+    assert!(before["services"][6]["error"].is_string());
     let restarted = Hub::new(store, http, cfg, secrets);
     let after = restarted.snapshot();
     assert_eq!(before["updatedAt"], after["updatedAt"]);

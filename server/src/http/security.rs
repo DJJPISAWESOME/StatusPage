@@ -197,7 +197,7 @@ mod tests {
         assert!(
             verify_hmac(
                 &headers,
-                "/api/webhooks/signed/openai",
+                "/api/webhooks/signed/jamf",
                 "{}",
                 Some(SECRET),
                 now

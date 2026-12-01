@@ -29,7 +29,7 @@ createServer(async (req, res) => {
   else if (url.pathname === '/api/history') {
     const now = Date.now(),
       days = Number(url.searchParams.get('days') || 7),
-      service = url.searchParams.get('service') || 'openai',
+      service = url.searchParams.get('service') || 'seesaw',
       status = url.searchParams.get('status') || 'degraded';
     data = {
       rows: [

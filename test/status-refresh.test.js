@@ -84,13 +84,6 @@ test('permanent, rate-limited and invalid responses do not trigger immediate ret
     assert.equal(result.status, 'unknown');
     assert.ok(result.error);
   }
-  const [feed] = await collectServices(
-    [{ ...service, parser: 'rss' }],
-    async () => new Response('<rss><channel/></rss>')
-  );
-  assert.equal(feed.status, 'unknown');
-  assert.ok(feed.note);
-  assert.equal(feed.attempts, 1);
 });
 
 test('a fleet failure checks every source and bounds retries including the two-request Adobe adapter', async () => {
@@ -115,10 +108,10 @@ test('a fleet failure checks every source and bounds retries including the two-r
   });
   assert.equal(results.length, SERVICES.length);
   for (const s of SERVICES) assert.ok(calls.has(s.url), `${s.id} was checked`);
-  assert.equal(total, 48);
+  assert.equal(total, 46);
   assert.ok(maxActive <= 4);
-  assert.ok(results.some(r => r.attempts === 1));
-  assert.ok(results.some(r => r.attempts === 2));
+  // 22 sources fit the 48-request budget with one retry each (Adobe makes two requests per try).
+  assert.ok(results.every(r => r.attempts === 2));
   assert.ok(results.every(r => r.status === 'unknown' && r.error));
 });
 

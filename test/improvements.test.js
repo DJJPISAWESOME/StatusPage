@@ -207,9 +207,9 @@ test('alarm preserves invalidations that arrive during collection and retries fa
   };
   const hub = new StatusHub(ctx, {});
   await initializing;
-  hub.enqueue = async () => db.set('pending', { cloudflare: 'new', openai: 'arrived' });
+  hub.enqueue = async () => db.set('pending', { cloudflare: 'new', mimecast: 'arrived' });
   await hub.alarm();
-  assert.deepEqual(db.get('pending'), { cloudflare: 'new', openai: 'arrived' });
+  assert.deepEqual(db.get('pending'), { cloudflare: 'new', mimecast: 'arrived' });
   assert.ok(alarm);
   hub.enqueue = async () => {
     throw Error('Storage failure');

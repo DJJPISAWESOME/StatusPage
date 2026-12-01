@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SERVICES } from '../src/catalog.js';
 import { coordinates, readLimited, upstream, verifyHmac, equalSecret } from '../src/security.js';
-import { parseProvider, collectService } from '../src/providers.js';
+import { parseProvider, parseFeed, collectService } from '../src/providers.js';
 import { visitorLocation, weather } from '../src/weather.js';
 import worker from '../src/worker.js';
 import { mergeResult, StatusHub } from '../src/hub.js';
@@ -116,22 +116,37 @@ test('all custom JSON provider adapters handle healthy and active states', () =>
   );
   assert.equal(parse('statusio', { result: { status_overall: { status_code: 100 } } }).status, 'operational');
   assert.equal(parse('statusio', { result: { status_overall: { status_code: 300 } } }).status, 'degraded');
-  assert.equal(
-    parse('statusio-html', '<div id="statusbar_text">All Systems Operational</div>').status,
-    'operational'
-  );
-  assert.throws(() => parse('statusio-html', '<html>Access denied</html>'));
+  assert.throws(() => parse('statusio', '<html>Access denied</html>'));
 });
-test('RSS is a feed, never a health assertion; malicious and broken XML rejected', () => {
-  const d = parse(
-    'rss',
+test('news feeds parse; malicious and broken XML rejected', () => {
+  const d = parseFeed(
     '<rss><channel><item><title>Resolved issue</title><description>Fixed</description></item></channel></rss>'
   );
-  assert.equal(d.status, 'unknown');
-  assert.equal(d.incidents[0].title, 'Resolved issue');
-  assert.equal(parse('rss', '<rss><channel></channel></rss>').status, 'unknown');
-  assert.throws(() => parse('rss', '<!DOCTYPE x [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss>&x;</rss>'));
-  assert.throws(() => parse('rss', '<rss><item></rss>'));
+  assert.equal(d[0].title, 'Resolved issue');
+  assert.deepEqual(parseFeed('<rss><channel></channel></rss>'), []);
+  assert.throws(() => parseFeed('<!DOCTYPE x [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss>&x;</rss>'));
+  assert.throws(() => parseFeed('<rss><item></rss>'));
+});
+test('Apple entries keep only the school components', () => {
+  const apple = SERVICES.find(s => s.id === 'apple-services');
+  const feed = names => ({
+    services: names.map(serviceName => ({ serviceName, events: [{ eventStatus: 'ongoing' }] }))
+  });
+  assert.equal(parseProvider(apple, JSON.stringify(feed(['Apple Music', 'Wallet']))).status, 'operational');
+  const school = parseProvider(apple, JSON.stringify(feed(['Apple Music', 'Apple School Manager'])));
+  assert.equal(school.status, 'degraded');
+  assert.deepEqual(
+    school.incidents.map(x => x.title),
+    ['Apple School Manager']
+  );
+  const developer = SERVICES.find(s => s.id === 'apple-developer');
+  assert.deepEqual(
+    parseProvider(
+      developer,
+      JSON.stringify(feed(['App Store Connect', 'APNS', 'Device Enrollment Program']))
+    ).incidents.map(x => x.title),
+    ['APNS', 'Device Enrollment Program']
+  );
 });
 test('response cap counts actual bytes even without Content-Length', async () => {
   const body = new ReadableStream({
@@ -190,7 +205,7 @@ test('HMAC authenticates body, timestamp, service path and event identity', asyn
   assert.equal((await verifyHmac(r, '{}', secret)).id, 'event-12345');
   await assert.rejects(verifyHmac(r, '{"forged":true}', secret), /Invalid/);
   await assert.rejects(
-    verifyHmac(new Request('https://dashboard.test/api/webhooks/signed/openai', r), '{}', secret),
+    verifyHmac(new Request('https://dashboard.test/api/webhooks/signed/mimecast', r), '{}', secret),
     /Invalid/
   );
   await assert.rejects(
@@ -428,7 +443,7 @@ test('radio metadata rejects untrusted redirects and unknown station IDs', async
 });
 test('webhook mode requires configured credentials and does not accidentally disable polling', () => {
   const hooks = StatusHub.prototype.webhookServices.call({
-    env: { WEBHOOK_SERVICES: 'cloudflare,openai', WEBHOOK_SECRETS: JSON.stringify({ cloudflare: secret }) }
+    env: { WEBHOOK_SERVICES: 'cloudflare,mimecast', WEBHOOK_SECRETS: JSON.stringify({ cloudflare: secret }) }
   });
   assert.deepEqual([...hooks], ['cloudflare']);
 });

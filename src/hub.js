@@ -82,21 +82,23 @@ export class StatusHub {
       history: this.state.history,
       retentionDays: 30,
       webhookActivity: this.state.webhookActivity || {},
-      services: SERVICES.map(({ url, parser, limit, timeout, linkBase, pointsOfPresence, ...s }) => ({
-        ...s,
-        status: 'unknown',
-        incidents: [],
-        ...this.state.services[s.id],
-        sourceType: parser,
-        componentSupport: parser === 'statuspage',
-        nextCheckAt: this.state.services[s.id]?.checkedAt
-          ? new Date(
-              Date.parse(this.state.services[s.id].checkedAt) + (hooks.has(s.id) ? 3600000 : 300000)
-            ).toISOString()
-          : null,
-        mode: hooks.has(s.id) ? 'webhook' : 'scheduled',
-        staleAfterMs: hooks.has(s.id) ? 75 * 60000 : 12 * 60000
-      }))
+      services: SERVICES.map(
+        ({ url, parser, limit, timeout, linkBase, pointsOfPresence, onlyComponents, ...s }) => ({
+          ...s,
+          status: 'unknown',
+          incidents: [],
+          ...this.state.services[s.id],
+          sourceType: parser,
+          componentSupport: parser === 'statuspage',
+          nextCheckAt: this.state.services[s.id]?.checkedAt
+            ? new Date(
+                Date.parse(this.state.services[s.id].checkedAt) + (hooks.has(s.id) ? 3600000 : 300000)
+              ).toISOString()
+            : null,
+          mode: hooks.has(s.id) ? 'webhook' : 'scheduled',
+          staleAfterMs: hooks.has(s.id) ? 75 * 60000 : 12 * 60000
+        })
+      )
     };
   }
   enqueue(ids, force = false) {
