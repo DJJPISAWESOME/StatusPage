@@ -23,14 +23,16 @@
   };
 
   function option(t: Tokens) {
-    const font = big ? 18 : 12;
+    const font = big ? t.px(18, 12) : 12;
     const colours = [t.ink, t.b, t.c, t.d];
     const days = rows.map(r => r.weekday);
     const rain = rows.map(r => mean(r.models.map(m => m?.precipitation)));
     const snow = rows.map(r => mean(r.models.map(m => m?.snowfall)));
     return {
       textStyle: { fontFamily: t.font, color: t.muted, fontSize: font },
-      grid: { left: big ? 60 : 40, right: big ? 70 : 46, top: 16, bottom: big ? 56 : 44 },
+      grid: big
+        ? { left: t.px(64), right: t.px(76), top: t.px(16), bottom: t.px(60) }
+        : { left: 40, right: 46, top: 16, bottom: 44 },
       tooltip: { trigger: 'axis' },
       xAxis: {
         type: 'category',
@@ -67,7 +69,7 @@
           yAxisIndex: 1,
           stack: 'wet',
           data: rain,
-          barMaxWidth: big ? 26 : 14,
+          barMaxWidth: big ? t.px(26) : 14,
           itemStyle: { color: t.maintenance, opacity: 0.45, borderRadius: 4 },
           tooltip: { valueFormatter: (v: number) => `${v.toFixed(2)} in` }
         },
@@ -77,7 +79,7 @@
           yAxisIndex: 1,
           stack: 'wet',
           data: snow,
-          barMaxWidth: big ? 26 : 14,
+          barMaxWidth: big ? t.px(26) : 14,
           itemStyle: { color: t.unknown, opacity: 0.6, borderRadius: 4 },
           tooltip: { valueFormatter: (v: number) => `${v.toFixed(1)} in` }
         },
@@ -87,7 +89,11 @@
           showSymbol: false,
           connectNulls: false,
           data: rows.map(r => (r.models[m] ? Math.round(r.models[m]!.high) : null)),
-          lineStyle: { width: 3, color: colours[m % colours.length], type: DASHES[m % DASHES.length] },
+          lineStyle: {
+            width: big ? t.px(3, 2) : 3,
+            color: colours[m % colours.length],
+            type: DASHES[m % DASHES.length]
+          },
           itemStyle: { color: colours[m % colours.length] },
           tooltip: { valueFormatter: (v: number) => (Number.isFinite(v) ? `${v}°` : '—') }
         }))

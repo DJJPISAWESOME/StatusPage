@@ -10,6 +10,7 @@
   import { round } from '$lib/format';
   import { useFrame } from '$lib/board/frame.svelte';
   import { powerSentence } from '$lib/sentences/power';
+  import { fit } from '$lib/board/fit';
   import Sentence from '../../components/Sentence.svelte';
   import Cards from '../../components/Cards.svelte';
 
@@ -34,7 +35,9 @@
 
 <div class="layout">
   <div class="details">
-    <Sentence size="board-small" kicker={said.kicker} headline={said.headline} detail={said.detail} />
+    <div class="say" use:fit>
+      <Sentence size="board-small" kicker={said.kicker} headline={said.headline} detail={said.detail} />
+    </div>
     <p class="tv-power-count sr-only">
       {report.available ? `${round(report.count)} customers affected` : 'Status unavailable'}
     </p>
@@ -109,25 +112,41 @@
 </div>
 
 <style>
+  /* Sizes in the Board's design pixel (--u). */
   .layout {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 40px;
-    align-items: center;
+    gap: calc(var(--u) * 40);
   }
   .details {
     display: flex;
     flex-direction: column;
-    gap: 32px;
+    gap: calc(var(--u) * 28);
+    min-height: 0;
+  }
+  .say {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
   }
   .link {
-    font-size: 24px;
+    font-size: max(15px, calc(var(--u) * 24));
     font-weight: 600;
     color: inherit;
+    align-self: flex-start;
+  }
+  .link:hover {
+    text-decoration-thickness: 3px;
   }
   .map-panel {
+    align-self: center;
+    width: 100%;
+    max-height: 100%;
     border-radius: var(--radius-xl);
     overflow: hidden;
     background: var(--on-field-card);
@@ -136,6 +155,7 @@
     position: relative;
     overflow: hidden;
     aspect-ratio: 3 / 2;
+    max-height: 100%;
   }
   .picture {
     position: absolute;
@@ -149,36 +169,39 @@
     position: absolute;
     transform: translate(-50%, -50%);
     min-width: 2.2em;
-    padding: 4px 12px;
+    padding: calc(var(--u) * 4) calc(var(--u) * 12);
     border-radius: var(--radius-pill);
     background: #1b1407;
     color: #fff;
-    font-size: 22px;
+    font-size: max(14px, calc(var(--u) * 22));
     font-weight: 700;
     text-align: center;
+    box-shadow: 0 0 0 calc(var(--u) * 4) rgb(255 255 255 / 0.8);
   }
   .status,
   .tile-error {
     position: absolute;
-    left: 16px;
-    top: 16px;
+    left: calc(var(--u) * 16);
+    bottom: calc(var(--u) * 16);
     margin: 0;
-    background: rgb(255 255 255 / 0.85);
-    padding: 6px 14px;
+    background: rgb(255 255 255 / 0.9);
+    color: #1b1407;
+    padding: calc(var(--u) * 6) calc(var(--u) * 14);
     border-radius: var(--radius-pill);
-    font-size: 18px;
+    font-size: max(13px, calc(var(--u) * 18));
   }
   .tile-error {
-    top: auto;
-    bottom: 48px;
+    bottom: auto;
+    top: calc(var(--u) * 16);
   }
   .attribution {
     position: absolute;
     right: 8px;
-    bottom: 8px;
-    background: rgb(255 255 255 / 0.85);
+    top: 8px;
+    background: rgb(255 255 255 / 0.9);
     padding: 0 8px;
-    font-size: 14px;
+    border-radius: 4px;
+    font-size: max(12px, calc(var(--u) * 14));
     color: #1b1407;
   }
   @media (max-width: 1100px) {

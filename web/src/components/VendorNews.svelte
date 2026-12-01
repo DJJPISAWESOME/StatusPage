@@ -112,8 +112,18 @@
     color: var(--text);
     font-weight: var(--weight-medium);
   }
+  .story a:hover {
+    text-decoration-thickness: 2px;
+  }
   small {
     color: var(--text-muted);
     font-size: var(--text-xs);
+  }
+  @media (max-width: 600px) {
+    .story a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
 </style>

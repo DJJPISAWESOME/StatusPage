@@ -78,6 +78,9 @@ select {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
@@ -117,4 +120,18 @@ select {
 .scroll {
   overflow: auto;
   max-width: 100%;
+}
+/* Touch screens: controls are at least 44px (WCAG 2.5.5). */
+@media (max-width: 600px), (pointer: coarse) {
+  .button,
+  input[type='search'],
+  input[type='time'],
+  select {
+    min-height: 44px;
+  }
+  summary {
+    min-height: 44px;
+    padding-block: 10px;
+    box-sizing: border-box;
+  }
 }

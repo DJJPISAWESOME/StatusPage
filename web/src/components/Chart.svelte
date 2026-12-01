@@ -39,7 +39,20 @@
     chart = echarts.init(box, null, { renderer: 'svg' });
     paint();
     onready?.(chart);
-    const resize = new ResizeObserver(() => chart?.resize());
+    // A new size can mean a new design pixel (the Board) or a box too short for every label, so
+    // the option is rebuilt when either changes.
+    const sizing = () => {
+      const t = tokens(box);
+      return `${t.u}:${t.height}`;
+    };
+    let last = sizing();
+    const resize = new ResizeObserver(() => {
+      chart?.resize();
+      if (sizing() !== last) {
+        last = sizing();
+        paint();
+      }
+    });
     resize.observe(box);
     // Repaint when the theme changes (data-theme on <html>).
     const theme = new MutationObserver(paint);

@@ -130,13 +130,12 @@
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => (idle = true), 4000);
   }
-  // The Board is designed at 1920×1080; larger screens scale it up uniformly. A transform (not
-  // CSS zoom) works the same in every engine: the frame is laid out at 1/scale of the screen and
-  // scaled up from the top-left corner.
+  // The Board is designed at 1920×1080. Its sizes are in --u, a design pixel set in CSS from
+  // container units, so the page is laid out afresh at every screen size (no transform). `scale`
+  // only reports that ratio (data-scale), and short screens show one report at a time.
   let scale = $state(1);
   function fit() {
-    const ratio = Math.min(innerWidth / 1920, innerHeight / 1080);
-    scale = ratio > 1.05 ? Math.round(ratio * 100) / 100 : 1;
+    scale = Math.round(Math.min(innerWidth / 1920, innerHeight / 1080) * 100) / 100;
     reportSize = innerWidth < 700 || innerHeight < 850 ? 1 : 2;
   }
 
@@ -249,119 +248,124 @@
   data-field={frame.field}
   data-scale={scale}
   style:--sky={frame.sky}
-  style:transform={scale === 1 ? undefined : `scale(${scale})`}
-  style:width={scale === 1 ? undefined : `${100 / scale}%`}
-  style:height={scale === 1 ? undefined : `${100 / scale}%`}
 >
-  <header class="top">
-    <a
-      class="brand"
-      href="#tv-content"
-      aria-label={`Signal · ${SITE}`}
-      onclick={event => {
-        event.preventDefault();
-        if (logoClick(event)) signal.trainRuns++;
-      }}
-    >
-      Signal · {SITE}
-    </a>
-    <span id="tv-overview" class="glance" data-tone={pill.tone}>{pill.text}</span>
-    <span id="tv-local-weather" class="sr-only">{localWeather}</span>
-    <time id="tv-clock" class="clock"><span id="tv-date">{date}</span> · {clock}</time>
-  </header>
+  <div class="frame" class:has-notice={!!(alerts.notice || signal.updateNotice)}>
+    <header class="top">
+      <a
+        class="brand"
+        href="#tv-content"
+        aria-label={`Signal · ${SITE}`}
+        onclick={event => {
+          event.preventDefault();
+          if (logoClick(event)) signal.trainRuns++;
+        }}
+      >
+        Signal · {SITE}
+      </a>
+      <span id="tv-overview" class="glance" data-tone={pill.tone}>{pill.text}</span>
+      <span id="tv-local-weather" class="sr-only">{localWeather}</span>
+      <time id="tv-clock" class="clock"><span id="tv-date">{date}</span> · {clock}</time>
+    </header>
 
-  <div id="tv-content" class="content">
-    {#key engine.turn}
-      <div class="page" in:enter>
-        {#if engine.scene === 'services'}
-          {#if engine.onUptime}
-            <UptimePage {services} {summary} />
+    <div id="tv-content" class="content">
+      {#key engine.turn}
+        <div class="page" in:enter>
+          {#if engine.scene === 'services'}
+            {#if engine.onUptime}
+              <UptimePage {services} {summary} />
+            {:else}
+              <ServicesPage {engine} {summary} {groups} {verdict} />
+            {/if}
+          {:else if engine.scene === 'weather'}
+            <WeatherPage page={engine.weatherPage} now={engine.now} />
+          {:else if engine.scene === 'power'}
+            <PowerPage test={engine.powerTest} />
+          {:else if engine.scene === 'network'}
+            <NetworkPage {engine} {groups} {verdict} diag={diag.state} {context} {reports} {reportSize} />
           {:else}
-            <ServicesPage {engine} {summary} {groups} {verdict} />
+            <NewsPage page={engine.newsPage} />
           {/if}
-        {:else if engine.scene === 'weather'}
-          <WeatherPage page={engine.weatherPage} now={engine.now} />
-        {:else if engine.scene === 'power'}
-          <PowerPage test={engine.powerTest} />
-        {:else if engine.scene === 'network'}
-          <NetworkPage {engine} {groups} {verdict} diag={diag.state} {context} {reports} {reportSize} />
-        {:else}
-          <NewsPage page={engine.newsPage} />
-        {/if}
-      </div>
-    {/key}
-  </div>
-
-  <div id="tv-notifications" class="notices" role="status" aria-live="polite" aria-atomic="true">
-    {#if signal.updateNotice}<p class="update">{signal.updateNotice}</p>{/if}
-    {#if alerts.notice}
-      {#key alerts.notice.id}<Notice notice={alerts.notice} ondismiss={() => alerts.dismiss()} />{/key}
-    {/if}
-  </div>
-
-  <footer class="rail">
-    <nav class="channels" aria-label="Channel lineup">
-      {#each visibleChannels as id (id)}
-        <div class="channel" class:selected={engine.scene === id} data-tv-channel={id}>
-          <button
-            type="button"
-            class="channel-name"
-            aria-label={`Show ${id} channel`}
-            aria-pressed={engine.scene === id}
-            onclick={() => {
-              engine.select(id as Channel);
-              wake();
-            }}
-          >
-            {CHANNEL_NAMES[id as Channel]}
-          </button>
-          <ProgressSegments
-            label={`${id} channel timeline`}
-            duration={CHANNEL_MS}
-            segments={engine.segments(id as Channel)}
-            enabled={engine.scene === id}
-            onselect={i => engine.seek(id as Channel, i)}
-          />
         </div>
-      {/each}
-    </nav>
-    <div id="tv-radio-dock" class="dock">
-      <RadioBar board />
-      <Ticker items={tickerItems(news.data, closings.data, services, signal.kev.data)} />
-      <span id="tv-countdown" class="countdown">{engine.countdown}</span>
+      {/key}
     </div>
-    <div class="actions">
-      <span id="tv-next">{engine.countdown}</span>
-      <button
-        id="tv-audio"
-        class="action"
-        type="button"
-        aria-pressed={alerts.soundOn}
-        onclick={() => alerts.toggleSound()}
-      >
-        {alerts.soundOn ? 'Sound alerts on' : 'Sound alerts off'}
-      </button>
-      <button id="tv-test-power" class="action" type="button" onclick={testPower}>Test power</button>
-      <button
-        id="tv-test-alert"
-        class="action"
-        type="button"
-        title="Click again to test outage, degradation, maintenance, recovery, and unconfirmed alerts"
-        onclick={() => alerts.test()}
-      >
-        Test alert
-      </button>
-      <button id="tv-test-breaking" class="action" type="button" onclick={() => alerts.testBreaking()}>
-        Test breaking
-      </button>
-      <button id="tv-skip" class="action" type="button" onclick={() => engine.next()}>Next channel ↗</button>
-      <button id="tv-exit" class="action" type="button" onclick={exit}>Exit board ×</button>
+
+    <div id="tv-notifications" class="notices" role="status" aria-live="polite" aria-atomic="true">
+      {#if signal.updateNotice}<p class="update">{signal.updateNotice}</p>{/if}
+      {#if alerts.notice}
+        {#key alerts.notice.id}<Notice notice={alerts.notice} ondismiss={() => alerts.dismiss()} />{/key}
+      {/if}
     </div>
-  </footer>
+
+    <footer class="rail">
+      <nav class="channels" aria-label="Channel lineup">
+        {#each visibleChannels as id (id)}
+          <div class="channel" class:selected={engine.scene === id} data-tv-channel={id}>
+            <button
+              type="button"
+              class="channel-name"
+              aria-label={`Show ${id} channel`}
+              aria-pressed={engine.scene === id}
+              onclick={() => {
+                engine.select(id as Channel);
+                wake();
+              }}
+            >
+              {CHANNEL_NAMES[id as Channel]}
+            </button>
+            <ProgressSegments
+              label={`${id} channel timeline`}
+              duration={CHANNEL_MS}
+              segments={engine.segments(id as Channel)}
+              enabled={engine.scene === id}
+              onselect={i => engine.seek(id as Channel, i)}
+            />
+          </div>
+        {/each}
+      </nav>
+      <div id="tv-radio-dock" class="dock">
+        <RadioBar board />
+        <Ticker items={tickerItems(news.data, closings.data, services, signal.kev.data)} />
+        <span id="tv-countdown" class="countdown">{engine.countdown}</span>
+      </div>
+      <div class="actions">
+        <span id="tv-next">{engine.countdown}</span>
+        <button
+          id="tv-audio"
+          class="action"
+          type="button"
+          aria-pressed={alerts.soundOn}
+          onclick={() => alerts.toggleSound()}
+        >
+          {alerts.soundOn ? 'Sound alerts on' : 'Sound alerts off'}
+        </button>
+        <button id="tv-test-power" class="action" type="button" onclick={testPower}>Test power</button>
+        <button
+          id="tv-test-alert"
+          class="action"
+          type="button"
+          title="Click again to test outage, degradation, maintenance, recovery, and unconfirmed alerts"
+          onclick={() => alerts.test()}
+        >
+          Test alert
+        </button>
+        <button id="tv-test-breaking" class="action" type="button" onclick={() => alerts.testBreaking()}>
+          Test breaking
+        </button>
+        <button id="tv-skip" class="action" type="button" onclick={() => engine.next()}>
+          Next channel ↗
+        </button>
+        <button id="tv-exit" class="action" type="button" onclick={exit}>Exit board ×</button>
+      </div>
+    </footer>
+  </div>
 </section>
 
 <style>
-  /* The Board is drawn at 1920×1080 in pixels (and scaled as a whole), so sizes here are px. */
+  /*
+    The Board is drawn at 1920×1080 in design pixels (--u). The section is a size container and
+    the frame inside it sets --u from container units, so every size follows the screen: 1px at
+    1080p, about 0.71px at 1366×768 and 2px at 4K. Small text keeps a floor in real pixels.
+  */
   .board {
     position: fixed;
     top: 0;
@@ -369,19 +373,24 @@
     /* Percentages of the viewport (not vw/vh, which some engines resolve against the screen). */
     width: 100%;
     height: 100%;
-    transform-origin: 0 0;
+    container: board / size;
     z-index: 20;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 24px;
-    padding: 56px 72px 24px;
-    box-sizing: border-box;
     background: var(--field-neutral);
     color: var(--text);
     font-family: var(--font-sans);
-    font-size: 22px;
     overflow: hidden;
     transition: background-color 900ms var(--ease-out);
+  }
+  .frame {
+    --u: min(calc(100cqw / 1920), calc(100cqh / 1080));
+    /* Room a notice takes at the top right; the sentence wraps shorter beside it. */
+    --notice-w: calc(var(--u) * 600);
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: calc(var(--u) * 24);
+    padding: calc(var(--u) * 56) calc(var(--u) * 72) calc(var(--u) * 28);
+    font-size: max(15px, calc(var(--u) * 22));
   }
   .field-calm {
     background: var(--field-calm);
@@ -399,16 +408,18 @@
   .top {
     display: flex;
     align-items: baseline;
-    gap: 32px;
+    gap: calc(var(--u) * 32);
+    min-width: 0;
   }
   .brand {
-    font-size: 30px;
+    font-size: max(17px, calc(var(--u) * 30));
     font-weight: 600;
     color: inherit;
     text-decoration: none;
+    white-space: nowrap;
   }
   .glance {
-    font-size: 24px;
+    font-size: max(15px, calc(var(--u) * 24));
     font-weight: 600;
     opacity: 0.75;
     min-width: 0;
@@ -418,7 +429,7 @@
   }
   .clock {
     margin-left: auto;
-    font-size: 30px;
+    font-size: max(17px, calc(var(--u) * 30));
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -432,29 +443,35 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: calc(var(--u) * 28);
     min-height: 0;
+  }
+  /* While a notice shows, sentences stop short of it (it sits top right, over the page). */
+  .has-notice :global(.page .sentence) {
+    max-width: calc(100cqw - var(--u) * 184 - var(--notice-w));
   }
   .rail {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px 32px;
+    gap: calc(var(--u) * 12) calc(var(--u) * 32);
     align-items: center;
     position: relative;
   }
   .channels {
     display: flex;
-    gap: 8px;
+    gap: calc(var(--u) * 8);
   }
   .channel {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    width: 124px;
-    padding: 6px 12px;
+    width: max(96px, calc(var(--u) * 124));
+    padding: calc(var(--u) * 6) calc(var(--u) * 12);
     border-radius: var(--radius-md);
+    transition: background-color var(--duration-fast);
   }
-  .channel.selected {
+  .channel.selected,
+  .channel:hover {
     background: var(--on-field-card);
   }
   .channel-name {
@@ -462,55 +479,67 @@
     border: 0;
     padding: 0;
     text-align: left;
-    font: 600 20px var(--font-sans);
+    font: 600 max(14px, calc(var(--u) * 20)) var(--font-sans);
     color: inherit;
-    opacity: 0.7;
+    opacity: 0.75;
     cursor: pointer;
   }
-  .selected .channel-name {
+  .selected .channel-name,
+  .channel-name:hover {
     opacity: 1;
   }
   .dock {
     display: flex;
     align-items: center;
-    gap: 24px;
+    gap: calc(var(--u) * 24);
     min-width: 0;
+    font-size: max(14px, calc(var(--u) * 18));
   }
   .countdown {
-    font-size: 20px;
-    opacity: 0.75;
+    font-size: max(14px, calc(var(--u) * 20));
+    opacity: 0.8;
     white-space: nowrap;
   }
   /* Controls float above the rail and fade when nobody is using them. */
   .actions {
     position: absolute;
     right: 0;
-    bottom: calc(100% + 12px);
+    bottom: calc(100% + var(--u) * 12);
     display: flex;
-    gap: 8px;
+    gap: calc(var(--u) * 8);
     align-items: center;
-    padding: 8px;
+    padding: calc(var(--u) * 8);
     border-radius: var(--radius-pill);
-    background: rgb(255 255 255 / 0.85);
+    background: rgb(255 255 255 / 0.9);
+    box-shadow: var(--elevation-2);
     transition: opacity var(--duration-fast);
   }
   #tv-next {
-    font-size: 18px;
-    padding: 0 8px;
+    font-size: max(14px, calc(var(--u) * 18));
+    padding: 0 calc(var(--u) * 8);
+    white-space: nowrap;
   }
   .action {
     border: 0;
     border-radius: var(--radius-pill);
     background: #1b1407;
     color: #fff;
-    padding: 10px 16px;
-    font: 600 17px var(--font-sans);
+    padding: calc(var(--u) * 10) calc(var(--u) * 16);
+    font: 600 max(13px, calc(var(--u) * 17)) var(--font-sans);
+    white-space: nowrap;
     cursor: pointer;
+    transition: background-color var(--duration-fast);
+  }
+  .action:hover {
+    background: #000;
   }
   .action[aria-pressed='false'] {
     background: #fff;
     color: #1b1407;
     box-shadow: inset 0 0 0 2px #1b1407;
+  }
+  .action[aria-pressed='false']:hover {
+    background: var(--field-neutral);
   }
   .idle .actions,
   .idle :global(.paging) {
@@ -521,13 +550,14 @@
   }
   .notices {
     position: fixed;
-    top: 140px;
-    right: 72px;
+    top: calc(var(--u) * 136);
+    right: calc(var(--u) * 72);
+    width: var(--notice-w);
     z-index: 40;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    align-items: flex-end;
+    gap: calc(var(--u) * 12);
+    align-items: stretch;
     pointer-events: none;
   }
   .notices > :global(*) {
@@ -536,21 +566,20 @@
   .update {
     margin: 0;
     background: #fff;
-    border-radius: var(--radius-pill);
-    padding: 12px 22px;
-    font-size: 22px;
+    color: #1b1407;
+    border-radius: var(--radius-lg);
+    padding: calc(var(--u) * 14) calc(var(--u) * 22);
+    font-size: max(15px, calc(var(--u) * 22));
     font-weight: 600;
+    box-shadow: var(--elevation-2);
   }
-  /* Shorter screens than the 1080p design scroll the page rather than clip it. */
-  @media (max-height: 900px) {
-    .content {
-      overflow-y: auto;
-    }
-  }
+  /* Phones and narrow windows: the Board stacks and scrolls; sizes are plain pixels. */
   @media (max-width: 1100px) {
-    .board {
+    .frame {
+      --u: 0.6px;
       padding: 20px 16px 12px;
       gap: 12px;
+      font-size: 16px;
     }
     .top {
       flex-wrap: wrap;
@@ -576,6 +605,10 @@
       width: 100px;
       flex: none;
     }
+    .channel-name {
+      min-height: 32px;
+      font-size: 16px;
+    }
     .dock {
       flex-wrap: wrap;
     }
@@ -583,6 +616,18 @@
       position: static;
       flex-wrap: wrap;
       border-radius: var(--radius-lg);
+      box-shadow: none;
+    }
+    .action {
+      min-height: 44px;
+      font-size: 15px;
+    }
+    .notices {
+      top: auto;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      width: auto;
     }
   }
 </style>

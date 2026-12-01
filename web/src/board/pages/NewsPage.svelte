@@ -14,6 +14,7 @@
   import { storyMeta, worldMeta, sourcesLine, vendorGroups, kevItems } from '$lib/news';
   import { newsSentence } from '$lib/sentences/news';
   import type { Json } from '$lib/api';
+  import { fit } from '$lib/board/fit';
   import Sentence from '../../components/Sentence.svelte';
 
   let { page }: { page: number } = $props();
@@ -103,7 +104,7 @@
     detail="Feeds are retried every few minutes."
   />
 {:else if page === 0}
-  <div class="say">
+  <div class="say" use:fit>
     <Sentence
       size="board-small"
       pill={lead.pill}
@@ -132,7 +133,7 @@
       : 'recently'}
   </p>
 {:else}
-  <div class="say">
+  <div class="say" use:fit>
     <Sentence
       size="board-small"
       pill={worldLead?.breaking ? (worldLead.desk === 'local' ? 'Breaking · Rhode Island' : 'Breaking') : ''}
@@ -151,31 +152,40 @@
 {/if}
 
 <style>
+  /* Sizes in the Board's design pixel (--u). */
   .say {
     flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 20px;
+    gap: calc(var(--u) * 18);
     min-height: 0;
+    overflow: hidden;
   }
   .breaking,
   .related {
     margin: 0;
-    font-size: 24px;
-    max-width: 1600px;
+    font-size: max(15px, calc(var(--u) * 24));
+    max-width: calc(var(--u) * 1600);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .breaking b {
     background: var(--field-problem);
+    color: #1b1407;
     border-radius: var(--radius-pill);
-    padding: 4px 12px;
-    margin-right: 8px;
-    font-size: 20px;
+    padding: calc(var(--u) * 4) calc(var(--u) * 12);
+    margin-right: calc(var(--u) * 8);
+    font-size: max(13px, calc(var(--u) * 20));
+  }
+  :global([data-tight='2']) .related {
+    display: none;
   }
   .stories {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+    gap: calc(var(--u) * 20);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -186,24 +196,25 @@
   .story {
     background: #fff;
     border-radius: var(--radius-xl);
-    padding: 26px 30px;
+    padding: calc(var(--u) * 24) calc(var(--u) * 28);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: calc(var(--u) * 10);
     min-width: 0;
   }
   .story[data-tone='outage'],
   .story[data-tone='degraded'] {
-    box-shadow: inset 0 0 0 4px var(--field-attention);
+    box-shadow: inset 0 0 0 calc(var(--u) * 4) var(--field-attention);
   }
   .desk {
-    font-size: 22px;
+    font-size: max(14px, calc(var(--u) * 21));
     font-weight: 600;
-    opacity: 0.65;
+    color: #5a4f3e;
   }
   .story strong {
-    font-size: 32px;
+    font-size: max(17px, calc(var(--u) * 30));
     line-height: 1.2;
+    text-wrap: pretty;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
@@ -211,13 +222,17 @@
     overflow: hidden;
   }
   .story small {
-    font-size: 20px;
-    opacity: 0.75;
+    margin-top: auto;
+    font-size: max(14px, calc(var(--u) * 19));
+    color: #5a4f3e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .foot {
     margin: 0;
-    font-size: 18px;
-    opacity: 0.7;
+    font-size: max(14px, calc(var(--u) * 18));
+    color: #5a4f3e;
   }
   @media (max-width: 1100px) {
     .stories,
@@ -226,6 +241,10 @@
     }
     .story strong {
       font-size: 22px;
+    }
+    .breaking,
+    .related {
+      white-space: normal;
     }
   }
 </style>

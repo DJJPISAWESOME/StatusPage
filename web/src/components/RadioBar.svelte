@@ -77,16 +77,33 @@
     border-radius: var(--radius-pill);
     background: var(--on-field-card);
     flex-wrap: nowrap;
-    padding: 6px 18px 6px 8px;
-    font-size: 18px;
+    gap: calc(var(--u) * 16);
+    padding: calc(var(--u) * 6) calc(var(--u) * 18) calc(var(--u) * 6) calc(var(--u) * 8);
+    font-size: max(14px, calc(var(--u) * 18));
   }
   .board .label {
     display: none;
   }
-  .board .art {
-    width: 44px;
-    height: 44px;
+  .board .art,
+  .board .play {
+    width: max(36px, calc(var(--u) * 44));
+    height: max(36px, calc(var(--u) * 44));
     border-radius: 50%;
+  }
+  .board select {
+    max-width: calc(var(--u) * 220);
+    font-size: max(14px, calc(var(--u) * 18));
+    min-height: max(32px, calc(var(--u) * 40));
+    padding: calc(var(--u) * 4) calc(var(--u) * 10);
+    background: rgb(255 255 255 / 0.6);
+  }
+  .board .state,
+  .board .link {
+    font-size: max(12px, calc(var(--u) * 15));
+  }
+  .board .state {
+    color: inherit;
+    opacity: 0.8;
   }
   .art {
     display: grid;
@@ -145,7 +162,7 @@
   }
   .volume input {
     accent-color: var(--accent);
-    width: 96px;
+    width: calc(var(--u) * 96);
   }
   .link {
     font-size: var(--text-xs);
@@ -183,9 +200,15 @@
     }
   }
   @media (max-width: 600px) {
+    /* The band has a play button and the section bar owns the bottom edge, so the full player
+       sits at the end of the page. */
     .radio-bar {
+      position: static;
       padding: var(--space-2) var(--space-3);
       gap: var(--space-2);
+    }
+    .radio-bar:not(.board) select {
+      min-height: 44px;
     }
     /* Phones: station, state and play; the volume is the phone's own. */
     .volume,

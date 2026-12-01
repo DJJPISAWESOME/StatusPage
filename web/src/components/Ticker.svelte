@@ -31,7 +31,7 @@
     white-space: nowrap;
     width: max-content;
     animation: scroll 120s linear infinite;
-    font-size: var(--text-md);
+    font-size: inherit;
   }
   b {
     font-size: 0.85em;

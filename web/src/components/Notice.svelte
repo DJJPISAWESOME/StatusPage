@@ -34,20 +34,21 @@
 </article>
 
 <style>
-  /* A white card over the field, in the state's colour along its top edge. */
+  /* A white card over the field, in the state's colour along its top edge. Sizes are in the
+     Board's design pixel (--u); the Board gives it a fixed slot at the top right. */
   .notice {
     position: relative;
-    width: min(720px, 100%);
+    width: 100%;
     background: #fff;
     color: #1b1407;
     border-radius: var(--radius-xl);
     box-shadow: var(--elevation-2);
-    padding: 28px 32px;
+    padding: calc(var(--u) * 26) calc(var(--u) * 30);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: calc(var(--u) * 12);
     overflow: hidden;
-    border-top: 14px solid var(--field-neutral);
+    border-top: calc(var(--u) * 12) solid var(--field-neutral);
   }
   .tone-outage,
   .tone-unknown {
@@ -62,58 +63,71 @@
   }
   .head {
     display: flex;
-    gap: 18px;
+    gap: calc(var(--u) * 18);
     align-items: center;
+    /* Clear of the close button. */
+    padding-right: calc(var(--u) * 52);
   }
   .icon {
     display: grid;
     place-items: center;
-    width: 56px;
-    height: 56px;
+    width: calc(var(--u) * 52);
+    height: calc(var(--u) * 52);
     border-radius: 50%;
     background: #1b1407;
     color: #fff;
     font-weight: 700;
-    font-size: 28px;
+    font-size: max(15px, calc(var(--u) * 26));
     flex: none;
   }
   .kicker {
     display: block;
-    font-size: 20px;
+    font-size: max(13px, calc(var(--u) * 18));
     font-weight: 600;
-    opacity: 0.7;
+    color: #5a4f3e;
   }
   .title {
     display: block;
-    font-size: 40px;
-    line-height: 1.05;
+    font-size: max(20px, calc(var(--u) * 36));
+    line-height: 1.08;
     letter-spacing: -0.02em;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .row {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 22px;
+    font-size: max(14px, calc(var(--u) * 21));
   }
   .row strong {
-    font-size: 24px;
+    font-size: max(15px, calc(var(--u) * 23));
   }
   .more {
     margin: 0;
-    font-size: 20px;
+    font-size: max(14px, calc(var(--u) * 19));
+    color: #5a4f3e;
   }
   .close {
     position: absolute;
-    top: 18px;
-    right: 18px;
-    width: 48px;
-    height: 48px;
+    top: calc(var(--u) * 16);
+    right: calc(var(--u) * 16);
+    width: max(36px, calc(var(--u) * 48));
+    height: max(36px, calc(var(--u) * 48));
     border-radius: 50%;
     border: 0;
     background: var(--field-neutral);
     color: #1b1407;
-    font-size: 26px;
+    font-size: max(18px, calc(var(--u) * 26));
     cursor: pointer;
+    transition: background-color var(--duration-fast);
+  }
+  .close:hover {
+    background: #efe7d6;
   }
   .lifetime {
     position: absolute;

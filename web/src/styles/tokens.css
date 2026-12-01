@@ -3,6 +3,17 @@
   is the state, with soft cards for the facts. Pages and components read only these custom
   properties. The dashboard has light and dark themes; the Board is always the light design.
 */
+/*
+  The Board's design pixel: 1px at 1920×1080, smaller on a smaller screen and larger on a larger
+  one (Board.svelte sets it from container units). Registered so it computes to a length that
+  charts can read; everywhere outside the Board it stays 1px.
+*/
+@property --u {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 1px;
+}
+
 :root {
   /* Type: Instrument Sans (self-hosted, variable width 75–100 and weight 400–700). */
   --font-sans:

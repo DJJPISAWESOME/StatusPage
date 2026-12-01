@@ -27,8 +27,8 @@
       lane.pending ? [{ y, text: 'Not yet announced' }] : lane.items.length ? [] : [{ y, text: 'No reports' }]
     );
     return {
-      textStyle: { fontFamily: t.font, fontSize: 16 },
-      grid: { left: 330, right: 24, top: 8, bottom: 36 },
+      textStyle: { fontFamily: t.font, fontSize: t.px(20, 13) },
+      grid: { left: t.px(380), right: t.px(28), top: t.px(8), bottom: t.px(40) },
       tooltip: { formatter: (p: { data: { label?: string } }) => p.data.label || '' },
       xAxis: {
         type: 'time',
@@ -37,7 +37,7 @@
         splitNumber: 7,
         axisLabel: {
           color: t.muted,
-          fontSize: 15,
+          fontSize: t.px(18, 12),
           formatter: (v: number) =>
             Math.abs(v - now) < 3600000
               ? 'Now'
@@ -48,15 +48,26 @@
       yAxis: {
         type: 'category',
         inverse: true,
-        data: lanes.map((lane: Json) => `{title|${lane.title}}\n{detail|${lane.detail}}`),
+        // Two-line labels need about 56 design pixels a lane; a shorter chart shows names only.
+        data: lanes.map((lane: Json) =>
+          (t.height - t.px(48)) / Math.max(1, lanes.length) >= t.px(56)
+            ? `{title|${lane.title}}\n{detail|${lane.detail}}`
+            : `{title|${lane.title}}`
+        ),
         axisTick: { show: false },
         axisLine: { show: false },
         axisLabel: {
-          width: 310,
+          width: t.px(360),
           overflow: 'truncate',
           rich: {
-            title: { color: t.text, fontSize: 16, fontWeight: 600, width: 310, overflow: 'truncate' },
-            detail: { color: t.muted, fontSize: 13, width: 310, overflow: 'truncate' }
+            title: {
+              color: t.text,
+              fontSize: t.px(20, 13),
+              fontWeight: 600,
+              width: t.px(360),
+              overflow: 'truncate'
+            },
+            detail: { color: t.muted, fontSize: t.px(16, 12), width: t.px(360), overflow: 'truncate' }
           }
         }
       },
@@ -119,7 +130,7 @@
                 x,
                 y,
                 fill: t.faint,
-                fontSize: 15,
+                fontSize: t.px(18, 12),
                 align: 'center',
                 verticalAlign: 'middle'
               }
@@ -143,11 +154,14 @@
       </li>
     {/each}
   </ul>
-  <Chart
-    {option}
-    height={`${lanes.length * 64 + 44}px`}
-    label="Routing events in the last 7 days by network. Each lane is listed in text."
-  />
+  <!-- The chart fills whatever height the page gives the timeline. -->
+  <div class="plot">
+    <Chart
+      {option}
+      height="100%"
+      label="Routing events in the last 7 days by network. Each lane is listed in text."
+    />
+  </div>
   <p class="legend">
     <span><i class="bar"></i>Outage</span>
     <span><i class="mark"></i>Route leak or possible hijack</span>
@@ -156,27 +170,38 @@
 </section>
 
 <style>
+  /* Board sizes in its design pixel (--u). */
   .timeline {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: var(--space-3) var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--u) * 8);
+    min-height: 0;
+    background: rgb(255 255 255 / 0.7);
+    border-radius: var(--radius-xl);
+    padding: calc(var(--u) * 16) calc(var(--u) * 24);
+  }
+  .plot {
+    flex: 1;
+    min-height: calc(var(--u) * 160);
+    display: flex;
   }
   .legend {
     display: flex;
-    gap: var(--space-5);
-    font-size: var(--text-sm);
+    flex-wrap: wrap;
+    gap: calc(var(--u) * 24);
+    margin: 0;
+    font-size: max(14px, calc(var(--u) * 18));
     color: var(--text-muted);
   }
   .legend span {
     display: inline-flex;
-    gap: var(--space-2);
+    gap: calc(var(--u) * 8);
     align-items: center;
   }
   .legend i {
     display: inline-block;
-    width: 22px;
-    height: 10px;
+    width: 1.2em;
+    height: 0.55em;
     border-radius: 3px;
     background: var(--status-degraded);
   }
@@ -184,8 +209,8 @@
     background: var(--status-outage);
   }
   .legend .mark {
-    width: 12px;
-    height: 12px;
+    width: 0.65em;
+    height: 0.65em;
     transform: rotate(45deg);
     background: var(--chart-b);
   }

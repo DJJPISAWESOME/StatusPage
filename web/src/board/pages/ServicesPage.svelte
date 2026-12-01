@@ -18,6 +18,7 @@
   import type { BoardEngine } from '$lib/board/engine.svelte';
   import type { Card } from '$lib/sentences/types';
   import type { Json } from '$lib/api';
+  import { fit } from '$lib/board/fit';
   import Sentence from '../../components/Sentence.svelte';
   import Cards from '../../components/Cards.svelte';
   import StatusDot from '../../components/StatusDot.svelte';
@@ -126,7 +127,7 @@
 </script>
 
 <div class="services">
-  <div class="say">
+  <div class="say" use:fit>
     <Sentence kicker={said.kicker} headline={said.headline} detail={said.detail} />
     {#if focus && focus.service.incidents?.[0]?.body}
       <blockquote class="quote">
@@ -177,19 +178,20 @@
     height: 100%;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto auto;
-    gap: 24px;
+    gap: calc(var(--u) * 24);
   }
   .say {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 20px;
+    gap: calc(var(--u) * 20);
     min-height: 0;
+    overflow: hidden;
   }
   .quote {
     margin: 0;
-    max-width: 1400px;
-    font-size: 30px;
+    max-width: calc(var(--u) * 1400);
+    font-size: max(16px, calc(var(--u) * 30));
     line-height: 1.35;
     opacity: 0.85;
     display: -webkit-box;
@@ -198,32 +200,47 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  :global([data-tight='1']) .quote {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  :global([data-tight='2']) .quote {
+    display: none;
+  }
   .queue-row {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: calc(var(--u) * 16);
   }
+  /* One row of issues; the rest are a page turn away. */
   .queue {
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+    gap: calc(var(--u) * 10);
     margin: 0;
     padding: 0;
     list-style: none;
     flex: 1;
     min-width: 0;
+    overflow: hidden;
+  }
+  .queue li {
+    flex: none;
   }
   .queue button {
     display: inline-flex;
-    gap: 10px;
+    gap: calc(var(--u) * 10);
     align-items: center;
     border: 0;
     border-radius: var(--radius-pill);
     background: var(--on-field-card);
-    padding: 10px 18px;
-    font: 600 24px var(--font-sans);
+    padding: calc(var(--u) * 10) calc(var(--u) * 18);
+    font: 600 max(15px, calc(var(--u) * 24)) var(--font-sans);
     color: inherit;
     cursor: pointer;
+    transition: background-color var(--duration-fast);
+  }
+  .queue button:hover {
+    background: rgb(255 255 255 / 0.8);
   }
   .queue .current button {
     background: #1b1407;
@@ -231,21 +248,28 @@
   }
   .paging {
     display: flex;
-    gap: 8px;
+    gap: calc(var(--u) * 8);
   }
   .page-button {
-    width: 56px;
-    height: 56px;
+    width: max(36px, calc(var(--u) * 56));
+    height: max(36px, calc(var(--u) * 56));
     border-radius: 50%;
     border: 0;
     background: var(--on-field-card);
-    font-size: 26px;
+    font-size: max(16px, calc(var(--u) * 26));
     color: inherit;
     cursor: pointer;
+    transition: background-color var(--duration-fast);
+  }
+  .page-button:hover {
+    background: rgb(255 255 255 / 0.8);
   }
   @media (max-width: 1100px) {
     .services {
       height: auto;
+    }
+    .queue {
+      flex-wrap: wrap;
     }
   }
 </style>

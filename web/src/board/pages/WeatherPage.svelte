@@ -28,6 +28,7 @@
   import { round } from '$lib/format';
   import { modelSeries, compass, uvLabel, boardAqi, daylight } from '$lib/weather';
   import type { Json } from '$lib/api';
+  import { fit } from '$lib/board/fit';
   import Sentence from '../../components/Sentence.svelte';
   import Cards from '../../components/Cards.svelte';
   import WeatherIcon from '../../components/WeatherIcon.svelte';
@@ -141,7 +142,7 @@
       detail="The forecast is retried every 15 minutes."
     />
   {:else}
-    <div class="say">
+    <div class="say" use:fit>
       <Sentence
         size="board-large"
         kicker={weatherKicker(alerts, 'Warren')}
@@ -187,7 +188,7 @@
     />
   {/if}
 {:else if page === 1}
-  <div class="say">
+  <div class="say" use:fit>
     <Sentence
       kicker={`Hour by hour · ${WARREN.label}`}
       headline={hoursHeadline(hours, tz)}
@@ -209,15 +210,17 @@
     </ol>
   {/if}
 {:else if page === 2}
-  <Sentence
-    size="board-compact"
-    kicker={`AI weather outlook · ${series.map(m => m.name).join(' and ')}`}
-    headline={outlookHeadline(summaryLines)}
-    detail={summaryLines
-      .slice(1, 3)
-      .map(l => `${l.text}.`)
-      .join(' ')}
-  />
+  <div use:fit>
+    <Sentence
+      size="board-compact"
+      kicker={`AI weather outlook · ${series.map(m => m.name).join(' and ')}`}
+      headline={outlookHeadline(summaryLines)}
+      detail={summaryLines
+        .slice(1, 3)
+        .map(l => `${l.text}.`)
+        .join(' ')}
+    />
+  </div>
   {#if !outlook.length}
     <p class="empty">AI forecasts are unavailable. No substitute model is shown.</p>
   {:else}
@@ -230,6 +233,15 @@
         label="Daily highs from each AI model for the days ahead, with rain and snow. The next days are in the cards below."
       />
     </div>
+    <!-- Which line is which: the cards give each day's highs in this order. -->
+    <p class="key" aria-hidden="true">
+      {#each series as model, i (model.name)}
+        <span><i class="line m{i}"></i>{model.name} high</span>
+      {/each}
+      <span><i class="bar rain"></i>Rain (model mean)</span>
+      <span><i class="bar snow"></i>Snow (model mean)</span>
+      <span>• Models split</span>
+    </p>
     <Cards
       label="The next days by model"
       size="compact"
@@ -252,7 +264,7 @@
   {#if !week}
     <Sentence kicker={`The week ahead · ${WARREN.label}`} headline="The daily forecast is unavailable." />
   {:else}
-    <div class="say">
+    <div class="say" use:fit>
       <Sentence
         kicker={`The week ahead · ${WARREN.label}`}
         headline={weekHeadline(week.notes)}
@@ -282,7 +294,7 @@
     </ol>
   {/if}
 {:else}
-  <div class="say">
+  <div class="say" use:fit>
     <Sentence
       kicker={`Alerts & sky · ${WARREN.label}`}
       headline={alerts.length
@@ -330,6 +342,7 @@
 </p>
 
 <style>
+  /* Sizes in the Board's design pixel (--u). */
   .say {
     flex: 1;
     display: flex;
@@ -337,25 +350,70 @@
     justify-content: center;
     min-height: 0;
     position: relative;
+    overflow: hidden;
   }
   .empty {
-    font-size: 40px;
+    margin: auto 0;
+    font-size: max(18px, calc(var(--u) * 40));
+    font-weight: 600;
   }
   .foot {
     margin: 0;
-    font-size: 20px;
-    opacity: 0.75;
+    font-size: max(14px, calc(var(--u) * 19));
+    opacity: 0.8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .chart {
     flex: 1;
-    min-height: 240px;
+    min-height: calc(var(--u) * 200);
     display: flex;
+    background: rgb(255 255 255 / 0.45);
+    border-radius: var(--radius-xl);
+    padding: calc(var(--u) * 8) calc(var(--u) * 8) 0;
+  }
+  .key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--u) * 6) calc(var(--u) * 28);
+    margin: calc(var(--u) * -12) 0 0;
+    font-size: max(14px, calc(var(--u) * 18));
+  }
+  .key span {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--u) * 8);
+  }
+  .key i {
+    display: inline-block;
+    width: 1.6em;
+  }
+  .key .line {
+    border-top: 3px solid var(--chart-ink);
+  }
+  .key .m1 {
+    border-top: 3px dashed var(--chart-b);
+  }
+  .key .m2 {
+    border-top: 3px dotted var(--chart-c);
+  }
+  .key .bar {
+    width: 0.7em;
+    height: 1em;
+    border-radius: 3px;
+  }
+  .key .rain {
+    background: rgb(52 95 156 / 0.45);
+  }
+  .key .snow {
+    background: rgb(107 96 78 / 0.6);
   }
   /* Hours and days are cards too, with a drawn icon. */
   .hours,
   .days {
     display: grid;
-    gap: 16px;
+    gap: calc(var(--u) * 16);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -369,34 +427,47 @@
   .hour,
   .day {
     background: rgb(255 255 255 / 0.6);
-    border-radius: 26px;
-    padding: 22px 24px;
+    border-radius: var(--radius-xl);
+    padding: calc(var(--u) * 22) calc(var(--u) * 24);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: calc(var(--u) * 6);
+    min-width: 0;
+  }
+  .hour :global(svg),
+  .day :global(svg) {
+    width: calc(var(--u) * var(--icon, 64));
+    height: calc(var(--u) * var(--icon, 64) * 0.875);
+  }
+  .day {
+    --icon: 52;
   }
   .hour.now,
   .day.today {
-    background: rgb(255 255 255 / 0.85);
+    background: rgb(255 255 255 / 0.88);
   }
   .label {
-    font-size: 22px;
+    font-size: max(14px, calc(var(--u) * 22));
     font-weight: 600;
-    opacity: 0.7;
+    opacity: 0.75;
   }
   .value {
-    font-size: 52px;
+    font-size: max(24px, calc(var(--u) * 52));
     font-weight: 700;
     letter-spacing: -0.02em;
+    line-height: 1.1;
   }
   .value small {
-    font-size: 30px;
+    font-size: 0.58em;
     font-weight: 600;
-    opacity: 0.65;
-    margin-left: 10px;
+    opacity: 0.75;
+    margin-left: 0.2em;
   }
   .note {
-    font-size: 22px;
+    font-size: max(14px, calc(var(--u) * 21));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* Decorative snow or rain behind the page. It stops under reduced motion. */
   .sky {
@@ -437,6 +508,9 @@
     }
     .value {
       font-size: 30px;
+    }
+    .foot {
+      white-space: normal;
     }
   }
 </style>

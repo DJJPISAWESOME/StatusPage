@@ -9,6 +9,7 @@
   import { useSignal } from '$lib/signal.svelte';
   import { dailyUptime, weekBar } from '$lib/uptime';
   import type { Json } from '$lib/api';
+  import { fit } from '$lib/board/fit';
   import Sentence from '../../components/Sentence.svelte';
   import { useFrame } from '$lib/board/frame.svelte';
   import UptimeChart from '../../components/UptimeChart.svelte';
@@ -64,14 +65,16 @@
   });
 </script>
 
-<Sentence
-  size="board-compact"
-  kicker={`The last 7 days · ${summary.total} services`}
-  headline={overall === null
-    ? 'Loading this week’s history…'
-    : `${(Math.floor(overall * 1000) / 10).toFixed(1)}% uptime this week.`}
-  detail={worst ? `${worst}.` : ''}
-/>
+<div use:fit>
+  <Sentence
+    size="board-compact"
+    kicker={`The last 7 days · ${summary.total} services`}
+    headline={overall === null
+      ? 'Loading this week’s history…'
+      : `${(Math.floor(overall * 1000) / 10).toFixed(1)}% uptime this week.`}
+    detail={worst ? `${worst}.` : ''}
+  />
+</div>
 {#if !byService}
   <p class="empty">
     {week.failed
@@ -86,27 +89,29 @@
           rows={column.rows}
           label={`7-day uptime by day: ${column.label}. Numbers are in the table that follows.`}
         />
-        <table class="sr-only">
-          <caption>{column.label}: uptime per day</caption>
-          <thead>
-            <tr>
-              <th>Service</th>{#each column.rows[0]?.days || [] as d (d.start)}<th>{d.weekday}</th>{/each}<th>
-                7 days
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each column.rows as r (r.name)}
+        <div class="sr-only">
+          <table>
+            <caption>{column.label}: uptime per day</caption>
+            <thead>
               <tr>
-                <th>{r.name}</th>
-                {#each r.days as d (d.start)}<td>
-                    {d.uptime === null ? 'no data' : `${Math.round(d.uptime * 1000) / 10}%`}
-                  </td>{/each}
-                <td>{r.week}</td>
+                <th>Service</th>{#each column.rows[0]?.days || [] as d (d.start)}<th>
+                    {d.weekday}
+                  </th>{/each}<th> 7 days </th>
               </tr>
-            {/each}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {#each column.rows as r (r.name)}
+                <tr>
+                  <th>{r.name}</th>
+                  {#each r.days as d (d.start)}<td>
+                      {d.uptime === null ? 'no data' : `${Math.round(d.uptime * 1000) / 10}%`}
+                    </td>{/each}
+                  <td>{r.week}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       </section>
     {/each}
   </div>
@@ -129,52 +134,59 @@
     min-height: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: var(--space-5);
+    gap: calc(var(--u) * 24);
   }
   .column {
     min-height: 0;
     background: var(--on-field-card);
     border-radius: var(--radius-xl);
-    padding: var(--space-3);
+    padding: calc(var(--u) * 12);
     display: flex;
   }
   .empty {
-    color: var(--text-muted);
-    font-size: var(--text-lg);
+    margin: auto 0;
+    font-size: max(18px, calc(var(--u) * 36));
+    font-weight: 600;
+    opacity: 0.8;
   }
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-4);
-    font-size: var(--text-sm);
+    gap: calc(var(--u) * 8) calc(var(--u) * 24);
+    margin: 0;
+    font-size: max(14px, calc(var(--u) * 18));
   }
   .legend span {
     display: inline-flex;
-    gap: var(--space-2);
+    gap: calc(var(--u) * 8);
     align-items: center;
   }
+  /* Swatches in the chart's own cell colours (UptimeChart.svelte). */
   .legend i {
     width: 1em;
     height: 1em;
-    border-radius: 3px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.15);
+    box-shadow: inset 0 0 0 1px rgb(27 20 7 / 0.25);
   }
   .legend .s-operational {
-    background: var(--status-operational);
-    opacity: 0.6;
+    background: rgb(255 255 255 / 0.7);
   }
   .legend .s-maintenance {
-    background: var(--status-maintenance);
+    background: #9dbbe0;
   }
   .legend .s-degraded {
-    background: var(--status-degraded);
+    background: #e3a93c;
   }
   .legend .s-outage {
-    background: var(--status-outage);
+    background: #e2705e;
   }
   .legend .s-unknown {
-    background: var(--status-unknown);
+    background: #cfc5b4;
+  }
+  .legend .muted {
+    color: inherit;
+    opacity: 0.8;
   }
   @media (max-width: 1100px) {
     .columns {

@@ -28,12 +28,14 @@
       none: 'rgba(255,255,255,0.15)'
     };
     const days = rows[0]?.days.map(d => d.weekday) || [];
-    const font = big ? 17 : 12;
+    const font = big ? t.px(17, 12) : 12;
     // Rows read top to bottom, so the category axis is reversed.
     const names = rows.map(r => r.name);
     return {
       textStyle: { fontFamily: t.font, fontSize: font },
-      grid: { left: big ? 210 : 120, right: big ? 90 : 56, top: big ? 34 : 24, bottom: 4 },
+      grid: big
+        ? { left: t.px(210), right: t.px(90), top: t.px(34), bottom: 4 }
+        : { left: 120, right: 56, top: 24, bottom: 4 },
       tooltip: {
         formatter: (p: { data: { cell: DayCell; name: string } }) => {
           const c = p.data.cell;
@@ -55,7 +57,7 @@
           data: names,
           axisLine: { show: false },
           axisTick: { show: false },
-          axisLabel: { color: t.text, fontSize: font, width: big ? 190 : 110, overflow: 'truncate' }
+          axisLabel: { color: t.text, fontSize: font, width: big ? t.px(190) : 110, overflow: 'truncate' }
         },
         {
           type: 'category',
@@ -78,8 +80,8 @@
               itemStyle: {
                 color: color[cell.worst],
                 borderColor: 'rgba(0,0,0,0)',
-                borderWidth: 3,
-                borderRadius: 8
+                borderWidth: big ? t.px(3, 2) : 3,
+                borderRadius: big ? t.px(8, 4) : 8
               },
               label: {
                 show: cell.uptime !== null && cell.uptime < 0.9995,

@@ -33,15 +33,17 @@
 </div>
 
 <style>
+  /* Board sizes are in --u, the Board's design pixel (1px at 1920×1080; see Board.svelte). The
+     headline also follows --fit, which lib/board/fit.ts lowers when a page is short of room. */
   .sentence {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: calc(var(--u) * 24);
     min-width: 0;
   }
   .kicker {
     margin: 0;
-    font-size: 34px;
+    font-size: max(16px, calc(var(--u) * 34));
     font-weight: 600;
     opacity: 0.75;
   }
@@ -50,58 +52,70 @@
     background: var(--field-problem);
     color: #1b1407;
     border-radius: var(--radius-pill);
-    padding: 10px 22px;
-    font-size: 28px;
+    padding: calc(var(--u) * 10) calc(var(--u) * 22);
+    font-size: max(15px, calc(var(--u) * 28));
     font-weight: 700;
   }
   .headline {
+    --size: 150;
     margin: 0;
-    font-size: 150px;
+    font-size: calc(var(--u) * var(--size) * var(--fit, 1));
     line-height: 0.97;
     letter-spacing: -0.035em;
     font-weight: 700;
-    max-width: 1560px;
+    max-width: calc(var(--u) * 1560);
+    /* Even lines, never one word alone on the last. */
+    text-wrap: balance;
     /* Two lines at most: longer text is a sign the sentence rules need a shorter phrase. */
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    padding-bottom: 0.04em;
+    padding-bottom: 0.08em;
   }
   .detail {
     margin: 0;
-    font-size: 40px;
+    font-size: max(17px, calc(var(--u) * 40));
     line-height: 1.3;
-    max-width: 1400px;
+    max-width: calc(var(--u) * 1400);
+    text-wrap: pretty;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .size-board-small .headline {
-    font-size: 120px;
-  }
-  /* For pages whose content (a chart) needs the room: one line, still readable across a room. */
-  .size-board-compact {
-    gap: 12px;
-  }
-  .size-board-compact .headline {
-    font-size: 88px;
+  /* Short of room (fit.ts): the detail drops to one line, then out. */
+  :global([data-tight='1']) .detail {
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }
+  :global([data-tight='2']) .detail {
+    display: none;
+  }
+  .size-board-small .headline {
+    --size: 120;
+  }
+  /* For pages whose content (a chart) needs the room: one line, still readable across a room. */
+  .size-board-compact {
+    gap: calc(var(--u) * 12);
+  }
+  /* One line where it fits; never smaller than the Board's smallest headline. */
+  .size-board-compact .headline {
+    --size: 88;
+    font-size: max(72px, calc(var(--u) * var(--size) * var(--fit, 1)));
+  }
   .size-board-compact .kicker {
-    font-size: 30px;
+    font-size: max(15px, calc(var(--u) * 30));
   }
   .size-board-compact .detail {
-    font-size: 32px;
+    font-size: max(16px, calc(var(--u) * 32));
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }
   .size-board-large .headline {
-    font-size: 170px;
+    --size: 170;
     line-height: 0.95;
     letter-spacing: -0.04em;
   }
@@ -109,7 +123,8 @@
     .sentence {
       gap: 10px;
     }
-    .kicker {
+    .kicker,
+    .size-board-compact .kicker {
       font-size: 18px;
     }
     .headline,
@@ -118,7 +133,8 @@
     .size-board-large .headline {
       font-size: 48px;
     }
-    .detail {
+    .detail,
+    .size-board-compact .detail {
       font-size: 20px;
     }
     .pill {
