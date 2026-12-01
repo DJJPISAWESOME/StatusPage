@@ -92,6 +92,14 @@ async function verifyHourlyTurn(page, hourlyData) {
   await hourly.press('Enter');
   const card = page.locator('#tv-content .tv-hour').first();
   await card.waitFor();
+  // A slow first tile must hold the rest of the strip, even after their
+  // nominal cue times have elapsed.
+  await card.evaluate(el =>
+    el
+      .getAnimations()
+      .find(a => a.id === 'page-enter')
+      .updatePlaybackRate(0.5)
+  );
   await verifySlide(page);
   await verifyForecastOrder(card, 6);
   const frames = await boardFrames(card, 'page-enter');

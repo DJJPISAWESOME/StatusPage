@@ -4,6 +4,7 @@ export function weatherCardEntrance(card, delay) {
   return {
     element: card,
     id: 'page-enter',
+    series: card.parentElement.parentElement,
     frames: [
       { transform: 'perspective(1100px) rotateY(68deg)', opacity: 0 },
       { opacity: 1, offset: 0.34 },

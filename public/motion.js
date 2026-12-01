@@ -13,7 +13,8 @@ export function createPageMotion(root, { entrance, sequence } = {}) {
   }
   let page, entered, snapshot;
   const entrances = new Map(),
-    highlights = new Map();
+    highlights = new Map(),
+    tails = new WeakMap();
 
   function reset() {
     for (const playing of [entrances, highlights]) {
@@ -61,6 +62,31 @@ export function createPageMotion(root, { entrance, sequence } = {}) {
     };
     effect.onfinish = release;
     effect.oncancel = release;
+    return effect;
+  }
+
+  // Link each turn to the preceding face's actual finish. Absolute stagger
+  // times can skip several faces at once when a TV misses a batch of frames.
+  function playCue(cue, lead) {
+    const previous = cue.series && tails.get(cue.series);
+    const waiting = previous && previous.playState !== 'finished' && previous.playState !== 'idle';
+    const recipe = waiting ? { ...cue, timing: { ...cue.timing, delay: 30 } } : cue;
+    const effect = animate(cue.element, cue.id, 0, recipe, waiting ? 0 : lead);
+    if (!cue.series || !effect) return;
+    tails.set(cue.series, effect);
+    if (waiting) {
+      effect.pause();
+      effect.currentTime = 0;
+      const resume = () => {
+        if (
+          effect.playState === 'paused' &&
+          entrances.get(cue.element) === effect &&
+          root.contains(cue.element)
+        )
+          effect.play();
+      };
+      previous.finished.then(resume, resume);
+    }
   }
 
   function reveal(groups, values, lead = 0) {
@@ -68,7 +94,7 @@ export function createPageMotion(root, { entrance, sequence } = {}) {
     // Read visibility for the whole batch before starting any effects.
     const visible = [...new Set(groups)].filter(group => group?.getClientRects().length);
     if (sequence) {
-      for (const cue of sequence(visible, values)) animate(cue.element, cue.id, 0, cue, lead);
+      for (const cue of sequence(visible, values)) playCue(cue, lead);
     } else visible.forEach((group, index) => animate(group, 'page-enter', index));
   }
 
