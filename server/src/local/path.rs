@@ -457,12 +457,8 @@ pub fn compare(baseline: &Baseline, sample: &Sample, rules: Rules) -> Option<Fin
 
 /// "back to the usual route through New York."
 pub fn recovered(baseline: &Baseline) -> String {
-    match baseline
-        .cities
-        .iter()
-        .rev()
-        .find(|c| c.as_str() != "Boston" && c.as_str() != "Providence")
-    {
+    // The farthest city on the usual route names it best ("through New York").
+    match baseline.cities.last() {
         Some(city) => format!("is back to the usual route through {city}"),
         None => "is back to its usual route".into(),
     }
