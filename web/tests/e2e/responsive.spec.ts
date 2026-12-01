@@ -29,13 +29,13 @@ for (const [width, height] of [
   });
 }
 
-test('a 4K screen scales the Board up uniformly', async ({ page }) => {
+test('a 4K screen lays the Board out at twice the design size', async ({ page }) => {
   await page.setViewportSize({ width: 3840, height: 2160 });
   await openDashboard(page);
   await page.locator('#board').click();
   await expect(page.locator('#tv-board')).toBeVisible();
   await expect(page.locator('#tv-board')).toHaveAttribute('data-scale', '2');
-  // Scaled, the frame still covers the screen exactly.
+  // The frame covers the screen exactly.
   const box = await page.locator('#tv-board').boundingBox();
   expect(Math.round(box!.width)).toBe(3840);
   expect(Math.round(box!.height)).toBe(2160);
