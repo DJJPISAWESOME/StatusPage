@@ -447,6 +447,22 @@ Add `[[checks]]` to `signal.toml` (`server/signal.example.toml` has a commented 
 
 **Credentials.** Never in the config: `auth_env`, `priv_env` and `api_key_env` name environment variables (for systemd, in `/etc/signal/signal.env`).
 
+**A resolver removed from dnsdist** (a backend that leaves its metrics) is a deliberate change, not a fault: the dnsdist check notes "Resolver B was removed from the resolvers." once in its history, and its traceroute target and baseline are retired quietly. Only a backend that is still configured but failing is a problem.
+
+### Connectivity from inside
+
+Status pages say what a provider sees; these say what the district sees. Both are off by default and run only on the Rust server (`[reach]` and `[paths]` in `server/signal.example.toml`).
+
+**Reachability (`[reach]`).** For the services Signal follows, a few public hostnames each (a built-in list in `server/src/local/reach.rs`, such as `login.microsoftonline.com` and `outlook.office365.com` for Microsoft 365, or `hosts` in the config for a tenant's own) are timed step by step: DNS through the system resolver, TCP connect, the TLS handshake and the first byte of a `HEAD /`, on port 443. A step past its limit (DNS or connect 500 ms, TLS 1 s, first byte 2 s) is slow; a failed step fails. Each service is set beside its status page in a "From here" group: "Microsoft 365's status page is green, but it's slow from here (TLS 2.4 s).", "Cloudflare says it's down, but it works from here." It runs every `interval` (default 3 minutes, at least 2) with ±20% jitter, at most `concurrency` (2) services at a time and three hostnames per service, nothing else: it never looks like a scan.
+
+**Routes (`[paths]`).** Every `interval` (default 15 minutes, at least 5, jittered) the server traces the route, one target at a time, to the first hostname of each service in `services` (default Microsoft 365 and Google Workspace), to every upstream the dnsdist checks report (`resolvers = true`; taken from dnsdist, never hard-coded) and to any `[[paths.targets]]`.
+
+- **Without privileges.** Like `tracepath`, it sends UDP probes with a rising TTL (hop limit) and reads the routers' ICMP "time exceeded" answers from the socket's error queue (`IP_RECVERR` / `IPV6_RECVERR`, `recvmsg(MSG_ERRQUEUE)`), so it runs as the unprivileged `signal` user: no raw sockets, no capabilities, no external program. Linux only (elsewhere the page says it is not supported); IPv6 with `ipv6 = true`. Up to `max_hops` (24), two probes per hop, stopping after five silent hops.
+- **What each hop is.** The router's reverse-DNS name gives a city when it carries an airport or CLLI code (`jfk02`, `nwrknj03`, `chi-core1`; a small table in `server/src/local/path.rs`), else RIPEstat's public geolocation does. The network (ASN and holder) comes from RIPEstat `network-info` and `as-overview`. Lookups are cached a day and limited to 8 (networks) and 4 (geolocation) new addresses per trace; private addresses are never sent.
+- **The usual route.** Routes are compared by the ordered networks they cross (router addresses vary with ECMP) and by the first network outside ours (the ISP we leave by). After `min_samples` (3) traces of one route, the most common route over the last 7 days is the baseline, with its typical hop count, round trip and cities.
+- **What counts as a change.** Other networks ("changed route: now … instead of …"), a new first upstream ("now leaves our network through Cogent instead of …"), a hop count beyond `hop_tolerance` (±2), a detour through a city the usual route doesn't pass ("is taking the long way: through Chicago via … (+22 ms)") or a round trip that rose by `detour_ms` (15 ms) or `detour_ratio` (50%) with nothing else to explain it (fibre adds about 1 ms of round trip per 100 km, so "+22 ms" is "about 2,200 km out of the way"). A change must show in two traces in a row; two normal traces end it ("is back to the usual route through New York").
+- **Where it shows.** Samples and changes are kept 30 days in `signal.sqlite3` (`route_samples`, `route_events`). `/api/local` reports each target's latest route, usual route, ongoing change and history under `paths`. The Board's Network channel gets a **Routes from here** page (the usual way beside today's, new stops marked), an ongoing change is listed on the Routing timeline and noted on The path, and a confirmed change pops up once ("ROUTE CHANGE", no sound). The dashboard's On our network section lists every route. An ongoing change joins the top sentence like other local matters, with its time ("…, since 9:42 AM").
+
 ### Checks
 
 ```bash
@@ -456,7 +472,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The tests cover every parser with fixtures and start the router in-process against a mocked upstream server. They never use the network. The local-monitoring tests (`server/tests/local.rs`) run real local servers: HTTP, HTTPS with a CA and certificate made in the test, TCP, a DNS stub over UDP and TLS, an SNMPv3 UPS agent and a dnsdist metrics page (`server/tests/fixtures/dnsdist-metrics.txt`). CI runs them in the `rust` job.
+The tests cover every parser with fixtures and start the router in-process against a mocked upstream server. They never use the network. The local-monitoring tests (`server/tests/local.rs`) run real local servers: HTTP, HTTPS with a CA and certificate made in the test, TCP, a DNS stub over UDP and TLS, an SNMPv3 UPS agent and a dnsdist metrics page (`server/tests/fixtures/dnsdist-metrics.txt`). Route tests parse captured error-queue messages for both address families, trace loopback for real without privileges, and check baseline learning, the hop tolerance, city tokens, the round-trip rule, persistence, recovery and the quiet retirement of a removed resolver. CI runs them in the `rust` job.
 
 ## Configuration and secrets
 
@@ -538,34 +554,35 @@ CI (`.github/workflows/quality.yml`) runs three jobs: **backend** (lint, format,
 
 ## Source map
 
-| Path                                                                | Purpose                                                                                    |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `web/index.html`, `web/src/main.ts`, `App.svelte`                   | The app shell: the radio's `<audio>` element outside the app root, mount and handoff       |
-| `web/src/dashboard/`                                                | Dashboard: the band, sections and dialogs                                                  |
-| `web/src/board/`                                                    | Board: the frame and one component per channel                                             |
-| `web/src/components/`                                               | Cards, panels, charts (ECharts), the ticker, the radio bar, the train                      |
-| `web/src/lib/stores/`, `lib/signal.svelte.ts`                       | Live state: status, feeds, weather, history, diagnostics, network watch, radio             |
-| `web/src/lib/board/`, `lib/sentences/`                              | The Board's rotation engine and alerts; what each page says (`local.ts`: On our network)   |
-| `web/src/lib/hot-swap.ts`, `lifetime.ts`, `version.svelte.ts`       | In-place updates that keep the radio playing; the running version                          |
-| `web/src/styles/tokens.css`                                         | Design tokens for both themes and the state fields                                         |
-| `web/public/`                                                       | `_headers` (CSP and security headers), `_routes.json`, `icon.svg`, `sw.js`, `help.html`    |
-| `web/vite.config.ts`, `web/tests/`                                  | Build (hashed assets, `version.json`, the `$shared` alias); browser tests                  |
-| `shared/board-*.js`, `ai-outlook.js`, `weather-icons.js`            | Board data shaping, status tones, the breaking sounder and speech, schedule, weather words |
-| `shared/network-*.js`, `diagnostics.js`, `dependencies.js`          | Network reports and verdicts, browser diagnostics, possible causes                         |
-| `shared/news-desk.js`, `closings.js`, `policy.js`, `preferences.js` | Vendors and KEV lines, closings, notification policy, settings                             |
-| `shared/radio-player.js`, `radio-control.js`, `stations.js`         | Stream recovery, volume and ducking, stations                                              |
-| `shared/update-check.js`, `status-snapshot.js`, `easter-train.js`   | The version check, snapshot ordering, the train                                            |
-| `src/worker.js`, `security.js`                                      | Routes, validation, rate limiting, upstream fetching, signatures                           |
-| `src/jobs.js`                                                       | The Jobs Durable Object: heavy fetching and parsing, with time-to-live caching             |
-| `src/hub.js`, `history.js`                                          | StatusHub collector, hold logic, WebSockets, SQL history                                   |
-| `src/catalog.js`, `providers.js`, `relevance.js`, `m365.js`         | Service list (with where vendors run), provider parsers, US relevance rules, Microsoft 365 |
-| `src/kev.js`, `cloud-health.js`                                     | CISA Known Exploited Vulnerabilities; Cloudflare Radar health of the clouds' networks      |
-| `src/news.js`                                                       | Vendor, security and news feeds, sections, breaking detection, Patch Tuesday               |
-| `src/bgp.js`                                                        | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                   |
-| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`        | Weather and AI models; Rhode Island Energy outages; radio metadata; RIPE and Radar         |
-| `functions/api/[[path]].js`                                         | Pages-to-Worker forwarding                                                                 |
-| `server/`                                                           | Standalone Rust server for running on a local server (see above)                           |
-| `server/src/local/`                                                 | Local monitoring: config, alert lifecycle, the http, tcp, dns, ups and dnsdist checks      |
-| `test/`, `scripts/`                                                 | Unit tests and fixtures; build checks, the fixture preview server, runtime and live checks |
-| `eslint.config.js`, `.prettierrc.json`                              | Lint rules and code formatting (`web/` has its own)                                        |
-| `docs/WEBHOOKS.md`, `docs/network-relevance.md`                     | Webhook setup; which network reports the Board shows and why                               |
+| Path                                                                | Purpose                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `web/index.html`, `web/src/main.ts`, `App.svelte`                   | The app shell: the radio's `<audio>` element outside the app root, mount and handoff        |
+| `web/src/dashboard/`                                                | Dashboard: the band, sections and dialogs                                                   |
+| `web/src/board/`                                                    | Board: the frame and one component per channel                                              |
+| `web/src/components/`                                               | Cards, panels, charts (ECharts), the ticker, the radio bar, the train                       |
+| `web/src/lib/stores/`, `lib/signal.svelte.ts`                       | Live state: status, feeds, weather, history, diagnostics, network watch, radio              |
+| `web/src/lib/board/`, `lib/sentences/`                              | The Board's rotation engine and alerts; what each page says (`local.ts`: On our network)    |
+| `web/src/lib/hot-swap.ts`, `lifetime.ts`, `version.svelte.ts`       | In-place updates that keep the radio playing; the running version                           |
+| `web/src/styles/tokens.css`                                         | Design tokens for both themes and the state fields                                          |
+| `web/public/`                                                       | `_headers` (CSP and security headers), `_routes.json`, `icon.svg`, `sw.js`, `help.html`     |
+| `web/vite.config.ts`, `web/tests/`                                  | Build (hashed assets, `version.json`, the `$shared` alias); browser tests                   |
+| `shared/board-*.js`, `ai-outlook.js`, `weather-icons.js`            | Board data shaping, status tones, the breaking sounder and speech, schedule, weather words  |
+| `shared/network-*.js`, `diagnostics.js`, `dependencies.js`          | Network reports and verdicts, browser diagnostics, possible causes                          |
+| `shared/news-desk.js`, `closings.js`, `policy.js`, `preferences.js` | Vendors and KEV lines, closings, notification policy, settings                              |
+| `shared/radio-player.js`, `radio-control.js`, `stations.js`         | Stream recovery, volume and ducking, stations                                               |
+| `shared/update-check.js`, `status-snapshot.js`, `easter-train.js`   | The version check, snapshot ordering, the train                                             |
+| `src/worker.js`, `security.js`                                      | Routes, validation, rate limiting, upstream fetching, signatures                            |
+| `src/jobs.js`                                                       | The Jobs Durable Object: heavy fetching and parsing, with time-to-live caching              |
+| `src/hub.js`, `history.js`                                          | StatusHub collector, hold logic, WebSockets, SQL history                                    |
+| `src/catalog.js`, `providers.js`, `relevance.js`, `m365.js`         | Service list (with where vendors run), provider parsers, US relevance rules, Microsoft 365  |
+| `src/kev.js`, `cloud-health.js`                                     | CISA Known Exploited Vulnerabilities; Cloudflare Radar health of the clouds' networks       |
+| `src/news.js`                                                       | Vendor, security and news feeds, sections, breaking detection, Patch Tuesday                |
+| `src/bgp.js`                                                        | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                    |
+| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`        | Weather and AI models; Rhode Island Energy outages; radio metadata; RIPE and Radar          |
+| `functions/api/[[path]].js`                                         | Pages-to-Worker forwarding                                                                  |
+| `server/`                                                           | Standalone Rust server for running on a local server (see above)                            |
+| `server/src/local/`                                                 | Local monitoring: config, alert lifecycle, the http, tcp, dns, ups and dnsdist checks       |
+| `server/src/local/reach.rs`, `trace.rs`, `path.rs`, `routes.rs`     | Reachability from inside; unprivileged traceroute; usual routes and changes; their schedule |
+| `test/`, `scripts/`                                                 | Unit tests and fixtures; build checks, the fixture preview server, runtime and live checks  |
+| `eslint.config.js`, `.prettierrc.json`                              | Lint rules and code formatting (`web/` has its own)                                         |
+| `docs/WEBHOOKS.md`, `docs/network-relevance.md`                     | Webhook setup; which network reports the Board shows and why                                |
