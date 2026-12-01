@@ -42,6 +42,14 @@ fn healthy(host: &str, path: &str, query: &str) -> Option<Answer> {
             "last_run_initialisation_time": 1_800_000_000,
             "last_run_availability_time": 1_800_000_500
         })),
+        ("www.cisa.gov", _) => json(json!({"catalogVersion": "test", "vulnerabilities": [
+            {"cveID": "CVE-2026-1111", "vendorProject": "Google", "product": "Chromium V8",
+             "vulnerabilityName": "Chromium V8 Type Confusion", "dateAdded": &signal_server::time::iso(signal_server::time::now_ms())[..10],
+             "dueDate": "2026-12-15", "knownRansomwareCampaignUse": "Unknown"},
+            {"cveID": "CVE-2026-2222", "vendorProject": "Drupal", "product": "Core",
+             "vulnerabilityName": "Drupal Core", "dateAdded": &signal_server::time::iso(signal_server::time::now_ms())[..10],
+             "dueDate": "2026-12-15", "knownRansomwareCampaignUse": "Known"}
+        ]})),
         ("api.weather.gov", _) => json(json!({"features": [
             {"id": "x", "properties": {"status": "Actual", "event": "Wind Advisory", "severity": "Moderate", "headline": "Wind", "description": "Gusty", "expires": "2026-12-01T00:00:00Z", "instruction": null}},
             {"id": "y", "properties": {"status": "Test"}}
@@ -411,6 +419,19 @@ async fn weather_and_places() {
         json!({"error": "Latitude and longitude are required"})
     );
 
+    let (status, kev) = s.get_json("/api/kev").await;
+    assert_eq!(status, 200);
+    assert_eq!(kev["available"], true);
+    assert_eq!(kev["items"].as_array().unwrap().len(), 2);
+    let ours: Vec<&Value> = kev["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["ours"] == true)
+        .collect();
+    assert_eq!(ours.len(), 1);
+    assert_eq!(ours[0]["cveID"], "CVE-2026-1111");
+
     let (status, cloud) = s.get_json("/api/cloud-health").await;
     assert_eq!(status, 200);
     assert_eq!(cloud["configured"], false);
@@ -429,7 +450,7 @@ async fn news_reports_every_source_and_survives_failures() {
     let (status, news) = s.get_json("/api/news").await;
     assert_eq!(status, 200);
     let sources = news["sources"].as_array().unwrap();
-    assert_eq!(sources.len(), 21);
+    assert_eq!(sources.len(), 16);
     assert_eq!(sources.iter().filter(|x| x["ok"] == true).count(), 1);
     assert_eq!(
         sources.iter().find(|x| x["ok"] == false).unwrap()["error"],
@@ -437,7 +458,8 @@ async fn news_reports_every_source_and_survives_failures() {
     );
     assert_eq!(news["lead"]["title"], "Apple releases iOS 26.2");
     assert_eq!(news["lead"]["category"], "updates");
-    assert!(news["sections"]["ai"].is_array());
+    assert!(news["sections"]["vendor"].is_array());
+    assert_eq!(news["lead"]["official"], true);
     assert!(news["patchTuesday"].is_string());
 }
 

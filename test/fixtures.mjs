@@ -324,34 +324,40 @@ export function fixtureNews() {
       }
     ],
     sections: {
-      ai: [
-        story('Example AI model release headline (preview)', 'ai', 'Preview Wire', 5, ['OpenAI']),
-        story('Example AI policy story (preview)', 'ai', 'Preview Daily', 9)
-      ],
       security: [
+        story('Example: router flaw exploited in attacks (preview)', 'security', 'Preview Security Wire', 20),
+        story('Example ransomware story (preview)', 'security', 'Preview Security Daily', 30),
         story(
-          'Example: agency adds exploited vulnerabilities to catalog (preview)',
+          'Example: vendor security advisory for a wireless access point (preview)',
           'security',
-          'Preview Wire',
-          20
-        ),
-        story('Example ransomware story (preview)', 'security', 'Preview Daily', 30)
+          'Preview Vendor Advisories',
+          40,
+          ['Cisco']
+        )
       ],
       updates: [
         story('Example operating system update rolls out (preview)', 'updates', 'Preview Releases', 12, [
           'Apple'
         ]),
-        story('Example stable channel update (preview)', 'updates', 'Preview Releases', 26, ['Google'])
+        story('Example stable channel update (preview)', 'updates', 'Preview Releases', 26, ['Google']),
+        story('Example: admin console adds a classroom setting (preview)', 'updates', 'Preview Updates', 30, [
+          'Google'
+        ])
       ],
-      industry: [
-        story('Example chip export story (preview)', 'industry', 'Preview Daily', 8),
-        story('Example app store lawsuit (preview)', 'industry', 'Preview Wire', 14, ['Apple'])
+      vendor: [
+        story(
+          'Example: device management vendor explains new OS support (preview)',
+          'vendor',
+          'Preview Vendor Blog',
+          8,
+          ['Jamf']
+        )
       ]
     },
     national: [
-      ['Example national headline about a winter storm (preview)', 'Preview National', 1],
-      ['Example national story about Congress (preview)', 'Preview Network', 2],
-      ['Example national story about travel (preview)', 'Preview Radio', 3]
+      ['Example national headline about a winter storm (preview)', 'Preview Network A', 1],
+      ['Example national story about Congress (preview)', 'Preview Network B', 2],
+      ['Example national story about travel (preview)', 'Preview Network C', 3]
     ].map(([title, source, hours]) => ({
       title,
       url: 'https://example.com/national',
@@ -477,5 +483,47 @@ export function fixtureCloudHealth() {
           : []
       };
     })
+  };
+}
+
+// SYNTHETIC CISA KEV entries: two in the district's software, one not. Not real CVEs.
+export function fixtureKev() {
+  const day = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  return {
+    available: true,
+    catalogVersion: 'preview',
+    checkedAt: new Date().toISOString(),
+    items: [
+      {
+        cveID: 'CVE-2026-90001',
+        vendor: 'Google',
+        product: 'Chromium V8',
+        name: 'Example type confusion (preview)',
+        dateAdded: day(-1),
+        dueDate: day(20),
+        ransomware: false,
+        ours: true
+      },
+      {
+        cveID: 'CVE-2026-90002',
+        vendor: 'Example Vendor',
+        product: 'Example CMS',
+        name: 'Example injection (preview)',
+        dateAdded: day(-2),
+        dueDate: day(19),
+        ransomware: true,
+        ours: false
+      },
+      {
+        cveID: 'CVE-2026-90003',
+        vendor: 'Cisco',
+        product: 'Meraki MX',
+        name: 'Example authentication bypass (preview)',
+        dateAdded: day(-5),
+        dueDate: day(16),
+        ransomware: false,
+        ours: true
+      }
+    ]
   };
 }

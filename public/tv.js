@@ -42,7 +42,7 @@ import { breakingMode, createBreakingGate } from './board-sound.js';
 import { createBoardAlerts } from './board-alerts.js';
 import { boardStatus, boardChanges } from './board-status.js';
 import { weatherInfo, weatherIcon } from './weather-icons.js';
-import { DESK, relatedServices as storyServices } from './news-desk.js';
+import { DESK, relatedServices as storyServices, ourKev, kevLine } from './news-desk.js';
 import { possibleCause, causeText } from './dependencies.js';
 const $ = id => document.getElementById(id);
 const SCENES = [
@@ -656,7 +656,7 @@ export function initTV({ api, setAudioDuck }) {
     }
   }
 
-  // The Signal Desk: tech news from /api/news. Breaking stories come only from official and
+  // The Signal Desk: vendor and security news from /api/news. Breaking stories come only from official and
   // news sources; service outages are shown on the Services channel and in alerts instead.
   let closings = null,
     closingsRefresh;
@@ -718,6 +718,18 @@ export function initTV({ api, setAudioDuck }) {
     newsVersion = 0,
     newsRefresh;
   const breakingGate = createBreakingGate();
+  // CISA's exploited flaws in the district's software, refreshed with the news (cached an hour).
+  let kev = null,
+    kevAt = 0;
+  async function refreshKev() {
+    if (Date.now() - kevAt < 30 * 60_000) return;
+    try {
+      kev = await api('/api/kev');
+      kevAt = Date.now();
+    } catch {
+      /* The Security column works without it. */
+    }
+  }
   // Cloud network health from Cloudflare Radar, for possible causes.
   let cloud = null,
     cloudRefresh;
@@ -733,7 +745,7 @@ export function initTV({ api, setAudioDuck }) {
     if (!active) return;
     const version = ++newsVersion;
     try {
-      const data = await api('/api/news');
+      const [data] = await Promise.all([api('/api/news'), refreshKev()]);
       if (!active || version !== newsVersion) return;
       news = data;
       // Only major breaking stories get the sounder, within sound hours and limits.
@@ -785,8 +797,13 @@ export function initTV({ api, setAudioDuck }) {
           )
         );
     }
+    const flaws = ourKev(kev);
+    if (flaws.length) {
+      ticker.append(node('b', 'mc-breaking-label', 'EXPLOITED FLAWS IN SOFTWARE YOU RUN'));
+      for (const item of flaws.slice(0, 4)) ticker.append(node('span', '', kevLine(item)));
+    }
     const items = deskItems().filter(item => item.url !== urgent?.url);
-    ticker.append(node('b', '', 'TECH NEWS'));
+    ticker.append(node('b', '', 'VENDOR & SECURITY'));
     if (!items.length && !urgent) {
       ticker.append(node('span', '', news?.error ? 'headlines unavailable right now' : 'loading headlines…'));
       return;
@@ -826,7 +843,7 @@ export function initTV({ api, setAudioDuck }) {
       node(
         'p',
         'tv-subtitle',
-        `Tech briefing for IT · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone })}`
+        `Vendor & security briefing for IT · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone })}`
       )
     );
     const chips = node('div', 'mc-chips');
@@ -861,7 +878,7 @@ export function initTV({ api, setAudioDuck }) {
     const masthead = node('header', 'tv-heading mc-masthead');
     masthead.append(
       node('h1', 'tv-title', 'National & Rhode Island'),
-      node('p', 'tv-subtitle', 'NPR · ABC · CBS · NBC · PBS · WPRI 12 · Rhode Island Current')
+      node('p', 'tv-subtitle', 'ABC News · CBS News · NBC News · WPRI 12')
     );
     paper.append(masthead);
     const urgent = news && !news.error ? (news.breaking || []).find(item => item.desk !== 'tech') : null;
@@ -966,8 +983,16 @@ export function initTV({ api, setAudioDuck }) {
       const column = node('section', `mc-section mc-section-${key}`);
       column.append(node('h3', '', label));
       const items = news.sections?.[key] || [];
-      if (!items.length) column.append(node('p', 'mc-none', 'No new stories.'));
-      for (const item of items.slice(0, 3)) {
+      // CISA KEV entries in the district's software lead the Security column.
+      const flaws = key === 'security' ? ourKev(kev) : [];
+      if (flaws.length) {
+        const box = node('div', 'mc-kev');
+        box.append(node('b', '', 'Exploited flaws in software you run'));
+        for (const item of flaws.slice(0, 3)) box.append(node('span', '', kevLine(item)));
+        column.append(box);
+      }
+      if (!items.length && !flaws.length) column.append(node('p', 'mc-none', 'No new stories.'));
+      for (const item of items.slice(0, flaws.length ? 2 : 4)) {
         const story = node('div', 'mc-story');
         story.append(node('strong', '', item.title), node('small', '', storyMeta(item)));
         column.append(story);
@@ -993,7 +1018,7 @@ export function initTV({ api, setAudioDuck }) {
     'The week ahead',
     'Alerts & sky'
   ];
-  const newsPages = ['Tech front page', 'National & Rhode Island'];
+  const newsPages = ['Vendor & security news', 'National & Rhode Island'];
   let newsPage = 0,
     newsDeadline = 0;
   let weatherPage = 0,

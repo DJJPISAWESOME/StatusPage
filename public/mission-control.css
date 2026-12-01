@@ -884,16 +884,13 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.mc-chip-ai {
-  background: #6d28d9;
-}
 .mc-chip-security {
   background: #b91c1c;
 }
 .mc-chip-updates {
   background: #0e7490;
 }
-.mc-chip-industry {
+.mc-chip-vendor {
   background: #a16207;
 }
 .mc-breaking {
@@ -953,14 +950,14 @@
   text-transform: uppercase;
   color: #a16207;
 }
-.mc-kicker-ai {
-  color: #6d28d9;
-}
 .mc-kicker-security {
   color: #b91c1c;
 }
 .mc-kicker-updates {
   color: #0e7490;
+}
+.mc-kicker-vendor {
+  color: #a16207;
 }
 .mc-lead h2 {
   font-size: 48px;
@@ -1028,7 +1025,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   padding-top: 12px;
   border-top: 2px solid #16140f;
@@ -1051,17 +1048,38 @@
   text-transform: uppercase;
   color: var(--desk);
 }
-.mc-section-ai {
-  --desk: #6d28d9;
-}
 .mc-section-security {
   --desk: #b91c1c;
 }
 .mc-section-updates {
   --desk: #0e7490;
 }
-.mc-section-industry {
+.mc-section-vendor {
   --desk: #a16207;
+}
+/* CISA KEV: exploited flaws in software the district runs, at the top of Security. */
+.mc-kev {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: #fbe9e7;
+  border-left: 4px solid #b91c1c;
+}
+.mc-kev b {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b91c1c;
+}
+.mc-kev span {
+  font:
+    600 16px/1.3 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  color: #16140f;
+  overflow-wrap: anywhere;
 }
 .mc-story {
   display: flex;

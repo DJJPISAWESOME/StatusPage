@@ -18,6 +18,27 @@ pub struct Config {
     pub network: NetworkConfig,
     pub radio: RadioConfig,
     pub http: HttpConfig,
+    pub kev: KevConfig,
+}
+
+/// CISA Known Exploited Vulnerabilities: which entries count as the district's own software.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct KevConfig {
+    /// "Vendor" or "Vendor:product" (case-insensitive; the product matches anywhere in CISA's
+    /// product name). Empty: the default stack.
+    pub stack: Vec<String>,
+}
+
+impl Default for KevConfig {
+    fn default() -> Self {
+        KevConfig {
+            stack: crate::kev::DEFAULT_STACK
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -1,19 +1,18 @@
 // News for the Board's News channel and the dashboard. Three desks:
-// - tech: sorted into AI, Security, Software updates and Industry; stories that mention
-//   the vendors this dashboard watches are flagged; outages and exploited flaws are breaking.
-// - national and local (Rhode Island): top stories, with their own breaking rules.
+// - tech ("Vendor & security news"): official release notes, security advisories and news
+//   from the vendors whose services Signal watches, plus four security newsrooms. Stories
+//   are sorted into Security, Release notes and From your vendors and tagged with their
+//   vendor; outages and exploited flaws are breaking.
+// - national (ABC, CBS and NBC News) and local (WPRI 12, Rhode Island): top stories, with
+//   their own breaking rules.
 // Feed text is untrusted; it is reduced to plain text and https links only.
 import { upstream } from './security.js';
 import { parseFeed, text } from './providers.js';
 import { cachedJSON } from './weather.js';
 
+// `vendor` marks an official vendor feed: every story in it is tagged with that vendor.
+// `only` keeps the stories whose title matches (Chrome's blog also posts Beta and Dev).
 export const FEEDS = [
-  {
-    id: 'cisa',
-    name: 'CISA',
-    url: 'https://www.cisa.gov/cybersecurity-advisories/all.xml',
-    category: 'security'
-  },
   {
     id: 'bleepingcomputer',
     name: 'BleepingComputer',
@@ -26,76 +25,82 @@ export const FEEDS = [
     url: 'https://feeds.feedburner.com/TheHackersNews',
     category: 'security'
   },
-  { id: 'krebs', name: 'Krebs on Security', url: 'https://krebsonsecurity.com/feed/', category: 'security' },
   {
     id: 'securityweek',
     name: 'SecurityWeek',
     url: 'https://www.securityweek.com/feed/',
     category: 'security'
   },
-  {
-    id: 'verge-ai',
-    name: 'The Verge',
-    url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml',
-    category: 'ai'
-  },
-  { id: 'verge', name: 'The Verge', url: 'https://www.theverge.com/rss/index.xml', category: 'industry' },
-  {
-    id: 'ars',
-    name: 'Ars Technica',
-    url: 'https://feeds.arstechnica.com/arstechnica/index',
-    category: 'industry'
-  },
-  { id: 'techcrunch', name: 'TechCrunch', url: 'https://techcrunch.com/feed/', category: 'industry' },
-  {
-    id: 'register',
-    name: 'The Register',
-    url: 'https://api.theregister.com/api/v1/article?orderBy=published&site_id=2&remapper=rss&content=node',
-    category: 'industry'
-  },
-  { id: 'edsurge', name: 'EdSurge', url: 'https://www.edsurge.com/articles_rss', category: 'industry' },
-  {
-    id: 'chrome',
-    name: 'Chrome Releases',
-    url: 'https://chromereleases.googleblog.com/feeds/posts/default',
-    category: 'updates'
-  },
+  { id: 'krebs', name: 'Krebs on Security', url: 'https://krebsonsecurity.com/feed/', category: 'security' },
   {
     id: 'workspace',
     name: 'Google Workspace Updates',
     url: 'https://feeds.feedburner.com/GoogleAppsUpdates',
-    category: 'updates'
+    category: 'updates',
+    vendor: 'Google'
+  },
+  {
+    id: 'chrome',
+    name: 'Chrome Releases',
+    url: 'https://feeds.feedburner.com/GoogleChromeReleases',
+    category: 'updates',
+    vendor: 'Google',
+    only: /\bStable Channel Update\b/i
   },
   {
     id: 'apple',
     name: 'Apple Developer',
     url: 'https://developer.apple.com/news/releases/rss/releases.rss',
-    category: 'updates'
+    category: 'updates',
+    vendor: 'Apple'
   },
-  { id: 'npr', name: 'NPR', url: 'https://feeds.npr.org/1001/rss.xml', desk: 'national' },
+  {
+    id: 'cisco',
+    name: 'Cisco Security Advisories',
+    url: 'https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml',
+    category: 'security',
+    vendor: 'Cisco',
+    // Only the Cisco products a district like this one runs.
+    only: /\b(?:Meraki|Duo|Webex|Secure Client|AnyConnect|Umbrella|Catalyst|IOS XE)\b/i
+  },
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare One changelog',
+    url: 'https://developers.cloudflare.com/changelog/rss/cloudflare-one.xml',
+    category: 'updates',
+    vendor: 'Cloudflare'
+  },
+  {
+    id: 'tailscale',
+    name: 'Tailscale changelog',
+    url: 'https://tailscale.com/changelog/index.xml',
+    category: 'updates',
+    vendor: 'Tailscale'
+  },
+  {
+    id: 'tailscale-security',
+    name: 'Tailscale security bulletins',
+    url: 'https://tailscale.com/security-bulletins/index.xml',
+    category: 'security',
+    vendor: 'Tailscale'
+  },
+  {
+    id: 'jamf',
+    name: 'Jamf Blog',
+    url: 'https://www.jamf.com/blog/rss/',
+    category: 'vendor',
+    vendor: 'Jamf'
+  },
   { id: 'abc', name: 'ABC News', url: 'https://abcnews.com/abcnews/topstories', desk: 'national' },
   { id: 'cbs', name: 'CBS News', url: 'https://www.cbsnews.com/latest/rss/main', desk: 'national' },
   { id: 'nbc', name: 'NBC News', url: 'https://feeds.nbcnews.com/nbcnews/public/news', desk: 'national' },
-  { id: 'pbs', name: 'PBS News', url: 'https://www.pbs.org/newshour/feeds/rss/headlines', desk: 'national' },
-  { id: 'wpri', name: 'WPRI 12', url: 'https://www.wpri.com/news/local-news/feed/', desk: 'local' },
-  {
-    id: 'ricurrent',
-    name: 'Rhode Island Current',
-    url: 'https://rhodeislandcurrent.com/feed/',
-    desk: 'local'
-  }
+  { id: 'wpri', name: 'WPRI 12', url: 'https://www.wpri.com/news/local-news/feed/', desk: 'local' }
 ];
 export const DESKS = ['tech', 'national', 'local'];
-export const CATEGORIES = ['ai', 'security', 'updates', 'industry'];
+export const CATEGORIES = ['security', 'updates', 'vendor'];
 
-// "AI" is matched case-sensitively so that words like "said" or "aid" never count.
-const AI_STRICT =
-  /\b(?:AI|A\.I\.|LLMs?|GPT[-\w.]*|ChatGPT|Gemini|Claude|Copilot|OpenAI|Anthropic|DeepSeek)\b/;
-const AI_WORDS = /\b(?:artificial intelligence|machine learning|chatbots?|language models?)\b/i;
 const SECURITY =
   /\b(?:vulnerabilit(?:y|ies)|exploit(?:ed|s)?|zero[- ]day|CVE-\d{4}-\d{3,7}|ransomware|breach(?:es|ed)?|malware|phishing|hack(?:ers?|ed)|backdoor|botnet|data leak|spyware|cyberattack)\b/i;
-const UPDATES =
-  /\b(?:updates?|released?|releases|patch(?:es|ed)?|rolls? out|rolling out|Patch Tuesday|security fixes|stable channel|beta \d+|RC \d+)\b/i;
 // National and local stories count as breaking only while fresh (6 hours) and only for
 // clearly urgent headlines, so ordinary politics, crime and crash coverage never shows.
 const NATIONAL_BREAKING =
@@ -104,8 +109,8 @@ const NATIONAL_BREAKING =
 const LOCAL_BREAKING =
   /\b(?:schools? (?:closings?|closures?|closed|cancell?ed|delays?)|delayed opening|early dismissal|lockdown|shelter[- ]in[- ]place|evacuat\w*|boil[- ]water|snow emergency|state of emergency|amber alert)\b/i;
 // "Major" stories are the only ones that play the sounder. A national story must be reported
-// by at least three outlets, and a tech story must name a watched vendor and be reported by
-// at least two, within three hours. One outlet's headline is never enough.
+// by at least two of ABC, CBS and NBC within three hours. A tech story must name a watched
+// vendor and come from that vendor's own feed or be reported by at least two outlets.
 const STOP = new Set(
   'after about again against amid among area been before being from have into just more most news over said says than that their them then there these they this those through under were what when where which while with would your live updates update breaking watch video'.split(
     ' '
@@ -141,8 +146,17 @@ const RHODE_ISLAND =
   /\b(?:Rhode Island|R\.I\.|RIDE|RIPTA|RIDOT|Providence|Warwick|Cranston|Pawtucket|Woonsocket|Newport|Middletown|Portsmouth|Tiverton|Little Compton|Jamestown|Narragansett|South Kingstown|North Kingstown|Westerly|Charlestown|Hopkinton|Richmond|Exeter|West Greenwich|East Greenwich|Coventry|West Warwick|Johnston|North Providence|Smithfield|North Smithfield|Lincoln|Cumberland|Central Falls|Burrillville|Glocester|Foster|Scituate|Block Island|New Shoreham)\b/;
 export const localRank = item => {
   const words = `${item.title} ${item.summary}`;
-  return HOME.test(words) ? 0 : RHODE_ISLAND.test(words) || item.source === 'Rhode Island Current' ? 1 : 2;
+  return HOME.test(words) ? 0 : RHODE_ISLAND.test(words) ? 1 : 2;
 };
+/** The first `count` stories of each source, in their original order. */
+export function capPerSource(list, count) {
+  const seen = new Map();
+  return list.filter(item => {
+    const n = (seen.get(item.source) || 0) + 1;
+    seen.set(item.source, n);
+    return n <= count;
+  });
+}
 /** The newest stories, taken from each source in turn so one busy outlet can't fill the list. */
 export function interleave(list, count) {
   const bySource = new Map();
@@ -159,13 +173,20 @@ export function interleave(list, count) {
 const FRESH = { tech: 36 * 3600000, national: 6 * 3600000, local: 6 * 3600000 };
 const BREAKING =
   /\b(?:outages?|is down|went down|goes down|down for|offline|disruptions?|zero[- ]day|actively exploited|exploited in (?:the wild|attacks)|emergency (?:update|patch|fix)|critical (?:vulnerability|flaw))\b/i;
+// Vendors say so in the body: Chrome's "an exploit for CVE-… exists in the wild", Cisco's
+// "Security Impact Rating: Critical".
+const VENDOR_URGENT =
+  /\b(?:exists in the wild|actively exploited|exploited in the wild|Security Impact Rating:\s*Critical)\b/i;
 
 // Vendors behind the services on the Services channel. Brand names are matched
 // case-sensitively so ordinary words ("clever", "duo") don't count.
 export const VENDORS = [
   ['Apple', /\b(?:Apple|iOS|iPadOS|macOS|iPhones?|iPads?|Safari)\b/],
   ['Google', /\b(?:Google|Chrome|ChromeOS|Chromebooks?|Android|Gmail|Gemini)\b/],
-  ['Microsoft', /\b(?:Microsoft|Windows|Azure|Microsoft 365|Office 365|Exchange Online|Outlook|Entra)\b/],
+  [
+    'Microsoft',
+    /\b(?:Microsoft|Windows|Azure|Microsoft 365|Office 365|Exchange Online|Outlook|Entra|Intune|Teams)\b/
+  ],
   ['Cisco', /\b(?:Cisco|Duo Security|Meraki|Webex)\b/],
   ['Amazon', /\b(?:AWS|Amazon Web Services)\b/],
   ['Cloudflare', /\bCloudflare\b/],
@@ -183,20 +204,22 @@ export const VENDORS = [
   ['PowerSchool', /\bPowerSchool\b/],
   ['Follett', /\bFollett\b/],
   ['HMH', /\b(?:HMH|Houghton Mifflin)\b/],
-  ['Curriculum Associates', /\b(?:i-Ready|Curriculum Associates)\b/]
+  ['Curriculum Associates', /\b(?:i-Ready|Curriculum Associates)\b/],
+  ['Seesaw', /\bSeesaw\b/],
+  ['IncidentIQ', /\b(?:IncidentIQ|Incident IQ)\b/],
+  ['Finalsite', /\bFinalsite\b/],
+  ['DNSFilter', /\bDNSFilter\b/],
+  ['Imagine Learning', /\bImagine Learning\b/]
 ];
 
 export function vendorsIn(value) {
   return VENDORS.filter(([, pattern]) => pattern.test(value)).map(([name]) => name);
 }
 
+/** A vendor's own security post counts as security even on a release-notes feed. */
 export function categorize(item, fallback) {
-  const words = `${item.title} ${item.summary}`;
-  if (fallback === 'security' || fallback === 'updates') return fallback;
-  if (SECURITY.test(item.title)) return 'security';
-  if (AI_STRICT.test(words) || AI_WORDS.test(words)) return 'ai';
-  if (UPDATES.test(item.title)) return 'updates';
-  return fallback;
+  if (fallback === 'security') return 'security';
+  return SECURITY.test(item.title) ? 'security' : fallback;
 }
 
 const key = title =>
@@ -235,6 +258,7 @@ export function buildDesk(results, now = Date.now()) {
       const at = Date.parse(entry.at);
       // Skip undated stories and anything dated in the future or older than two weeks.
       if (!Number.isFinite(at) || at > now + 3600000 || now - at > 14 * 86400000) continue;
+      if (feed.only && !feed.only.test(title)) continue;
       const item = {
         title,
         url: entry.link,
@@ -244,10 +268,15 @@ export function buildDesk(results, now = Date.now()) {
         desk
       };
       const rule = desk === 'tech' ? BREAKING : desk === 'national' ? NATIONAL_BREAKING : LOCAL_BREAKING;
-      item.breaking = now - at < FRESH[desk] && rule.test(item.title);
+      item.breaking =
+        now - at < FRESH[desk] &&
+        (rule.test(item.title) || (!!feed.vendor && VENDOR_URGENT.test(text(entry.body, 1200))));
       if (desk === 'tech') {
         item.category = categorize(item, feed.category);
-        item.vendors = vendorsIn(`${item.title} ${item.summary}`);
+        item.vendors = [
+          ...new Set([...(feed.vendor ? [feed.vendor] : []), ...vendorsIn(`${item.title} ${item.summary}`)])
+        ];
+        if (feed.vendor) item.official = true;
       }
       items.push(item);
     }
@@ -265,8 +294,8 @@ export function buildDesk(results, now = Date.now()) {
         item.desk === 'local'
           ? localRank(item) <= 1
           : item.desk === 'national'
-            ? outlets >= 3
-            : item.vendors.length > 0 && outlets >= 2;
+            ? outlets >= 2
+            : item.vendors.length > 0 && (item.official || outlets >= 2);
     }
   // Local news first, then national, then tech: the closer to home, the more it matters right now.
   const breaking = [
@@ -285,10 +314,17 @@ export function buildDesk(results, now = Date.now()) {
     tech[0] ||
     null;
   const used = new Set(lead ? [lead.url] : []);
+  // At most two stories per source in a section, so one busy vendor can't fill it.
   const sections = Object.fromEntries(
     CATEGORIES.map(category => [
       category,
-      tech.filter(i => i.category === category && !used.has(i.url)).slice(0, 4)
+      interleave(
+        capPerSource(
+          tech.filter(i => i.category === category && !used.has(i.url)),
+          2
+        ),
+        5
+      )
     ])
   );
   return {

@@ -77,6 +77,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/routing-security", any(routes::routing_security))
         .route("/api/closings", any(routes::closings))
         .route("/api/cloud-health", any(routes::cloud_health))
+        .route("/api/kev", any(routes::kev))
         .route("/api/power", any(routes::power))
         .route("/api/places", any(routes::places))
         .route("/api/radio", any(routes::radio))

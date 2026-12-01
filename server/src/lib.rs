@@ -21,6 +21,7 @@ pub mod http;
 pub mod hub;
 pub mod jobs;
 pub mod json;
+pub mod kev;
 pub mod network;
 pub mod news;
 pub mod pattern;

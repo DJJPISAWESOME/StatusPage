@@ -128,6 +128,17 @@ impl Job for Closings {
     }
 }
 
+pub struct Kev;
+impl Job for Kev {
+    const NAME: &'static str = "kev";
+    const TTL: u64 = 3600;
+    type Output = crate::kev::Kev;
+    async fn run(self, ctx: Context) -> Result<Self::Output> {
+        let stack = crate::kev::parse_stack(&ctx.config.kev.stack);
+        Ok(crate::kev::kev(&ctx.http, &stack, crate::time::now_ms()).await)
+    }
+}
+
 pub struct CloudHealth;
 impl Job for CloudHealth {
     const NAME: &'static str = "cloud-health";

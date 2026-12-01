@@ -1580,7 +1580,7 @@ body[data-density='compact'] .panel {
   }
 }
 
-/* Mission Control features on the dashboard: breaking news, Tech news, sky & air, diagnostics, network watch. */
+/* Mission Control features on the dashboard: breaking news, vendor & security news, sky & air, diagnostics, network watch. */
 .nav-breaking {
   background: #b42318;
   color: #fff;
@@ -1665,13 +1665,10 @@ body[data-density='compact'] .panel {
 .news-kicker.news-security {
   color: var(--red);
 }
-.news-kicker.news-ai {
-  color: #a78bfa;
-}
 .news-kicker.news-updates {
   color: var(--ok);
 }
-.news-kicker.news-industry {
+.news-kicker.news-vendor {
   color: var(--warm);
 }
 .news-watch {
@@ -1690,7 +1687,7 @@ body[data-density='compact'] .panel {
 }
 .news-sections {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 .news-column {
@@ -1702,14 +1699,24 @@ body[data-density='compact'] .panel {
 .news-column.news-security {
   border-top-color: var(--red);
 }
-.news-column.news-ai {
-  border-top-color: #a78bfa;
-}
 .news-column.news-updates {
   border-top-color: var(--ok);
 }
-.news-column.news-industry {
+.news-column.news-vendor {
   border-top-color: var(--warm);
+}
+.news-kev {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--red);
+  font-size: 12.5px;
+}
+.news-kev b {
+  color: var(--red);
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 .news-story {
   display: grid;

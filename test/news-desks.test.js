@@ -17,7 +17,7 @@ const result = (f, entries) => ({
   }))
 });
 
-test('national breaking needs an urgent headline; only three outlets make it major', () => {
+test('national breaking needs an urgent headline; two networks make it major', () => {
   const desk = buildDesk(
     [
       result(feed('ABC News', 'national'), [
@@ -27,7 +27,7 @@ test('national breaking needs an urgent headline; only three outlets make it maj
       result(feed('CBS News', 'national'), [
         ['Strong earthquake hits southern California, buildings damaged', 15]
       ]),
-      result(feed('NPR', 'national'), [['Southern California earthquake: what we know', 10]])
+      result(feed('NBC News', 'national'), [['Southern California earthquake: what we know', 10]])
     ],
     NOW
   );
@@ -50,7 +50,7 @@ test('one outlet alone is breaking on screen but not major', () => {
 
 test('national breaking expires after six hours', () => {
   const desk = buildDesk(
-    [result(feed('NPR', 'national'), [['Hurricane makes landfall in Florida', 7 * 60]])],
+    [result(feed('NBC News', 'national'), [['Hurricane makes landfall in Florida', 7 * 60]])],
     NOW
   );
   assert.equal(desk.breaking.length, 0);
@@ -84,7 +84,7 @@ test('tech breaking is major only for a watched vendor reported by two outlets',
         ['Microsoft Outlook outage disrupts email worldwide', 30],
         ['Obscure router zero-day exploited', 20]
       ]),
-      result(feed('The Verge', 'tech', 'industry'), [
+      result(feed('SecurityWeek', 'tech', 'security'), [
         ['Outlook outage leaves Microsoft email users stranded worldwide', 25]
       ])
     ],
@@ -99,7 +99,7 @@ test('breaking order is Rhode Island, then national, then tech', () => {
   const desk = buildDesk(
     [
       result(feed('BleepingComputer', 'tech', 'security'), [['Chrome zero-day actively exploited', 5]]),
-      result(feed('NPR', 'national'), [['Live updates: tornado outbreak across the South', 6]]),
+      result(feed('ABC News', 'national'), [['Live updates: tornado outbreak across the South', 6]]),
       result(feed('WPRI 12', 'local'), [['Shelter in place ordered in Warren', 50]])
     ],
     NOW
@@ -118,7 +118,7 @@ test('national stories rotate between outlets; Rhode Island stories rank before 
         ['CBS two', 2],
         ['CBS three', 3]
       ]),
-      result(feed('NPR', 'national'), [['NPR one', 4]]),
+      result(feed('NBC News', 'national'), [['NBC one', 4]]),
       result(feed('WPRI 12', 'local'), [
         ['Crash in Fall River', 1],
         ['Warren harbor dredging approved', 30],
@@ -127,7 +127,7 @@ test('national stories rotate between outlets; Rhode Island stories rank before 
     ],
     NOW
   );
-  assert.deepEqual(desk.national.map(s => s.source).slice(0, 2), ['CBS News', 'NPR']);
+  assert.deepEqual(desk.national.map(s => s.source).slice(0, 2), ['CBS News', 'NBC News']);
   assert.deepEqual(
     desk.local.map(s => s.title),
     ['Warren harbor dredging approved', 'Providence budget vote', 'Crash in Fall River']

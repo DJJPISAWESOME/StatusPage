@@ -1,7 +1,10 @@
 //! News for the Board's News channel and the dashboard. Three desks:
-//! - tech: sorted into AI, Security, Software updates and Industry; stories that mention the
-//!   vendors this dashboard watches are flagged; outages and exploited flaws are breaking.
-//! - national and local (Rhode Island): top stories, with their own breaking rules.
+//! - tech ("Vendor & security news"): official release notes, security advisories and news
+//!   from the vendors whose services Signal watches, plus four security newsrooms. Stories
+//!   are sorted into Security, Release notes and From your vendors and tagged with their
+//!   vendor; outages and exploited flaws are breaking.
+//! - national (ABC, CBS and NBC News) and local (WPRI 12, Rhode Island): top stories, with
+//!   their own breaking rules.
 //!
 //! Feed text is untrusted; it is reduced to plain text and https links only.
 
@@ -33,6 +36,10 @@ pub struct NewsFeed {
     pub desk: Desk,
     /// The tech section a feed's stories default to.
     pub category: Option<&'static str>,
+    /// An official vendor feed: every story in it is tagged with this vendor.
+    pub vendor: Option<&'static str>,
+    /// Keeps only stories whose title matches (case-insensitive).
+    pub only: Option<&'static str>,
 }
 
 const fn tech(
@@ -47,6 +54,27 @@ const fn tech(
         url,
         desk: Desk::Tech,
         category: Some(category),
+        vendor: None,
+        only: None,
+    }
+}
+
+const fn official(
+    id: &'static str,
+    name: &'static str,
+    url: &'static str,
+    category: &'static str,
+    vendor: &'static str,
+    only: Option<&'static str>,
+) -> NewsFeed {
+    NewsFeed {
+        id,
+        name,
+        url,
+        desk: Desk::Tech,
+        category: Some(category),
+        vendor: Some(vendor),
+        only,
     }
 }
 
@@ -57,16 +85,12 @@ const fn desk(id: &'static str, name: &'static str, url: &'static str, desk: Des
         url,
         desk,
         category: None,
+        vendor: None,
+        only: None,
     }
 }
 
 pub static FEEDS: &[NewsFeed] = &[
-    tech(
-        "cisa",
-        "CISA",
-        "https://www.cisa.gov/cybersecurity-advisories/all.xml",
-        "security",
-    ),
     tech(
         "bleepingcomputer",
         "BleepingComputer",
@@ -80,76 +104,81 @@ pub static FEEDS: &[NewsFeed] = &[
         "security",
     ),
     tech(
-        "krebs",
-        "Krebs on Security",
-        "https://krebsonsecurity.com/feed/",
-        "security",
-    ),
-    tech(
         "securityweek",
         "SecurityWeek",
         "https://www.securityweek.com/feed/",
         "security",
     ),
     tech(
-        "verge-ai",
-        "The Verge",
-        "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
-        "ai",
+        "krebs",
+        "Krebs on Security",
+        "https://krebsonsecurity.com/feed/",
+        "security",
     ),
-    tech(
-        "verge",
-        "The Verge",
-        "https://www.theverge.com/rss/index.xml",
-        "industry",
-    ),
-    tech(
-        "ars",
-        "Ars Technica",
-        "https://feeds.arstechnica.com/arstechnica/index",
-        "industry",
-    ),
-    tech(
-        "techcrunch",
-        "TechCrunch",
-        "https://techcrunch.com/feed/",
-        "industry",
-    ),
-    tech(
-        "register",
-        "The Register",
-        "https://api.theregister.com/api/v1/article?orderBy=published&site_id=2&remapper=rss&content=node",
-        "industry",
-    ),
-    tech(
-        "edsurge",
-        "EdSurge",
-        "https://www.edsurge.com/articles_rss",
-        "industry",
-    ),
-    tech(
-        "chrome",
-        "Chrome Releases",
-        "https://chromereleases.googleblog.com/feeds/posts/default",
-        "updates",
-    ),
-    tech(
+    official(
         "workspace",
         "Google Workspace Updates",
         "https://feeds.feedburner.com/GoogleAppsUpdates",
         "updates",
+        "Google",
+        None,
     ),
-    tech(
+    official(
+        "chrome",
+        "Chrome Releases",
+        "https://feeds.feedburner.com/GoogleChromeReleases",
+        "updates",
+        "Google",
+        Some(r"\bStable Channel Update\b"),
+    ),
+    official(
         "apple",
         "Apple Developer",
         "https://developer.apple.com/news/releases/rss/releases.rss",
         "updates",
+        "Apple",
+        None,
     ),
-    desk(
-        "npr",
-        "NPR",
-        "https://feeds.npr.org/1001/rss.xml",
-        Desk::National,
+    // Only the Cisco products a district like this one runs.
+    official(
+        "cisco",
+        "Cisco Security Advisories",
+        "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+        "security",
+        "Cisco",
+        Some(r"\b(?:Meraki|Duo|Webex|Secure Client|AnyConnect|Umbrella|Catalyst|IOS XE)\b"),
+    ),
+    official(
+        "cloudflare",
+        "Cloudflare One changelog",
+        "https://developers.cloudflare.com/changelog/rss/cloudflare-one.xml",
+        "updates",
+        "Cloudflare",
+        None,
+    ),
+    official(
+        "tailscale",
+        "Tailscale changelog",
+        "https://tailscale.com/changelog/index.xml",
+        "updates",
+        "Tailscale",
+        None,
+    ),
+    official(
+        "tailscale-security",
+        "Tailscale security bulletins",
+        "https://tailscale.com/security-bulletins/index.xml",
+        "security",
+        "Tailscale",
+        None,
+    ),
+    official(
+        "jamf",
+        "Jamf Blog",
+        "https://www.jamf.com/blog/rss/",
+        "vendor",
+        "Jamf",
+        None,
     ),
     desk(
         "abc",
@@ -170,49 +199,18 @@ pub static FEEDS: &[NewsFeed] = &[
         Desk::National,
     ),
     desk(
-        "pbs",
-        "PBS News",
-        "https://www.pbs.org/newshour/feeds/rss/headlines",
-        Desk::National,
-    ),
-    desk(
         "wpri",
         "WPRI 12",
         "https://www.wpri.com/news/local-news/feed/",
         Desk::Local,
     ),
-    desk(
-        "ricurrent",
-        "Rhode Island Current",
-        "https://rhodeislandcurrent.com/feed/",
-        Desk::Local,
-    ),
 ];
 
-pub const CATEGORIES: [&str; 4] = ["ai", "security", "updates", "industry"];
+pub const CATEGORIES: [&str; 3] = ["security", "updates", "vendor"];
 
-// "AI" is matched case-sensitively so that words like "said" or "aid" never count.
-static AI_STRICT: LazyLock<Regex> = LazyLock::new(|| {
-    js(
-        r"\b(?:AI|A\.I\.|LLMs?|GPT[-\w.]*|ChatGPT|Gemini|Claude|Copilot|OpenAI|Anthropic|DeepSeek)\b",
-        false,
-    )
-});
-static AI_WORDS: LazyLock<Regex> = LazyLock::new(|| {
-    js(
-        r"\b(?:artificial intelligence|machine learning|chatbots?|language models?)\b",
-        true,
-    )
-});
 static SECURITY: LazyLock<Regex> = LazyLock::new(|| {
     js(
         r"\b(?:vulnerabilit(?:y|ies)|exploit(?:ed|s)?|zero[- ]day|CVE-\d{4}-\d{3,7}|ransomware|breach(?:es|ed)?|malware|phishing|hack(?:ers?|ed)|backdoor|botnet|data leak|spyware|cyberattack)\b",
-        true,
-    )
-});
-static UPDATES: LazyLock<Regex> = LazyLock::new(|| {
-    js(
-        r"\b(?:updates?|released?|releases|patch(?:es|ed)?|rolls? out|rolling out|Patch Tuesday|security fixes|stable channel|beta \d+|RC \d+)\b",
         true,
     )
 });
@@ -234,6 +232,14 @@ static LOCAL_BREAKING: LazyLock<Regex> = LazyLock::new(|| {
 static TECH_BREAKING: LazyLock<Regex> = LazyLock::new(|| {
     js(
         r"\b(?:outages?|is down|went down|goes down|down for|offline|disruptions?|zero[- ]day|actively exploited|exploited in (?:the wild|attacks)|emergency (?:update|patch|fix)|critical (?:vulnerability|flaw))\b",
+        true,
+    )
+});
+// Vendors say so in the body: Chrome's "an exploit for CVE-… exists in the wild", Cisco's
+// "Security Impact Rating: Critical".
+static VENDOR_URGENT: LazyLock<Regex> = LazyLock::new(|| {
+    js(
+        r"\b(?:exists in the wild|actively exploited|exploited in the wild|Security Impact Rating:\s*Critical)\b",
         true,
     )
 });
@@ -260,7 +266,7 @@ static VENDORS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
         ("Google", r"\b(?:Google|Chrome|ChromeOS|Chromebooks?|Android|Gmail|Gemini)\b"),
         (
             "Microsoft",
-            r"\b(?:Microsoft|Windows|Azure|Microsoft 365|Office 365|Exchange Online|Outlook|Entra)\b",
+            r"\b(?:Microsoft|Windows|Azure|Microsoft 365|Office 365|Exchange Online|Outlook|Entra|Intune|Teams)\b",
         ),
         ("Cisco", r"\b(?:Cisco|Duo Security|Meraki|Webex)\b"),
         ("Amazon", r"\b(?:AWS|Amazon Web Services)\b"),
@@ -280,6 +286,11 @@ static VENDORS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
         ("Follett", r"\bFollett\b"),
         ("HMH", r"\b(?:HMH|Houghton Mifflin)\b"),
         ("Curriculum Associates", r"\b(?:i-Ready|Curriculum Associates)\b"),
+        ("Seesaw", r"\bSeesaw\b"),
+        ("IncidentIQ", r"\b(?:IncidentIQ|Incident IQ)\b"),
+        ("Finalsite", r"\bFinalsite\b"),
+        ("DNSFilter", r"\bDNSFilter\b"),
+        ("Imagine Learning", r"\bImagine Learning\b"),
     ]
     .into_iter()
     .map(|(name, pattern)| (name, js(pattern, false)))
@@ -302,22 +313,14 @@ pub fn vendors_in(value: &str) -> Vec<String> {
         .collect()
 }
 
-/// The tech section for a story: a security or updates feed keeps its own section.
-pub fn categorize(title: &str, summary: &str, fallback: &str) -> String {
-    let words = format!("{title} {summary}");
-    if fallback == "security" || fallback == "updates" {
-        return fallback.into();
+/// The tech section for a story: a vendor's own security post counts as security even on a
+/// release-notes feed.
+pub fn categorize(title: &str, fallback: &str) -> String {
+    if fallback == "security" || SECURITY.is_match(title) {
+        "security".into()
+    } else {
+        fallback.into()
     }
-    if SECURITY.is_match(title) {
-        return "security".into();
-    }
-    if AI_STRICT.is_match(&words) || AI_WORDS.is_match(&words) {
-        return "ai".into();
-    }
-    if UPDATES.is_match(title) {
-        return "updates".into();
-    }
-    fallback.into()
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -334,6 +337,9 @@ pub struct Story {
     pub category: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vendors: Option<Vec<String>>,
+    /// From the vendor's own feed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub official: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outlets: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -391,11 +397,23 @@ pub fn local_rank(item: &Story) -> u8 {
     let words = format!("{} {}", item.title, item.summary);
     if HOME.is_match(&words) {
         0
-    } else if RHODE_ISLAND.is_match(&words) || item.source == "Rhode Island Current" {
+    } else if RHODE_ISLAND.is_match(&words) {
         1
     } else {
         2
     }
+}
+
+/// The first `count` stories of each source, in their original order.
+pub fn cap_per_source(list: Vec<Story>, count: usize) -> Vec<Story> {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    list.into_iter()
+        .filter(|item| {
+            let n = seen.entry(item.source.clone()).or_default();
+            *n += 1;
+            *n <= count
+        })
+        .collect()
 }
 
 /// The newest stories, taken from each source in turn so one busy outlet can't fill the list.
@@ -468,6 +486,7 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
     let mut items: Vec<Story> = Vec::new();
     for result in results {
         let desk = result.feed.desk;
+        let only = result.feed.only.map(|pattern| js(pattern, true));
         for entry in &result.entries {
             let title = text(&entry.title, 240);
             let Some(url) = entry.link.clone() else {
@@ -483,21 +502,29 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
             if at > now + HOUR || now - at > 14 * DAY {
                 continue;
             }
+            if only.as_ref().is_some_and(|only| !only.is_match(&title)) {
+                continue;
+            }
             let summary = text(&entry.body, 280);
             let (rule, fresh) = match desk {
                 Desk::Tech => (&*TECH_BREAKING, 36 * HOUR),
                 Desk::National => (&*NATIONAL_BREAKING, 6 * HOUR),
                 Desk::Local => (&*LOCAL_BREAKING, 6 * HOUR),
             };
-            let breaking = now - at < fresh && rule.is_match(&title);
+            let vendor = result.feed.vendor;
+            let breaking = now - at < fresh
+                && (rule.is_match(&title)
+                    || (vendor.is_some() && VENDOR_URGENT.is_match(&text(&entry.body, 1200))));
             let (category, vendors) = if desk == Desk::Tech {
+                let mut vendors: Vec<String> = vendor.map(String::from).into_iter().collect();
+                for name in vendors_in(&format!("{title} {summary}")) {
+                    if !vendors.contains(&name) {
+                        vendors.push(name);
+                    }
+                }
                 (
-                    Some(categorize(
-                        &title,
-                        &summary,
-                        result.feed.category.unwrap_or("industry"),
-                    )),
-                    Some(vendors_in(&format!("{title} {summary}"))),
+                    Some(categorize(&title, result.feed.category.unwrap_or("vendor"))),
+                    Some(vendors),
                 )
             } else {
                 (None, None)
@@ -512,6 +539,7 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
                 breaking,
                 category,
                 vendors,
+                official: vendor.map(|_| true),
                 outlets: None,
                 major: None,
                 home: None,
@@ -527,8 +555,8 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
         let item = &items[index];
         let major = match item.desk {
             Desk::Local => local_rank(item) <= 1,
-            Desk::National => outlets >= 3,
-            Desk::Tech => item.has_vendors() && outlets >= 2,
+            Desk::National => outlets >= 2,
+            Desk::Tech => item.has_vendors() && (item.official == Some(true) || outlets >= 2),
         };
         let item = &mut items[index];
         item.outlets = Some(outlets);
@@ -577,15 +605,15 @@ pub fn build_desk(results: &[FeedResult], now: i64) -> Front {
     let sections = CATEGORIES
         .iter()
         .map(|category| {
+            // At most two stories per source, so one busy vendor can't fill a section.
             let stories = tech
                 .iter()
                 .filter(|i| {
                     i.category.as_deref() == Some(*category) && Some(&i.url) != used.as_ref()
                 })
-                .take(4)
                 .map(|s| (*s).clone())
                 .collect();
-            (*category, stories)
+            (*category, interleave(cap_per_source(stories, 2), 5))
         })
         .collect();
     let national = interleave(
@@ -708,6 +736,8 @@ mod tests {
             url: "https://example.test/feed",
             desk,
             category: Some(category),
+            vendor: None,
+            only: None,
         }
     }
 
@@ -723,22 +753,59 @@ mod tests {
 
     #[test]
     fn stories_are_sorted_into_sections() {
-        assert_eq!(categorize("OpenAI ships a new model", "", "industry"), "ai");
-        assert_eq!(
-            categorize("She said the plan was fine", "", "industry"),
-            "industry"
+        assert_eq!(categorize("Hackers exploit VPN flaw", "vendor"), "security");
+        assert_eq!(categorize("iOS 26.2 is rolling out", "updates"), "updates");
+        assert_eq!(categorize("Jamf at the summit", "vendor"), "vendor");
+        assert_eq!(categorize("Anything", "security"), "security");
+    }
+
+    #[test]
+    fn official_feeds_tag_their_vendor_filter_titles_and_cap_per_source() {
+        let chrome = NewsFeed {
+            vendor: Some("Google"),
+            only: Some(r"\bStable Channel Update\b"),
+            ..feed("Chrome Releases", Desk::Tech, "updates")
+        };
+        let jamf = NewsFeed {
+            vendor: Some("Jamf"),
+            ..feed("Jamf Blog", Desk::Tech, "vendor")
+        };
+        let mut stable = entry("Stable Channel Update for Desktop", 1.0);
+        stable.body =
+            "Google is aware that an exploit for CVE-2026-1234 exists in the wild.".into();
+        let results = [
+            FeedResult {
+                feed: &chrome,
+                entries: vec![
+                    stable,
+                    entry("Beta Channel Update for Desktop", 2.0),
+                    entry("Stable Channel Update for ChromeOS", 3.0),
+                ],
+                error: None,
+            },
+            FeedResult {
+                feed: &jamf,
+                entries: (1..=4)
+                    .map(|n| entry(&format!("Jamf post {n}"), n as f64))
+                    .collect(),
+                error: None,
+            },
+        ];
+        let desk = build_desk(&results, NOW);
+        let first = &desk.breaking[0];
+        assert_eq!(first.title, "Stable Channel Update for Desktop");
+        assert_eq!(first.major, Some(true));
+        assert_eq!(first.vendors.as_deref(), Some(&["Google".to_string()][..]));
+        assert!(
+            !desk.sections["updates"]
+                .iter()
+                .any(|s| s.title.contains("Beta"))
         );
-        assert_eq!(
-            categorize("Hackers exploit VPN flaw", "", "industry"),
-            "security"
-        );
-        assert_eq!(
-            categorize("iOS 26.2 is rolling out", "", "industry"),
-            "updates"
-        );
-        assert_eq!(
-            categorize("Stable Channel Update for Desktop", "", "updates"),
-            "updates"
+        assert_eq!(desk.sections["vendor"].len(), 2);
+        assert!(
+            desk.sections["vendor"]
+                .iter()
+                .all(|s| s.official == Some(true))
         );
     }
 
@@ -758,7 +825,7 @@ mod tests {
     #[test]
     fn the_desk_picks_a_breaking_lead_and_skips_stale_future_or_undated_stories() {
         let a = feed("a", Desk::Tech, "security");
-        let b = feed("b", Desk::Tech, "industry");
+        let b = feed("b", Desk::Tech, "updates");
         let mut undated = entry("No date", 1.0);
         undated.at = None;
         let results = [
@@ -776,8 +843,8 @@ mod tests {
                 feed: &b,
                 entries: vec![
                     entry("Chrome zero-day exploited in attacks", 2.0),
-                    entry("Gemini 4 launches for schools", 5.0),
-                    entry("Big Tech earnings", 8.0),
+                    entry("Gemini for Workspace adds classroom tools", 5.0),
+                    entry("Jamf ships a new release", 8.0),
                 ],
                 error: None,
             },
@@ -789,19 +856,22 @@ mod tests {
         assert_eq!(desk.breaking.len(), 1);
         assert_eq!(desk.total, 3);
         assert_eq!(
-            desk.sections["ai"][0].title,
-            "Gemini 4 launches for schools"
+            desk.sections["updates"][0].title,
+            "Gemini for Workspace adds classroom tools"
         );
         assert!(
             desk.sections["security"].is_empty(),
             "the lead is not repeated"
         );
-        assert_eq!(desk.sections["industry"][0].title, "Big Tech earnings");
+        assert_eq!(
+            desk.sections.keys().copied().collect::<Vec<_>>(),
+            ["security", "updates", "vendor"]
+        );
     }
 
     #[test]
-    fn national_breaking_needs_three_outlets_to_be_major() {
-        let feeds: Vec<NewsFeed> = ["NPR", "CBS News", "ABC News"]
+    fn national_breaking_needs_two_networks_to_be_major() {
+        let feeds: Vec<NewsFeed> = ["NBC News", "CBS News", "ABC News"]
             .into_iter()
             .map(|n| feed(n, Desk::National, "industry"))
             .collect();
@@ -824,6 +894,8 @@ mod tests {
                 .iter()
                 .all(|s| s.major == Some(true) && s.outlets == Some(3))
         );
+        let two = build_desk(&results[..2], NOW);
+        assert!(two.breaking.iter().all(|s| s.major == Some(true)));
         let alone = build_desk(&results[..1], NOW);
         assert_eq!(alone.breaking[0].major, Some(false));
         // National breaking expires after six hours.
@@ -869,6 +941,7 @@ mod tests {
             breaking: false,
             category: None,
             vendors: None,
+            official: None,
             outlets: None,
             major: None,
             home: None,

@@ -251,6 +251,10 @@ pub async fn closings(State(app): State<AppState>) -> ApiResult {
         .map_err(job_error)?)
 }
 
+pub async fn kev(State(app): State<AppState>) -> ApiResult {
+    ok(&*jobs::run(&app.ctx, jobs::Kev).await.map_err(job_error)?)
+}
+
 pub async fn cloud_health(State(app): State<AppState>) -> ApiResult {
     ok(&*jobs::run(&app.ctx, jobs::CloudHealth)
         .await
