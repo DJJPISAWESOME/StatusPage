@@ -11,7 +11,9 @@
 
   const signal = useSignal();
   const story = $derived(signal.news.ok?.breaking?.[0] || null);
-  const related = $derived(story ? relatedServices(story, signal.status.services, s => effective(s), LABELS) : []);
+  const related = $derived(
+    story ? relatedServices(story, signal.status.services, s => effective(s), LABELS) : []
+  );
 </script>
 
 {#if story}
@@ -26,7 +28,9 @@
     {#if related.length}
       <div class="related">
         <span class="fine">YOUR STATUS PAGES</span>
-        {#each related as item (item.service.id)}<span class="service s-{item.state}">{item.text}</span>{/each}
+        {#each related as item (item.service.id)}<span class="service s-{item.state}">
+            {item.text}
+          </span>{/each}
       </div>
     {/if}
   </section>
@@ -34,31 +38,33 @@
 
 <style>
   .breaking {
-    border: 1px solid var(--status-outage);
-    background: var(--tint-outage);
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 3px var(--band-problem),
+      var(--elevation-1);
     border-radius: var(--radius-lg);
-    padding: var(--space-4) var(--space-5);
+    padding: 18px 24px;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 8px;
   }
   .head {
     display: flex;
-    gap: var(--space-3);
+    gap: 12px;
     align-items: baseline;
     flex-wrap: wrap;
   }
   .label {
-    background: var(--status-outage);
-    color: var(--bg);
-    padding: 2px var(--space-2);
-    border-radius: var(--radius-sm);
+    background: var(--field-problem);
+    color: #1b1407;
+    padding: 2px 12px;
+    border-radius: var(--radius-pill);
     font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
+    font-weight: 700;
   }
   .title {
-    font-size: var(--text-md);
-    font-weight: var(--weight-bold);
+    font-size: var(--text-lg);
+    font-weight: 700;
     color: var(--text);
   }
   .meta {
@@ -66,20 +72,17 @@
   }
   .related {
     display: flex;
-    gap: var(--space-3);
+    gap: 12px;
     flex-wrap: wrap;
     align-items: center;
   }
   .service {
     font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text);
   }
-  .s-operational {
-    color: var(--status-operational);
-  }
-  .s-degraded {
-    color: var(--status-degraded);
-  }
+  .s-degraded,
   .s-outage {
-    color: var(--status-outage);
+    text-decoration: underline wavy var(--band-attention);
   }
 </style>

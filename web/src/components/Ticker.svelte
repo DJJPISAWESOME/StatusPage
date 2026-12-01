@@ -34,14 +34,13 @@
     font-size: var(--text-md);
   }
   b {
-    font-size: var(--text-sm);
-    letter-spacing: var(--tracking-label);
-    color: var(--accent);
+    font-size: 0.85em;
+    font-weight: 700;
     align-self: center;
   }
   b.urgent {
-    background: var(--status-outage);
-    color: var(--bg);
+    background: var(--field-problem);
+    color: #1b1407;
     padding: 2px var(--space-3);
     border-radius: var(--radius-sm);
   }

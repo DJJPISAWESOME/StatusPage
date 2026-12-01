@@ -14,16 +14,18 @@
     big = true
   }: { rows: { name: string; week: string; days: DayCell[] }[]; label: string; big?: boolean } = $props();
 
-  const pct = (v: number) => (v >= 0.9995 ? '100%' : v >= 0.995 ? `${(v * 100).toFixed(1)}%` : `${Math.floor(v * 100)}%`);
+  const pct = (v: number) =>
+    v >= 0.9995 ? '100%' : v >= 0.995 ? `${(v * 100).toFixed(1)}%` : `${Math.floor(v * 100)}%`;
 
   function option(t: Tokens) {
+    // Soft cells on the field: white for a normal day, the state colours for trouble.
     const color: Record<string, string> = {
-      operational: t.operational,
-      degraded: t.degraded,
-      outage: t.outage,
-      maintenance: t.maintenance,
-      unknown: t.unknown,
-      none: t.surface
+      operational: 'rgba(255,255,255,0.7)',
+      degraded: '#e3a93c',
+      outage: '#e2705e',
+      maintenance: '#9dbbe0',
+      unknown: '#cfc5b4',
+      none: 'rgba(255,255,255,0.15)'
     };
     const days = rows[0]?.days.map(d => d.weekday) || [];
     const font = big ? 17 : 12;
@@ -75,15 +77,14 @@
               cell,
               itemStyle: {
                 color: color[cell.worst],
-                opacity: cell.worst === 'operational' ? 0.45 : cell.worst === 'none' ? 1 : 0.9,
-                borderColor: t.border,
-                borderWidth: 2,
-                borderRadius: 4
+                borderColor: 'rgba(0,0,0,0)',
+                borderWidth: 3,
+                borderRadius: 8
               },
               label: {
                 show: cell.uptime !== null && cell.uptime < 0.9995,
                 formatter: () => pct(cell.uptime ?? 0),
-                color: cell.worst === 'operational' ? t.text : '#0b0e14',
+                color: '#1b1407',
                 fontSize: font - 2,
                 fontWeight: 600
               }

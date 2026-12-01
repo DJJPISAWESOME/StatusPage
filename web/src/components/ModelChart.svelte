@@ -32,23 +32,32 @@
   // Lines differ by dash pattern as well as color, so they read without color too.
   const DASHES = ['solid', 'dashed', 'dotted', [10, 4, 2, 4]] as const;
   const EXTRA = ['#f59e0b', '#34d399', '#f472b6', '#94a3b8'];
-  const color = (t: Tokens, i: number) => (i === 0 ? t.a : i === 1 ? t.b : EXTRA[(i - 2) % EXTRA.length]);
+  const color = (t: Tokens, i: number) => [t.ink, t.b, t.c, t.d][i] || EXTRA[(i - 4) % EXTRA.length];
 
   function option(t: Tokens) {
-    const values = series.flatMap(m => m.points.map(p => p[1])).filter((v): v is number => Number.isFinite(v));
+    const values = series
+      .flatMap(m => m.points.map(p => p[1]))
+      .filter((v): v is number => Number.isFinite(v));
     const low = Math.floor((Math.min(...values) - 3) / 5) * 5,
       high = Math.ceil((Math.max(...values) + 3) / 5) * 5;
     const font = big ? 18 : 12;
     // Precipitation, when the models give it: the hourly mean across models as bars on a second axis.
     const rain = new Map<number, number[]>();
     for (const m of series)
-      for (const [time, v] of m.precipitation) if (Number.isFinite(v)) rain.set(time, [...(rain.get(time) || []), v as number]);
-    const bars = [...rain].map(([time, list]) => [time * 1000, list.reduce((a, b) => a + b, 0) / list.length]);
+      for (const [time, v] of m.precipitation)
+        if (Number.isFinite(v)) rain.set(time, [...(rain.get(time) || []), v as number]);
+    const bars = [...rain].map(([time, list]) => [
+      time * 1000,
+      list.reduce((a, b) => a + b, 0) / list.length
+    ]);
     const wet = bars.some(([, v]) => v > 0);
     return {
       textStyle: { fontFamily: t.font, color: t.muted, fontSize: font },
       grid: { left: big ? 64 : 44, right: 24, top: 24, bottom: big ? 44 : 32 },
-      tooltip: { trigger: 'axis', valueFormatter: (v: number) => (Number.isFinite(v) ? `${Math.round(v)}°F` : '—') },
+      tooltip: {
+        trigger: 'axis',
+        valueFormatter: (v: number) => (Number.isFinite(v) ? `${Math.round(v)}°F` : '—')
+      },
       xAxis: {
         type: 'time',
         min: start * 1000,
@@ -91,31 +100,31 @@
             ]
           : []),
         ...series.map((m, i) => ({
-        name: m.name,
-        type: 'line',
-        showSymbol: false,
-        connectNulls: false,
-        data: m.points.map(([time, v]) => [time * 1000, Number.isFinite(v) ? v : null]),
-        lineStyle: { width: big ? 4 : 2.5, color: color(t, i), type: DASHES[i % DASHES.length] },
-        itemStyle: { color: color(t, i) },
-        ...(i === 0 && now !== null
-          ? {
-              markLine: {
-                symbol: 'none',
-                silent: true,
-                animation: false,
-                lineStyle: { color: t.text, type: 'solid', width: 2 },
-                label: {
-                  formatter: `NOW · ${new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) })}`,
-                  color: t.text,
-                  fontSize: font,
-                  position: 'insideEndTop'
-                },
-                data: [{ xAxis: now }]
+          name: m.name,
+          type: 'line',
+          showSymbol: false,
+          connectNulls: false,
+          data: m.points.map(([time, v]) => [time * 1000, Number.isFinite(v) ? v : null]),
+          lineStyle: { width: 3, color: color(t, i), type: DASHES[i % DASHES.length] },
+          itemStyle: { color: color(t, i) },
+          ...(i === 0 && now !== null
+            ? {
+                markLine: {
+                  symbol: 'none',
+                  silent: true,
+                  animation: false,
+                  lineStyle: { color: t.text, type: 'solid', width: 2 },
+                  label: {
+                    formatter: `NOW · ${new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) })}`,
+                    color: t.text,
+                    fontSize: font,
+                    position: 'insideEndTop'
+                  },
+                  data: [{ xAxis: now }]
+                }
               }
-            }
-          : {})
-      }))
+            : {})
+        }))
       ]
     };
   }

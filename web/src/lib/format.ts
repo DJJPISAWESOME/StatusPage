@@ -6,7 +6,13 @@ export const LABELS: Record<string, string> = {
   maintenance: 'Maintenance',
   unknown: 'Unconfirmed'
 };
-export const RANK: Record<string, number> = { outage: 0, degraded: 1, maintenance: 2, unknown: 3, operational: 4 };
+export const RANK: Record<string, number> = {
+  outage: 0,
+  degraded: 1,
+  maintenance: 2,
+  unknown: 3,
+  operational: 4
+};
 export const STATUS_ICON: Record<string, string> = {
   outage: '!',
   degraded: '!',
@@ -72,7 +78,8 @@ export function safeUrl(value: unknown): string | null {
 
 export const plural = (n: number, word: string, many = `${word}s`): string => `${n} ${n === 1 ? word : many}`;
 
-export const sentence = (value?: string | null): string => (value ? value[0].toUpperCase() + value.slice(1) : '');
+export const sentence = (value?: string | null): string =>
+  value ? value[0].toUpperCase() + value.slice(1) : '';
 
 export const reducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

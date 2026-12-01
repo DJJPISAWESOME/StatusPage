@@ -4,7 +4,16 @@ import { LineChart, BarChart, HeatmapChart, CustomChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, MarkLineComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 
-echarts.use([LineChart, BarChart, HeatmapChart, CustomChart, GridComponent, TooltipComponent, MarkLineComponent, SVGRenderer]);
+echarts.use([
+  LineChart,
+  BarChart,
+  HeatmapChart,
+  CustomChart,
+  GridComponent,
+  TooltipComponent,
+  MarkLineComponent,
+  SVGRenderer
+]);
 
 export { echarts };
 export type ChartOption = echarts.EChartsCoreOption;
@@ -18,8 +27,12 @@ export function tokens(element: Element): Record<string, string> {
     muted: read('--text-muted'),
     faint: read('--text-faint'),
     grid: read('--chart-grid'),
+    ink: read('--chart-ink'),
     a: read('--chart-a'),
     b: read('--chart-b'),
+    c: read('--chart-c'),
+    d: read('--chart-d'),
+    fill: read('--chart-fill'),
     surface: read('--surface-2'),
     border: read('--border'),
     operational: read('--status-operational'),

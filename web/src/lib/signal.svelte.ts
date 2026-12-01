@@ -5,7 +5,14 @@ import { createUpdateCheck } from '$legacy/update-check.js';
 import { StatusStore, effective } from './stores/status.svelte';
 import { RadioStore } from './stores/radio.svelte';
 import { WeatherStore } from './stores/weather.svelte';
-import { NewsStore, ClosingsStore, ConnectionStore, PowerStore, BoardWeatherStore, KevStore } from './stores/feeds.svelte';
+import {
+  NewsStore,
+  ClosingsStore,
+  ConnectionStore,
+  PowerStore,
+  BoardWeatherStore,
+  KevStore
+} from './stores/feeds.svelte';
 import { WatchStore } from './stores/watch.svelte';
 import { WeekHistoryStore } from './stores/history.svelte';
 import { DiagnosticsStore } from './stores/diagnostics.svelte';
@@ -98,7 +105,13 @@ export class Signal {
       if (this.radio.active) {
         try {
           await hotSwap({
-            handoff: { radio: true, station: this.radio.stationId, board: this.board, version, since: Date.now() },
+            handoff: {
+              radio: true,
+              station: this.radio.stationId,
+              board: this.board,
+              version,
+              since: Date.now()
+            },
             retire: () => globalThis.__signalApp?.stop()
           });
           return;

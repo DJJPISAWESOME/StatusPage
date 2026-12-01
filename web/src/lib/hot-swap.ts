@@ -41,7 +41,9 @@ function loaded(link: HTMLLinkElement, ms = 8000): Promise<void> {
 export function pageAssets(html: string): { styles: string[]; entry: string | null } {
   const next = new DOMParser().parseFromString(html, 'text/html');
   return {
-    styles: [...next.head.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')].map(l => l.getAttribute('href')!),
+    styles: [...next.head.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')].map(l =>
+      l.getAttribute('href')!
+    ),
     entry: next.querySelector('script[type=module][src]')?.getAttribute('src') ?? null
   };
 }

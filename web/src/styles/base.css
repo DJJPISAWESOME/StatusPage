@@ -93,26 +93,26 @@ select {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 36px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  border: 0;
   background: var(--surface-2);
+  font-weight: 600;
   cursor: pointer;
   text-decoration: none;
   color: var(--text);
 }
 .button:hover {
-  border-color: var(--accent);
+  background: var(--surface-3);
 }
 .button:disabled {
   opacity: 0.55;
   cursor: default;
 }
 .button.primary {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
+  background: var(--text);
+  color: var(--bg);
 }
 .scroll {
   overflow: auto;

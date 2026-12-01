@@ -6,7 +6,9 @@ test('three stations, The River by default; play and stop the same audio element
   await expect(page.locator('#station')).toHaveValue('river');
   await page.locator('#radio-play').click();
   await expect(page.locator('#radio-play')).toHaveAttribute('aria-label', 'Stop radio');
-  await expect.poll(() => page.evaluate(() => !(document.getElementById('audio') as HTMLAudioElement).paused)).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => !(document.getElementById('audio') as HTMLAudioElement).paused))
+    .toBe(true);
   // The audio element lives outside the app root.
   expect(await page.evaluate(() => document.getElementById('audio')!.closest('#app'))).toBeNull();
   await page.locator('#radio-play').click();

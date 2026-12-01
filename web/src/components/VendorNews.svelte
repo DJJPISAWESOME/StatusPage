@@ -30,7 +30,9 @@
       .slice(0, limit)
       .map(group => {
         const related = relatedServices({ vendors: [group.vendor] }, services, s => boardStatus(s), LABELS);
-        const worst = ['outage', 'degraded', 'maintenance', 'unknown'].find(s => related.some(r => r.state === s));
+        const worst = ['outage', 'degraded', 'maintenance', 'unknown'].find(s =>
+          related.some(r => r.state === s)
+        );
         return { ...group, related, state: worst || (related.length ? 'operational' : '') };
       })
   );
@@ -42,10 +44,14 @@
       <header>
         <h3>{group.vendor}</h3>
         {#if group.state}
-          <span class="status s-{group.state}"
-            ><StatusDot state={group.state} glyph />
-            {group.related.length === 1 ? LABELS[group.related[0].state] : group.related.map(r => r.text.split(':')[0] + ' ' + LABELS[r.state].toLowerCase()).join(' · ')}</span
-          >
+          <span class="status s-{group.state}">
+            <StatusDot state={group.state} glyph />
+            {group.related.length === 1
+              ? LABELS[group.related[0].state]
+              : group.related
+                  .map(r => r.text.split(':')[0] + ' ' + LABELS[r.state].toLowerCase())
+                  .join(' · ')}
+          </span>
         {/if}
       </header>
       {#each group.items as item, i (i)}

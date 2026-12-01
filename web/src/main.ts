@@ -4,6 +4,8 @@ import { mount, unmount } from 'svelte';
 import App from './App.svelte';
 import { renewLifetime, retire } from '$lib/lifetime';
 import type { Start } from '$lib/hot-swap';
+// Instrument Sans, bundled with the app so fonts load from our own origin (CSP font-src 'self').
+import '@fontsource-variable/instrument-sans/standard.css';
 import './styles/tokens.css';
 import './styles/base.css';
 

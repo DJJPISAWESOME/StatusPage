@@ -33,7 +33,8 @@ export class WatchStore {
       return data.networks || [];
     } catch {
       if (version !== this.#version) return null;
-      this.report = this.report && !this.report.error ? { ...this.report, refreshFailed: true } : { error: true };
+      this.report =
+        this.report && !this.report.error ? { ...this.report, refreshFailed: true } : { error: true };
       return null;
     }
   }

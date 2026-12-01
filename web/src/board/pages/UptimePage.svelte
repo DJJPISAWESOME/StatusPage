@@ -1,7 +1,7 @@
 <!--
   Services · Uptime: the last seven days for every service, from /api/history?days=7. Shown in
-  two columns of layers so 32 rows stay readable from across the room. A table with the same
-  numbers is available to screen readers.
+  two columns (services in layer order) so every row stays readable from across the room. The
+  sentence gives the week in one line. A table with the same numbers is there for screen readers.
 -->
 <script lang="ts">
   import { servicesByLayer } from '$legacy/board-services.js';
@@ -9,7 +9,8 @@
   import { useSignal } from '$lib/signal.svelte';
   import { dailyUptime, weekBar } from '$lib/uptime';
   import type { Json } from '$lib/api';
-  import PageHeader from '../../components/PageHeader.svelte';
+  import Sentence from '../../components/Sentence.svelte';
+  import { useFrame } from '$lib/board/frame.svelte';
   import UptimeChart from '../../components/UptimeChart.svelte';
 
   let { services, summary }: { services: Json[]; summary: Json } = $props();
@@ -21,46 +22,86 @@
   );
   const columns = $derived.by(() => {
     if (!byService) return [];
-    const layers = servicesByLayer(services);
+    // Layer order, split into two halves: works for any number of services and layers.
+    const ordered = servicesByLayer(services).flatMap(group => group.services);
     const row = (s: Json) => ({
       name: s.name,
       week: weekBar(week.totals?.[s.id]).label,
       days: byService.get(s.id) || []
     });
-    return [
-      { label: `${layers[0].layer.name} and ${layers[1].layer.name}`, rows: [...layers[0].services, ...layers[1].services].map(row) },
-      { label: `${layers[2].layer.name} and ${layers[3].layer.name}`, rows: [...layers[2].services, ...layers[3].services].map(row) }
-    ];
+    const half = Math.ceil(ordered.length / 2);
+    return [ordered.slice(0, half), ordered.slice(half)].map((list, i) => ({
+      label: `Services ${i ? half + 1 : 1}–${i ? ordered.length : half}`,
+      rows: list.map(row)
+    }));
   });
+  // The week in one number: the operational share of all confirmed time, across services.
+  const overall = $derived.by(() => {
+    if (!week.totals) return null;
+    let up = 0,
+      confirmed = 0;
+    for (const totals of Object.values(week.totals)) {
+      const all = Object.values(totals).reduce((a, b) => a + (b || 0), 0);
+      confirmed += all - (totals.unknown || 0);
+      up += totals.operational || 0;
+    }
+    return confirmed ? up / confirmed : null;
+  });
+  const frame = useFrame();
+  $effect(() => frame.set(overall === null ? 'neutral' : overall >= 0.995 ? 'calm' : 'attention'));
   const worst = $derived.by(() => {
     if (!week.totals) return null;
     const list = services
       .map(s => ({ s, label: weekBar(week.totals?.[s.id]).label }))
       .filter(x => x.label !== '—' && x.label !== '100%')
       .sort((a, b) => parseFloat(a.label) - parseFloat(b.label));
-    return list.length ? `Lowest: ${list.slice(0, 3).map(x => `${x.s.name} ${x.label}`).join(' · ')}` : 'Every confirmed hour operational';
+    return list.length
+      ? `Lowest: ${list
+          .slice(0, 3)
+          .map(x => `${x.s.name} ${x.label}`)
+          .join(', ')}`
+      : 'Every confirmed hour was operational';
   });
 </script>
 
-<PageHeader
-  title="Uptime · the last 7 days"
-  subtitle={`${summary.total} services · operational share of confirmed time, by day${worst ? ` · ${worst}` : ''}`}
+<Sentence
+  size="board-compact"
+  kicker={`The last 7 days · ${summary.total} services`}
+  headline={overall === null
+    ? 'Loading this week’s history…'
+    : `${(Math.floor(overall * 1000) / 10).toFixed(1)}% uptime this week.`}
+  detail={worst ? `${worst}.` : ''}
 />
 {#if !byService}
-  <p class="empty">{week.failed ? 'History is unavailable right now. It is retried every 30 minutes.' : 'Loading 7-day history…'}</p>
+  <p class="empty">
+    {week.failed
+      ? 'History is unavailable right now. It is retried every 30 minutes.'
+      : 'Loading 7-day history…'}
+  </p>
 {:else}
   <div class="columns">
     {#each columns as column (column.label)}
       <section class="column" aria-label={column.label}>
-        <UptimeChart rows={column.rows} label={`7-day uptime by day: ${column.label}. Numbers are in the table that follows.`} />
+        <UptimeChart
+          rows={column.rows}
+          label={`7-day uptime by day: ${column.label}. Numbers are in the table that follows.`}
+        />
         <table class="sr-only">
           <caption>{column.label}: uptime per day</caption>
-          <thead><tr><th>Service</th>{#each column.rows[0]?.days || [] as d (d.start)}<th>{d.weekday}</th>{/each}<th>7 days</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Service</th>{#each column.rows[0]?.days || [] as d (d.start)}<th>{d.weekday}</th>{/each}<th>
+                7 days
+              </th>
+            </tr>
+          </thead>
           <tbody>
             {#each column.rows as r (r.name)}
               <tr>
                 <th>{r.name}</th>
-                {#each r.days as d (d.start)}<td>{d.uptime === null ? 'no data' : `${Math.round(d.uptime * 1000) / 10}%`}</td>{/each}
+                {#each r.days as d (d.start)}<td>
+                    {d.uptime === null ? 'no data' : `${Math.round(d.uptime * 1000) / 10}%`}
+                  </td>{/each}
                 <td>{r.week}</td>
               </tr>
             {/each}
@@ -76,7 +117,9 @@
     <span><i class="s-outage"></i>Outage</span>
     <span><i class="s-unknown"></i>Unconfirmed only</span>
     <span><i class="s-none"></i>No observations</span>
-    <span class="muted">Right: 7-day operational share{week.complete ? '' : ' · daily detail is partial (very busy week)'}</span>
+    <span class="muted">
+      Right: 7-day operational share{week.complete ? '' : ' · daily detail is partial (very busy week)'}
+    </span>
   </p>
 {/if}
 
@@ -90,9 +133,8 @@
   }
   .column {
     min-height: 0;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    background: var(--on-field-card);
+    border-radius: var(--radius-xl);
     padding: var(--space-3);
     display: flex;
   }

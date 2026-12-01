@@ -1,12 +1,13 @@
 <!--
   The Board: a full-screen rotating display for TVs, designed at 1920×1080 and scaled up
-  uniformly for larger screens. This component wires the rotation engine, the Board's data
-  schedule and its alerts to the frame (header, page, notices, dock). Pages only draw.
+  uniformly for larger screens. Each page is one plain sentence on a field whose colour is the
+  state, with soft cards for the facts. This component wires the rotation engine, the Board's
+  data schedule and its alerts to the frame (header, page, notices, rail). Pages only draw.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fly } from 'svelte/transition';
-  import { boardSummary, issuePages } from '$legacy/board-services.js';
+  import { boardSummary } from '$legacy/board-services.js';
   import { WARREN, localConditions, weatherEffect } from '$legacy/board-weather.js';
   import { launchPending, launchTransitions, visibleNetworkASNs } from '$legacy/network-report.js';
   import { displayRows, networkRows, beyondRows, networkVerdict } from '$legacy/network-board.js';
@@ -17,6 +18,8 @@
   import { BoardEngine, CHANNELS, CHANNEL_MS, CHANNEL_NAMES, type Channel } from '$lib/board/engine.svelte';
   import { DiagnosticsStore } from '$lib/stores/diagnostics.svelte';
   import { tickerItems } from '$lib/board/ticker';
+  import { Frame, provideFrame } from '$lib/board/frame.svelte';
+  import { SITE } from '$lib/site';
   import { logoClick } from '$lib/train';
   import { reducedMotion, round } from '$lib/format';
   import type { Json } from '$lib/api';
@@ -34,26 +37,32 @@
   const signal = useSignal();
   const { status, alerts, watch, boardWeather, power, news, closings, week } = signal;
   const diag = new DiagnosticsStore(5000);
+  const frame = provideFrame(new Frame());
 
   // Shared derivations that the engine, the alarm and the pages all need.
   const services = $derived(status.boardServices);
   const summary = $derived(boardSummary(services, status.now));
-  const issues = $derived(issuePages(summary.issues, 1));
   let reportSize = $state(innerWidth < 700 || innerHeight < 850 ? 1 : 2);
   const networkPages = $derived([
     'At a glance',
     'The path',
     'Routing timeline',
-    ...(!watch.report || watch.report.error || watch.report.networks?.some(launchPending) ? ['Launch control'] : [])
+    ...(!watch.report || watch.report.error || watch.report.networks?.some(launchPending)
+      ? ['Launch control']
+      : [])
   ]);
   const reports = $derived(timelineSection(watch.report).events);
   const engine = new BoardEngine({
-    issuePages: () => issues.length,
+    issueCount: () => summary.issues.length,
     networkPages: () => networkPages,
     powerActive: () => !!(power.data?.available && power.data.active),
     reportPages: () => Math.max(1, Math.ceil(reports.length / reportSize))
   });
-  const context = $derived({ online: diag.online, network: signal.connection.network, timeZone: WARREN.timezone });
+  const context = $derived({
+    online: diag.online,
+    network: signal.connection.network,
+    timeZone: WARREN.timezone
+  });
   const groups = $derived([
     { title: 'This display', rows: displayRows(diag.state, context) },
     { title: 'Our networks', rows: networkRows(watch.report) },
@@ -105,7 +114,8 @@
       if (fresh.length) alerts.closings(fresh);
     }
   }
-  const validWeather = (data: Json) => Number.isFinite(localConditions(data?.conditions).current.temperature_2m);
+  const validWeather = (data: Json) =>
+    Number.isFinite(localConditions(data?.conditions).current.temperature_2m);
 
   // Idle: after 4 seconds without input the controls fade away.
   let idle = $state(false);
@@ -194,93 +204,65 @@
       : 'Weather · unavailable'
   );
   const clock = $derived(
-    new Date(engine.now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: WARREN.timezone })
+    new Date(engine.now).toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: WARREN.timezone
+    })
   );
   const date = $derived(
-    new Date(engine.now).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: WARREN.timezone })
+    new Date(engine.now).toLocaleDateString([], {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      timeZone: WARREN.timezone
+    })
   );
   const conditions = $derived.by(() => {
     if (engine.scene !== 'weather' || engine.weatherPage !== 0) return undefined;
     const now = localConditions(forecast?.conditions).current;
     return Number.isFinite(now.temperature_2m) ? weatherEffect(now.weather_code, now.is_day) : undefined;
   });
-  const visibleChannels = $derived(CHANNELS.filter(id => id !== 'power' || engine.channels.includes('power')));
-  const enter = (node: Element) => fly(node, { x: 120, opacity: 0, duration: reducedMotion() ? 0 : 650, easing: t => 1 - (1 - t) ** 3 });
+  const visibleChannels = $derived(
+    CHANNELS.filter(id => id !== 'power' || engine.channels.includes('power'))
+  );
+  const enter = (node: Element) =>
+    fly(node, { x: 120, opacity: 0, duration: reducedMotion() ? 0 : 650, easing: t => 1 - (1 - t) ** 3 });
 </script>
 
 <section
   id="tv-board"
-  class="board theme-dark board-scale"
+  class="board theme-board field-{frame.field}"
   class:idle
   aria-label="Board view TV channels"
   data-scene={engine.scene}
   data-weather-page={engine.weatherPage}
   data-network-page={engine.networkPage}
   data-news-page={engine.newsPage}
+  data-service-page={engine.servicePage}
   data-conditions={conditions}
+  data-field={frame.field}
   data-scale={scale}
+  style:--sky={frame.sky}
   style:transform={scale === 1 ? undefined : `scale(${scale})`}
   style:width={scale === 1 ? undefined : `${100 / scale}%`}
   style:height={scale === 1 ? undefined : `${100 / scale}%`}
 >
-  <header class="header">
+  <header class="top">
     <a
       class="brand"
       href="#tv-content"
-      aria-label="Signal"
+      aria-label={`Signal · ${SITE}`}
       onclick={event => {
         event.preventDefault();
         if (logoClick(event)) signal.trainRuns++;
-      }}><img src="/icon.svg" alt="" width="46" height="46" /><strong>Signal</strong></a
+      }}
     >
-    <nav class="channels" aria-label="Channel lineup">
-      {#each visibleChannels as id (id)}
-        <div class="channel" class:selected={engine.scene === id} data-tv-channel={id}>
-          <button
-            type="button"
-            class="channel-name"
-            aria-label={`Show ${id} channel`}
-            aria-pressed={engine.scene === id}
-            onclick={() => {
-              engine.select(id as Channel);
-              wake();
-            }}>{CHANNEL_NAMES[id as Channel]}</button
-          >
-          <ProgressSegments
-            label={`${id} channel timeline`}
-            duration={CHANNEL_MS}
-            segments={engine.segments(id as Channel)}
-            enabled={engine.scene === id}
-            onselect={i => engine.seek(id as Channel, i)}
-          />
-        </div>
-      {/each}
-    </nav>
-    <div class="glance" role="group" aria-label="At a glance">
-      <span id="tv-overview" class="pill tone-{pill.tone}">{pill.text}</span>
-      <span id="tv-local-weather">{localWeather}</span>
-    </div>
-    <div class="time">
-      <time id="tv-clock" aria-label="Local time">{clock}</time>
-      <span id="tv-date">{date}</span>
-    </div>
-    <div class="actions">
-      <span id="tv-next">{engine.countdown}</span>
-      <button id="tv-audio" class="button" type="button" aria-pressed={alerts.soundOn} onclick={() => alerts.toggleSound()}
-        >{alerts.soundOn ? 'Sound alerts on' : 'Sound alerts off'}</button
-      >
-      <button id="tv-test-power" class="button" type="button" onclick={testPower}>Test power</button>
-      <button
-        id="tv-test-alert"
-        class="button"
-        type="button"
-        title="Click again to test outage, degradation, maintenance, recovery, and unconfirmed alerts"
-        onclick={() => alerts.test()}>Test alert</button
-      >
-      <button id="tv-test-breaking" class="button" type="button" onclick={() => alerts.testBreaking()}>Test breaking</button>
-      <button id="tv-skip" class="button" type="button" onclick={() => engine.next()}>Next channel ↗</button>
-      <button id="tv-exit" class="button" type="button" onclick={exit}>Exit board ×</button>
-    </div>
+      Signal · {SITE}
+    </a>
+    <span id="tv-overview" class="glance" data-tone={pill.tone}>{pill.text}</span>
+    <span id="tv-local-weather" class="sr-only">{localWeather}</span>
+    <time id="tv-clock" class="clock"><span id="tv-date">{date}</span> · {clock}</time>
   </header>
 
   <div id="tv-content" class="content">
@@ -290,7 +272,7 @@
           {#if engine.onUptime}
             <UptimePage {services} {summary} />
           {:else}
-            <ServicesPage {engine} {services} {summary} />
+            <ServicesPage {engine} {summary} {groups} {verdict} />
           {/if}
         {:else if engine.scene === 'weather'}
           <WeatherPage page={engine.weatherPage} now={engine.now} />
@@ -312,14 +294,69 @@
     {/if}
   </div>
 
-  <footer id="tv-radio-dock" class="dock">
-    <RadioBar board />
-    <Ticker items={tickerItems(news.data, closings.data, services, signal.kev.data)} />
-    <span id="tv-countdown" class="countdown">{engine.countdown}</span>
+  <footer class="rail">
+    <nav class="channels" aria-label="Channel lineup">
+      {#each visibleChannels as id (id)}
+        <div class="channel" class:selected={engine.scene === id} data-tv-channel={id}>
+          <button
+            type="button"
+            class="channel-name"
+            aria-label={`Show ${id} channel`}
+            aria-pressed={engine.scene === id}
+            onclick={() => {
+              engine.select(id as Channel);
+              wake();
+            }}
+          >
+            {CHANNEL_NAMES[id as Channel]}
+          </button>
+          <ProgressSegments
+            label={`${id} channel timeline`}
+            duration={CHANNEL_MS}
+            segments={engine.segments(id as Channel)}
+            enabled={engine.scene === id}
+            onselect={i => engine.seek(id as Channel, i)}
+          />
+        </div>
+      {/each}
+    </nav>
+    <div id="tv-radio-dock" class="dock">
+      <RadioBar board />
+      <Ticker items={tickerItems(news.data, closings.data, services, signal.kev.data)} />
+      <span id="tv-countdown" class="countdown">{engine.countdown}</span>
+    </div>
+    <div class="actions">
+      <span id="tv-next">{engine.countdown}</span>
+      <button
+        id="tv-audio"
+        class="action"
+        type="button"
+        aria-pressed={alerts.soundOn}
+        onclick={() => alerts.toggleSound()}
+      >
+        {alerts.soundOn ? 'Sound alerts on' : 'Sound alerts off'}
+      </button>
+      <button id="tv-test-power" class="action" type="button" onclick={testPower}>Test power</button>
+      <button
+        id="tv-test-alert"
+        class="action"
+        type="button"
+        title="Click again to test outage, degradation, maintenance, recovery, and unconfirmed alerts"
+        onclick={() => alerts.test()}
+      >
+        Test alert
+      </button>
+      <button id="tv-test-breaking" class="action" type="button" onclick={() => alerts.testBreaking()}>
+        Test breaking
+      </button>
+      <button id="tv-skip" class="action" type="button" onclick={() => engine.next()}>Next channel ↗</button>
+      <button id="tv-exit" class="action" type="button" onclick={exit}>Exit board ×</button>
+    </div>
   </footer>
 </section>
 
 <style>
+  /* The Board is drawn at 1920×1080 in pixels (and scaled as a whole), so sizes here are px. */
   .board {
     position: fixed;
     top: 0;
@@ -331,121 +368,145 @@
     z-index: 20;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    background: var(--bg);
+    gap: 24px;
+    padding: 56px 72px 24px;
+    box-sizing: border-box;
+    background: var(--field-neutral);
     color: var(--text);
-    font-size: var(--text-md);
+    font-family: var(--font-sans);
+    font-size: 22px;
     overflow: hidden;
+    transition: background-color 900ms var(--ease-out);
   }
-  .header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: var(--space-5);
-    padding: var(--space-4) var(--space-6);
-    border-bottom: 1px solid var(--border);
-    position: relative;
+  .field-calm {
+    background: var(--field-calm);
+  }
+  .field-attention {
+    background: var(--field-attention);
+  }
+  .field-problem {
+    background: var(--field-problem);
+  }
+  /* Weather pages paint the sky. */
+  .board[style*='--sky'] {
+    background: var(--sky, var(--field-neutral));
+  }
+  .top {
+    display: flex;
+    align-items: baseline;
+    gap: 32px;
   }
   .brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    color: var(--accent);
+    font-size: 30px;
+    font-weight: 600;
+    color: inherit;
     text-decoration: none;
-    font-size: var(--text-xl);
-  }
-  .channels {
-    display: flex;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-  .channel {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-  }
-  .channel.selected {
-    background: var(--surface-2);
-  }
-  .channel-name {
-    background: none;
-    border: 0;
-    text-align: left;
-    font-size: var(--text-lg);
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 0;
-  }
-  .selected .channel-name {
-    color: var(--text);
-    font-weight: var(--weight-medium);
   }
   .glance {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    align-items: flex-start;
+    font-size: 24px;
+    font-weight: 600;
+    opacity: 0.75;
     min-width: 0;
-  }
-  .pill {
-    padding: var(--space-1) var(--space-4);
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    font-weight: var(--weight-medium);
-    max-width: 34rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pill.tone-outage {
-    border-color: var(--status-outage);
-    background: var(--tint-outage);
+  .clock {
+    margin-left: auto;
+    font-size: 30px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
-  .pill.tone-degraded {
-    border-color: var(--status-degraded);
-    background: var(--tint-degraded);
+  .content {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
   }
-  .pill.tone-operational {
-    border-color: var(--status-operational);
-  }
-  .time {
+  .page {
+    height: 100%;
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
+    gap: 28px;
+    min-height: 0;
   }
-  #tv-clock {
-    font-size: var(--text-2xl);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
+  .rail {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px 32px;
+    align-items: center;
+    position: relative;
   }
-  #tv-date {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+  .channels {
+    display: flex;
+    gap: 8px;
   }
+  .channel {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 124px;
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+  }
+  .channel.selected {
+    background: var(--on-field-card);
+  }
+  .channel-name {
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    font: 600 20px var(--font-sans);
+    color: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+  }
+  .selected .channel-name {
+    opacity: 1;
+  }
+  .dock {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    min-width: 0;
+  }
+  .countdown {
+    font-size: 20px;
+    opacity: 0.75;
+    white-space: nowrap;
+  }
+  /* Controls float above the rail and fade when nobody is using them. */
   .actions {
     position: absolute;
-    right: var(--space-6);
-    top: 100%;
-    z-index: 30;
+    right: 0;
+    bottom: calc(100% + 12px);
     display: flex;
-    gap: var(--space-2);
+    gap: 8px;
     align-items: center;
-    padding: var(--space-2);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    padding: 8px;
+    border-radius: var(--radius-pill);
+    background: rgb(255 255 255 / 0.85);
     transition: opacity var(--duration-fast);
   }
   #tv-next {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    margin-right: var(--space-2);
+    font-size: 18px;
+    padding: 0 8px;
   }
-  /* Idle: controls fade out but stay where they are, so a click or key brings them back. */
+  .action {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: #1b1407;
+    color: #fff;
+    padding: 10px 16px;
+    font: 600 17px var(--font-sans);
+    cursor: pointer;
+  }
+  .action[aria-pressed='false'] {
+    background: #fff;
+    color: #1b1407;
+    box-shadow: inset 0 0 0 2px #1b1407;
+  }
   .idle .actions,
   .idle :global(.paging) {
     opacity: 0;
@@ -453,33 +514,14 @@
   :global(.paging) {
     transition: opacity var(--duration-fast);
   }
-  .content {
-    position: relative;
-    min-height: 0;
-    overflow: hidden;
-    padding: var(--space-5) var(--space-6);
-  }
-  /* Shorter screens than the 1080p design scroll the page rather than clip it. */
-  @media (max-height: 900px) {
-    .content {
-      overflow-y: auto;
-    }
-  }
-  .page {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    min-height: 0;
-  }
   .notices {
     position: fixed;
-    top: 196px;
-    right: var(--space-6);
+    top: 140px;
+    right: 72px;
     z-index: 40;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: 12px;
     align-items: flex-end;
     pointer-events: none;
   }
@@ -487,51 +529,55 @@
     pointer-events: auto;
   }
   .update {
-    background: var(--surface-2);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-md);
-    padding: var(--space-2) var(--space-4);
-    font-size: var(--text-sm);
+    margin: 0;
+    background: #fff;
+    border-radius: var(--radius-pill);
+    padding: 12px 22px;
+    font-size: 22px;
+    font-weight: 600;
   }
-  .dock {
-    display: flex;
-    align-items: center;
-    gap: var(--space-5);
-    padding: var(--space-3) var(--space-6);
-    border-top: 1px solid var(--border);
-    min-width: 0;
-  }
-  .countdown {
-    color: var(--text-muted);
-    white-space: nowrap;
-    font-size: var(--text-sm);
+  /* Shorter screens than the 1080p design scroll the page rather than clip it. */
+  @media (max-height: 900px) {
+    .content {
+      overflow-y: auto;
+    }
   }
   @media (max-width: 1100px) {
-    .header {
+    .board {
+      padding: 20px 16px 12px;
+      gap: 12px;
+    }
+    .top {
+      flex-wrap: wrap;
+      gap: 4px 16px;
+    }
+    .brand,
+    .clock {
+      font-size: 20px;
+    }
+    .glance {
+      display: none;
+    }
+    .content {
+      overflow-y: auto;
+    }
+    .rail {
       grid-template-columns: 1fr;
-      gap: var(--space-2);
-      padding: var(--space-3);
     }
     .channels {
       overflow-x: auto;
     }
     .channel {
-      min-width: 110px;
+      width: 100px;
+      flex: none;
     }
-    .time {
-      align-items: flex-start;
+    .dock {
+      flex-wrap: wrap;
     }
     .actions {
       position: static;
       flex-wrap: wrap;
-    }
-    .content {
-      overflow-y: auto;
-      padding: var(--space-3);
-    }
-    .dock {
-      flex-wrap: wrap;
-      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-lg);
     }
   }
 </style>

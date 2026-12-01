@@ -1,11 +1,7 @@
 <!-- A short label with a tone: a status (operational, outage…) or neutral. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  let {
-    tone = 'neutral',
-    id,
-    children
-  }: { tone?: string; id?: string; children: Snippet } = $props();
+  let { tone = 'neutral', id, children }: { tone?: string; id?: string; children: Snippet } = $props();
 </script>
 
 <span class="badge tone-{tone}" {id}>{@render children()}</span>

@@ -13,9 +13,13 @@ export interface Cause {
 export function causesOf(service: Json): Cause[] {
   const list: Json[] = Array.isArray(service?.causes) ? service.causes : [];
   return list.flatMap(cause => {
-    const provider = cause?.provider || cause?.name || cause?.service?.name || cause?.serviceName || cause?.serviceId;
-    const title = cause?.title || cause?.incident?.title || (typeof cause?.incident === 'string' ? cause.incident : '');
-    return provider ? [{ provider: String(provider), title: String(title || ''), state: cause?.status || cause?.state }] : [];
+    const provider =
+      cause?.provider || cause?.name || cause?.service?.name || cause?.serviceName || cause?.serviceId;
+    const title =
+      cause?.title || cause?.incident?.title || (typeof cause?.incident === 'string' ? cause.incident : '');
+    return provider
+      ? [{ provider: String(provider), title: String(title || ''), state: cause?.status || cause?.state }]
+      : [];
   });
 }
 

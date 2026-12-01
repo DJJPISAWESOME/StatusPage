@@ -16,9 +16,11 @@
   import { useSignal } from '$lib/signal.svelte';
   import type { BoardEngine } from '$lib/board/engine.svelte';
   import type { Json } from '$lib/api';
-  import PageHeader from '../../components/PageHeader.svelte';
-  import ListRow from '../../components/ListRow.svelte';
-  import StatusDot from '../../components/StatusDot.svelte';
+  import Sentence from '../../components/Sentence.svelte';
+  import Cards from '../../components/Cards.svelte';
+  import { useFrame } from '$lib/board/frame.svelte';
+  import { networkSentence } from '$lib/sentences/network';
+  import type { Card } from '$lib/sentences/types';
   import VersionLine from '../../components/VersionLine.svelte';
   import RoutingTimeline from '../../components/RoutingTimeline.svelte';
   import ScrollRegion from '../../components/ScrollRegion.svelte';
@@ -44,27 +46,30 @@
   const report = $derived(watch.report);
   const ok = $derived(report && !report.error ? report : null);
   const page = $derived(engine.networkPage);
-  const titles = $derived(engine.pages('network'));
-  const SUBTITLES = [
-    'NETWORK · This display, our networks and beyond',
-    'NETWORK · How this display reaches the internet · BGP from RIPE RIS',
-    'RIPE + RADAR · Routing events in the last 7 days',
-    'NETWORK LAUNCH · Shown until the new network is announced'
-  ];
-  const GLYPH: Record<string, string> = { ok: '✓', watch: '!', bad: '✕', wait: '…', unknown: '?' };
   const tz = WARREN.timezone;
   const date = (value: string | number | undefined) =>
     value
-      ? new Date(value).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      ? new Date(value).toLocaleString([], {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit'
+        })
       : 'Time unavailable';
   const stale = $derived(
-    !!report && !report.error && (report.refreshFailed || (report.checkedAt && Date.now() - Date.parse(report.checkedAt) > 600000))
+    !!report &&
+      !report.error &&
+      (report.refreshFailed || (report.checkedAt && Date.now() - Date.parse(report.checkedAt) > 600000))
   );
   const hops = $derived(pathHops(report, diag, context));
   const pathNotes = $derived.by(() => {
     const notes: { tone: string; title: string; detail: string }[] = [];
     if (!ok) {
-      notes.push({ tone: 'unknown', title: 'Network report unavailable', detail: 'Routing and incident reports will appear here once the report loads.' });
+      notes.push({
+        tone: 'unknown',
+        title: 'Network report unavailable',
+        detail: 'Routing and incident reports will appear here once the report loads.'
+      });
     } else {
       const upstream = ok.upstream?.events?.[0];
       if (upstream)
@@ -80,17 +85,25 @@
         notes.push({
           tone: ok.upstream?.available ? 'ok' : 'unknown',
           title: 'No upstream reports',
-          detail: ok.upstream?.available ? 'Nothing in the last 7 days names our upstreams.' : 'Upstream report coverage is incomplete right now.'
+          detail: ok.upstream?.available
+            ? 'Nothing in the last 7 days names our upstreams.'
+            : 'Upstream report coverage is incomplete right now.'
         });
       const live = (ok.networks || []).filter((n: Json) => !launchPending(n));
       const open = live.filter((n: Json) => (n.events || []).some(ongoing));
       notes.push({
         tone: open.length ? 'watch' : live.every((n: Json) => n.announced) ? 'ok' : 'bad',
-        title: open.length ? `Reports name ${open.map((n: Json) => `AS${n.asn}`).join(', ')}` : 'Our networks announce normally',
+        title: open.length
+          ? `Reports name ${open.map((n: Json) => `AS${n.asn}`).join(', ')}`
+          : 'Our networks announce normally',
         detail: live.map((n: Json) => asnLabel(ok, n.asn)).join(' · ') || 'No networks configured'
       });
       for (const n of (ok.networks || []).filter(launchPending))
-        notes.push({ tone: 'wait', title: `AS${n.asn} launch pending`, detail: 'Its upstreams will appear in the path once routes are announced.' });
+        notes.push({
+          tone: 'wait',
+          title: `AS${n.asn} launch pending`,
+          detail: 'Its upstreams will appear in the path once routes are announced.'
+        });
     }
     const log = diag.events?.[0];
     if (log)
@@ -106,17 +119,36 @@
   const emptyState = $derived(networkReportState(report, ok ? section : null));
   const EMPTY: Record<string, [string, string]> = {
     loading: ['Gathering network reports', 'The Board will update automatically when the sources respond.'],
-    error: ['Network reports temporarily unavailable', 'The next refresh will retry automatically. Current network health is unknown.'],
-    disconnected: ['Report feeds are not connected', 'Routing observations are separate from outage coverage. No incident assessment is available.'],
-    stale: ['Waiting for a fresh report', 'A fresh report is overdue. Previous observations are retained; current coverage is unconfirmed.'],
+    error: [
+      'Network reports temporarily unavailable',
+      'The next refresh will retry automatically. Current network health is unknown.'
+    ],
+    disconnected: [
+      'Report feeds are not connected',
+      'Routing observations are separate from outage coverage. No incident assessment is available.'
+    ],
+    stale: [
+      'Waiting for a fresh report',
+      'A fresh report is overdue. Previous observations are retained; current coverage is unconfirmed.'
+    ],
     incomplete: [
       'Report coverage is incomplete',
       'Coverage is unknown for the sources or networks listed below. Available reports cannot establish current health.'
     ],
-    partial: ['More reports are still loading', 'No matches in the reports loaded so far. The remaining seven-day history is still being checked.'],
-    empty: ['No relevant recent detections', 'No current reports matched our networks, their upstreams, or regional outage context.']
+    partial: [
+      'More reports are still loading',
+      'No matches in the reports loaded so far. The remaining seven-day history is still being checked.'
+    ],
+    empty: [
+      'No relevant recent detections',
+      'No current reports matched our networks, their upstreams, or regional outage context.'
+    ]
   };
-  const FEEDS: Record<string, string> = { outages: 'Outage reports', leaks: 'Route leaks', hijacks: 'Potential hijacks' };
+  const FEEDS: Record<string, string> = {
+    outages: 'Outage reports',
+    leaks: 'Route leaks',
+    hijacks: 'Potential hijacks'
+  };
   const showCoverage = $derived(
     !!ok && (!reports.length || ok.feeds?.some((f: Json) => f.asn === 0 && (!f.available || f.nextPage)))
   );
@@ -160,79 +192,147 @@
         : (ok.networks || []).filter((n: Json) => n !== launch).map((n: Json) => n.asn)
       : []
   );
+
+  // One sentence for the page on screen; the field follows the network verdict.
+  const said = $derived(networkSentence(verdict, groups[0]?.rows || [], context.online !== false));
+  const frame = useFrame();
+  $effect(() => frame.set(said.field));
+  const glanceCards = $derived(
+    groups
+      .flatMap(group => group.rows)
+      .map((row): Card => ({
+        label: row.label.replace(/ · .*$/, ''),
+        value: row.value,
+        note: row.detail,
+        tone: row.tone
+      }))
+      .slice(0, 6)
+  );
+  const pathHeadline = $derived(
+    hops.every(h => h.tone === 'ok')
+      ? 'The way out is clear.'
+      : hops.some(h => h.tone === 'bad')
+        ? `Trouble at ${hops.find(h => h.tone === 'bad')!.title.toLowerCase()}.`
+        : hops.some(h => h.tone === 'watch')
+          ? `Watch ${hops.find(h => h.tone === 'watch')!.title.toLowerCase()}.`
+          : 'Still tracing the path…'
+  );
+  const timelineHeadline = $derived(
+    !ok
+      ? 'Routing reports are loading.'
+      : reports.length
+        ? `${reports.length} routing ${reports.length === 1 ? 'report' : 'reports'} this week.`
+        : 'No routing trouble this week.'
+  );
 </script>
 
-<PageHeader title={titles[page] || 'At a glance'} subtitle={SUBTITLES[page]} />
-
-{#if stale}<p class="warning">Report is stale · showing previous observations. Retrying automatically.</p>{/if}
+{#if stale}<p class="warning">
+    Report is stale · showing previous observations. Retrying automatically.
+  </p>{/if}
 
 {#if page === 0}
-  <section class="verdict net-verdict tone-{verdict.tone}" role="status">
-    <span class="mark" aria-hidden="true">{GLYPH[verdict.tone]}</span>
-    <div><h2>{verdict.title}</h2><p>{verdict.detail}</p></div>
-  </section>
-  <div class="columns">
-    {#each groups as group (group.title)}
-      <section class="group net-group">
-        <h3>{group.title}</h3>
-        {#each group.rows as row (row.label)}<ListRow {...row} />{:else}<p class="muted">Waiting for the network report…</p>{/each}
-      </section>
-    {/each}
+  <div class="say net-verdict" data-tone={verdict.tone}>
+    <Sentence kicker={said.kicker} headline={said.headline} detail={said.detail} />
   </div>
+  <Cards
+    label="This display, our networks and beyond"
+    size="compact"
+    columns={Math.min(6, glanceCards.length)}
+    cards={glanceCards}
+  />
+  <ul class="sr-only">
+    {#each groups as group (group.title)}
+      <li class="net-group">
+        {group.title}: {group.rows.map(r => `${r.label} ${r.detail} ${r.value}`).join('; ')}
+      </li>
+    {/each}
+  </ul>
   <div class="foot">
     <VersionLine timeZone={tz} />
-    <p class="muted">
-      Latency is measured from this display every 5 seconds; DNS and reachability every 5 minutes. Routing comes from RIPE RIS and
-      incident reports from Cloudflare Radar. Reports do not prove local impact.
-    </p>
+    <span>
+      Latency every 5 seconds; DNS and reachability every 5 minutes. Routing from RIPE RIS, reports from
+      Cloudflare Radar.
+    </span>
   </div>
 {:else if page === 1}
+  <Sentence
+    kicker="The path · this building to the internet"
+    headline={pathHeadline}
+    detail={pathNotes
+      .map(n => n.title)
+      .slice(0, 2)
+      .join('. ') + '.'}
+  />
   <ol class="path" aria-label="Route from this display to the internet">
-    {#each hops as hop (hop.kind)}
-      <li class="hop net-hop tone-{hop.tone}" data-kind={hop.kind}>
-        <span class="hop-title"><StatusDot state={hop.tone} glyph /> {hop.title}</span>
+    {#each hops as hop, i (hop.kind)}
+      <li class="hop net-hop" data-tone={hop.tone} data-kind={hop.kind}>
+        <span class="stop" aria-hidden="true"></span>
+        {#if i < hops.length - 1}<span class="line" aria-hidden="true"></span>{/if}
+        <span class="hop-title">{hop.title}</span>
         <b class="hop-value">{hop.value}</b>
         {#if hop.list?.length}
           <ul>
-            {#each hop.list as up (up.name)}<li class:flagged={up.flagged}><span>{up.name}</span> <b>{up.share}</b></li>{/each}
+            {#each hop.list as up (up.name)}<li class:flagged={up.flagged}>
+                <span>{up.name}</span> <b>{up.share}</b>
+              </li>{/each}
           </ul>
         {/if}
         {#if hop.detail}<small>{hop.detail}</small>{/if}
       </li>
     {/each}
   </ol>
-  <div class="notes">
-    {#each pathNotes as note (note.title)}
-      <section class="note tone-{note.tone}"><h3>{note.title}</h3><p>{note.detail}</p></section>
-    {/each}
-  </div>
-  <p class="muted">
-    Browsers cannot run traceroute: the network and upstream hops come from BGP paths seen by RIPE RIS, with each upstream’s share of
-    collector paths. The other hops are measured by this display.
-  </p>
+  <Cards
+    label="Notes"
+    size="compact"
+    columns={Math.min(4, pathNotes.length)}
+    cards={pathNotes.map(n => ({ label: n.title, value: '', note: n.detail, tone: n.tone }))}
+  />
 {:else if page === 2}
+  <Sentence
+    size="board-compact"
+    kicker="Routing · the last 7 days"
+    headline={timelineHeadline}
+    detail={ok && !ok.radarConfigured
+      ? 'Incident feeds are not connected. Routing observations remain available separately.'
+      : 'Cloudflare Radar outages, route leaks and possible hijacks. Reports do not prove local impact.'}
+  />
   {#if !ok}
     {@render empty()}
   {:else}
-    {#if !ok.radarConfigured}<p class="warning">Incident feeds are not connected. Routing observations remain available separately.</p>{/if}
     <RoutingTimeline report={ok} now={engine.now} days={timelineDays(engine.now, tz)} />
     {#if slice.pages > 1}
       <div class="paging report-paging">
-        <span>PAGE {slice.page + 1} OF {slice.pages} · {reports.length} reports · changes every 15 seconds</span>
-        <button type="button" class="button" aria-label="Previous report page" onclick={() => engine.turnReport(-1)}>←</button>
-        <button type="button" class="button" aria-label="Next report page" onclick={() => engine.turnReport(1)}>→</button>
+        <span>
+          PAGE {slice.page + 1} OF {slice.pages} · {reports.length} reports · changes every 15 seconds
+        </span>
+        <button
+          type="button"
+          class="page-button"
+          aria-label="Previous report page"
+          onclick={() => engine.turnReport(-1)}
+        >
+          ←
+        </button>
+        <button
+          type="button"
+          class="page-button"
+          aria-label="Next report page"
+          onclick={() => engine.turnReport(1)}
+        >
+          →
+        </button>
       </div>
     {/if}
     <ScrollRegion class="events tv-watch-events" label="Network reports">
       {#each slice.events as event (event.id)}
         <article class="event tv-watch-event">
-          {#if event.relevance}<p class="impact">{impact(event.relevance)}</p>{/if}
-          <span class="state">{event.state}</span>
+          <span class="state">{event.state}{event.relevance ? ` · ${impact(event.relevance)}` : ''}</span>
           <h2>{event.type}</h2>
           <p>{event.description.replace(/AS(\d+)/g, (_: string, asn: string) => asnLabel(ok, asn))}</p>
-          <small class="muted"
-            >{date(event.start)} · {event.asns.map((a: number) => asnLabel(ok, a)).join(', ') || event.countries.join(', ')}{via(event.via)}</small
-          >
+          <small>
+            {date(event.start)} · {event.asns.map((a: number) => asnLabel(ok, a)).join(', ') ||
+              event.countries.join(', ')}{via(event.via)}
+          </small>
         </article>
       {:else}
         {@render empty()}
@@ -240,11 +340,15 @@
     </ScrollRegion>
     {#if showCoverage}
       <div class="coverage tv-watch-coverage">
-        {#each Object.entries(FEEDS) as [kind, label] (kind)}<div><span>{label}</span> <strong>{coverageText(kind)}</strong></div>{/each}
+        {#each Object.entries(FEEDS) as [kind, label] (kind)}<div>
+            <span>{label}</span> <strong>{coverageText(kind)}</strong>
+          </div>{/each}
       </div>
     {/if}
     {#if ok.retired?.length}
-      <p class="muted">{ok.retired.map((a: number) => `AS${a}`).join(' and ')} no longer monitored: the new network has launched.</p>
+      <p class="note">
+        {ok.retired.map((a: number) => `AS${a}`).join(' and ')} no longer monitored: the new network has launched.
+      </p>
     {/if}
   {/if}
   {@render sources()}
@@ -252,39 +356,27 @@
   {#if !launch}
     {@render empty()}
   {:else}
-    <div class="launch">
-      <ol class="steps">
-        {#each launchSteps(ok, launch) as step (step.title)}
-          <li class="step net-step" data-state={step.state}>
-            <i aria-hidden="true">{step.state === 'done' ? '✓' : step.state === 'blocked' ? '!' : '…'}</i>
-            <div><strong>{step.title}</strong><span>{step.detail}</span></div>
-            <b>{step.value}</b>
-          </li>
-        {/each}
-      </ol>
-      <section class="change">
-        <h3>What changes at launch</h3>
-        <div class="sides">
-          <div>
-            <span class="kicker">Today</span>
-            {#each replaced as asn (asn)}<p>{asnLabel(ok, asn)}</p>{/each}
-            <p>{asnLabel(ok, launch.asn)} pending</p>
-          </div>
-          <span class="arrow" aria-hidden="true">→</span>
-          <div>
-            <span class="kicker">After launch</span>
-            <p>{asnLabel(ok, launch.asn)} with upstreams from BGP</p>
-            <p>{replaced.length ? `${replaced.map((a: number) => `AS${a}`).join(' and ')} no longer watched` : 'Nothing retired'}</p>
-          </div>
-        </div>
-        {#if ok.route?.asn}
-          <p class="muted">
-            This display today: {asnLabel(ok, ok.route.asn)}{ok.route.prefix ? ` · ${ok.route.prefix}` : ''}. After launch it should
-            move to the {asnLabel(ok, launch.asn).replace(/^AS\d+ · /, '')} block.
-          </p>
-        {/if}
-      </section>
+    <div class="say">
+      <Sentence
+        kicker={`Launch control · AS${launch.asn}`}
+        headline={launch.launch?.phase === 'live'
+          ? `AS${launch.asn} is live.`
+          : `AS${launch.asn} is not announced yet.`}
+        detail={`${replaced.length ? `Today: ${replaced.map((a: number) => `AS${a}`).join(' and ')}. ` : ''}After launch its upstreams are read from BGP${replaced.length ? ` and ${replaced.map((a: number) => `AS${a}`).join(' and ')} leave the watch` : ''}.`}
+      />
     </div>
+    <ol class="steps net-steps">
+      {#each launchSteps(ok, launch) as step (step.title)}
+        <li class="step net-step" data-state={step.state}>
+          <span class="label">
+            {step.state === 'done' ? '✓' : step.state === 'blocked' ? '!' : '…'}
+            {step.title}
+          </span>
+          <span class="value">{step.value}</span>
+          <span class="note">{step.detail}</span>
+        </li>
+      {/each}
+    </ol>
   {/if}
   {@render sources()}
 {/if}
@@ -292,271 +384,223 @@
 {#snippet empty()}
   {@const [heading, detail] = EMPTY[emptyState] || EMPTY.incomplete}
   <article class="empty tv-watch-empty" data-state={emptyState}>
-    <span class="kicker">UPSTREAMS AND NORTH AMERICA</span>
     <h2>{heading}</h2>
     <p>{detail}</p>
-    <p class="muted">Report coverage is not an uptime test.</p>
+    <p class="note">Report coverage is not an uptime test.</p>
   </article>
 {/snippet}
 
 {#snippet sources()}
   <div class="sources">
-    <a href="https://radar.cloudflare.com/outage-center" target="_blank" rel="noopener noreferrer">Outage Center ↗</a>
-    <a href="https://radar.cloudflare.com/routing/anomalies" target="_blank" rel="noopener noreferrer">Routing anomalies ↗</a>
-    <span class="muted">{ok ? `Last report ${date(ok.checkedAt)} · refreshes every 5 minutes` : 'Refreshes every 5 minutes'}</span>
+    <a href="https://radar.cloudflare.com/outage-center" target="_blank" rel="noopener noreferrer">
+      Outage Center ↗
+    </a>
+    <a href="https://radar.cloudflare.com/routing/anomalies" target="_blank" rel="noopener noreferrer">
+      Routing anomalies ↗
+    </a>
+    <span>
+      {ok ? `Last report ${date(ok.checkedAt)} · refreshes every 5 minutes` : 'Refreshes every 5 minutes'}
+    </span>
   </div>
 {/snippet}
 
 <style>
-  .warning {
-    color: var(--status-degraded);
-    font-weight: var(--weight-medium);
-  }
-  .verdict {
-    display: flex;
-    gap: var(--space-4);
-    align-items: center;
-    padding: var(--space-4) var(--space-5);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-left: 8px solid var(--status-unknown);
-  }
-  .verdict h2 {
-    font-size: var(--text-xl);
-  }
-  .verdict p {
-    color: var(--text-muted);
-  }
-  .mark {
-    display: grid;
-    place-items: center;
-    width: 2.4em;
-    height: 2.4em;
-    border-radius: 50%;
-    background: var(--surface-3);
-    font-weight: var(--weight-bold);
-    font-size: var(--text-lg);
-  }
-  .tone-ok {
-    border-left-color: var(--status-operational);
-  }
-  .tone-watch {
-    border-left-color: var(--status-degraded);
-  }
-  .tone-bad {
-    border-left-color: var(--status-outage);
-  }
-  .tone-wait {
-    border-left-color: var(--status-wait);
-  }
-  .columns {
+  .say {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     min-height: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-4);
   }
-  .group,
-  .note,
-  .event,
-  .empty,
-  .change {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: var(--space-4);
-    min-width: 0;
-  }
-  h3,
-  .kicker {
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    color: var(--accent);
-    text-transform: uppercase;
+  .warning {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
   }
   .foot {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: 4px;
+    font-size: 18px;
+    opacity: 0.8;
   }
+  .foot :global(.version) {
+    font-size: 20px;
+    color: inherit;
+  }
+  /* The route as stops on a line, like the concept: dots joined left to right. */
   .path {
+    flex: 1;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--space-3);
+    align-items: start;
     margin: 0;
     padding: 0;
     list-style: none;
   }
   .hop {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-4);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-top: 6px solid var(--status-unknown);
-    border-radius: var(--radius-lg);
+    gap: 8px;
+    padding-right: 24px;
   }
-  .hop.tone-ok {
-    border-top-color: var(--status-operational);
+  .stop {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #1b1407;
   }
-  .hop.tone-watch {
-    border-top-color: var(--status-degraded);
+  .hop[data-tone='watch'] .stop {
+    background: #8a5d00;
   }
-  .hop.tone-bad {
-    border-top-color: var(--status-outage);
+  .hop[data-tone='bad'] .stop {
+    background: #a63322;
+  }
+  .hop[data-tone='unknown'] .stop {
+    background: transparent;
+    box-shadow: inset 0 0 0 5px #1b1407;
+  }
+  .line {
+    position: absolute;
+    left: 56px;
+    right: 12px;
+    top: 19px;
+    height: 6px;
+    border-radius: 3px;
+    background: #1b1407;
+    opacity: 0.6;
   }
   .hop-title {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-    color: var(--text-muted);
+    font-size: 26px;
+    font-weight: 700;
   }
   .hop-value {
-    font-size: var(--text-2xl);
+    font-size: 40px;
+    letter-spacing: -0.02em;
+  }
+  .hop small,
+  .hop ul {
+    font-size: 20px;
+    opacity: 0.85;
   }
   .hop ul {
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: var(--text-sm);
   }
   .hop li {
     display: flex;
     justify-content: space-between;
-    gap: var(--space-2);
+    gap: 8px;
   }
   .flagged {
-    color: var(--status-degraded);
-  }
-  .hop small {
-    color: var(--text-muted);
-  }
-  .notes {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-  .note {
-    border-left: 6px solid var(--status-unknown);
+    font-weight: 700;
   }
   .paging {
     display: flex;
-    gap: var(--space-2);
+    gap: 10px;
     align-items: center;
-    font-size: var(--text-sm);
-    color: var(--text-muted);
+    font-size: 20px;
   }
-  .events {
+  .page-button {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--on-field-card);
+    font-size: 22px;
+    color: inherit;
+    cursor: pointer;
+  }
+  :global(.events) {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr));
-    gap: var(--space-3);
+    gap: 16px;
     min-height: 0;
     overflow: hidden;
   }
-  .event {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-  .event h2 {
-    font-size: var(--text-lg);
-  }
-  .impact {
-    color: var(--status-degraded);
-    font-size: var(--text-sm);
-  }
-  .state {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-  }
+  .event,
   .empty {
+    background: var(--on-field-card);
+    border-radius: var(--radius-xl);
+    padding: 22px 28px;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 6px;
+  }
+  .event h2,
+  .empty h2 {
+    margin: 0;
+    font-size: 32px;
+  }
+  .event p,
+  .empty p {
+    margin: 0;
+    font-size: 22px;
+  }
+  .state,
+  .event small,
+  .note {
+    font-size: 18px;
+    opacity: 0.8;
   }
   .coverage {
     display: flex;
-    gap: var(--space-5);
+    gap: 32px;
     flex-wrap: wrap;
+    font-size: 20px;
   }
   .coverage span {
-    color: var(--text-muted);
+    opacity: 0.75;
   }
   .sources {
     display: flex;
-    gap: var(--space-4);
+    gap: 24px;
     flex-wrap: wrap;
-    font-size: var(--text-sm);
+    font-size: 18px;
     margin-top: auto;
   }
-  .launch {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: var(--space-4);
+  .sources a {
+    color: inherit;
   }
   .steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
     margin: 0;
     padding: 0;
     list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
   }
   .step {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: var(--space-3);
-    align-items: center;
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-  }
-  .step i {
-    display: grid;
-    place-items: center;
-    width: 2em;
-    height: 2em;
-    border-radius: 50%;
-    font-style: normal;
-    background: var(--surface-3);
-  }
-  .step[data-state='done'] i {
-    background: var(--status-operational);
-    color: var(--bg);
-  }
-  .step[data-state='blocked'] i {
-    background: var(--status-degraded);
-    color: var(--bg);
-  }
-  .step div {
+    background: var(--on-field-card);
+    border-radius: var(--radius-xl);
+    padding: 22px 24px;
     display: flex;
     flex-direction: column;
+    gap: 6px;
   }
-  .step span {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+  .step[data-state='done'] {
+    background: rgb(255 255 255 / 0.85);
   }
-  .sides {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: var(--space-3);
-    align-items: center;
+  .step .label {
+    font-size: 22px;
+    font-weight: 600;
   }
-  .arrow {
-    font-size: var(--text-2xl);
+  .step .value {
+    font-size: 40px;
+    font-weight: 700;
+  }
+  .step .note {
+    font-size: 18px;
   }
   @media (max-width: 1100px) {
-    .columns,
     .path,
-    .launch {
+    .steps {
       grid-template-columns: 1fr;
+    }
+    .line {
+      display: none;
     }
   }
 </style>

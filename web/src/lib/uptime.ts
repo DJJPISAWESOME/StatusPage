@@ -17,7 +17,9 @@ export interface HistoryRow {
 const DAY = 86400000;
 
 /** Milliseconds in each state per service, from the response's totals. */
-export function weekTotals(data: { totals?: { service_id: string; status: State; duration_ms: number }[] }): Totals {
+export function weekTotals(data: {
+  totals?: { service_id: string; status: State; duration_ms: number }[];
+}): Totals {
   const totals: Totals = {};
   for (const row of data.totals || []) (totals[row.service_id] ||= {})[row.status] = row.duration_ms;
   return totals;
@@ -30,7 +32,10 @@ export function weekBar(totals?: Partial<Record<State, number>>): {
 } {
   const sum = totals ? STATES.reduce((total, state) => total + (totals[state] || 0), 0) : 0;
   if (!totals || !sum) return { segments: [], label: '—' };
-  const segments = STATES.filter(s => (totals[s] || 0) > 0).map(state => ({ state, share: (totals[state] || 0) / sum }));
+  const segments = STATES.filter(s => (totals[s] || 0) > 0).map(state => ({
+    state,
+    share: (totals[state] || 0) / sum
+  }));
   const confirmed = sum - (totals.unknown || 0);
   return {
     segments,
@@ -85,7 +90,9 @@ export function dailyUptime(
   { until, timeZone, days = 7, ids = [] }: { until: number; timeZone: string; days?: number; ids?: string[] }
 ): Map<string, DayCell[]> {
   const today = startOfLocalDay(until, timeZone);
-  const starts = Array.from({ length: days }, (_, i) => startOfLocalDay(today - (days - 1 - i) * DAY + DAY / 2, timeZone));
+  const starts = Array.from({ length: days }, (_, i) =>
+    startOfLocalDay(today - (days - 1 - i) * DAY + DAY / 2, timeZone)
+  );
   const windows = starts.map((start, i) => ({ start, end: i + 1 < starts.length ? starts[i + 1] : until }));
   const byService = new Map<string, DayCell[]>();
   const cellsFor = (id: string) => {

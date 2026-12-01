@@ -1,7 +1,6 @@
 // Type declarations for the plain logic modules shared with the current UI in ../public.
 // They are deliberately loose: the data comes from JSON APIs whose shapes live in src/ (Worker),
 // and these modules are covered by their own unit tests in test/.
-/* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
 type Fn = (...args: Any[]) => Any;
 
@@ -45,11 +44,6 @@ declare module '$legacy/board-sound.js' {
   export const SOUND_SCHEDULE: Any;
   export const breakingMode: (now?: number, schedule?: Any) => 'full' | 'silent';
   export const createBreakingGate: (options?: Any) => { pick(stories?: Any[], now?: number): Any };
-}
-declare module '$legacy/board-newscast.js' {
-  export const slotStart: (now: number) => number;
-  export const newscastDue: (news: Any, options?: Any) => Any;
-  export const createNewscastLog: (storage?: Any) => { readonly played: string[]; remember(url: string): void };
 }
 declare module '$legacy/board-alerts.js' {
   export const tones: Record<string, number[]>;

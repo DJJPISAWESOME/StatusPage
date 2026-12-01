@@ -39,7 +39,9 @@
           color: t.muted,
           fontSize: 15,
           formatter: (v: number) =>
-            Math.abs(v - now) < 3600000 ? 'Now' : days[Math.max(0, Math.min(6, Math.floor((v - from) / 86400000)))]
+            Math.abs(v - now) < 3600000
+              ? 'Now'
+              : days[Math.max(0, Math.min(6, Math.floor((v - from) / 86400000)))]
         },
         splitLine: { show: true, lineStyle: { color: t.grid } }
       },
@@ -65,7 +67,11 @@
           data: items,
           renderItem: (
             params: Json,
-            api: { value: (i: number) => number; coord: (v: number[]) => number[]; size: (v: number[]) => number[] }
+            api: {
+              value: (i: number) => number;
+              coord: (v: number[]) => number[];
+              size: (v: number[]) => number[];
+            }
           ) => {
             const item = items[params.dataIndex];
             const start = api.coord([api.value(1), api.value(0)]);
@@ -75,13 +81,26 @@
             if (item.kind === 'bar')
               return {
                 type: 'rect',
-                shape: { x: start[0], y: start[1] - height / 2, width: Math.max(4, end[0] - start[0]), height, r: 4 },
+                shape: {
+                  x: start[0],
+                  y: start[1] - height / 2,
+                  width: Math.max(4, end[0] - start[0]),
+                  height,
+                  r: 4
+                },
                 style: { fill: color }
               };
             const r = height / 2;
             return {
               type: 'polygon',
-              shape: { points: [[start[0], start[1] - r], [start[0] + r, start[1]], [start[0], start[1] + r], [start[0] - r, start[1]]] },
+              shape: {
+                points: [
+                  [start[0], start[1] - r],
+                  [start[0] + r, start[1]],
+                  [start[0], start[1] + r],
+                  [start[0] - r, start[1]]
+                ]
+              },
               style: { fill: color, stroke: t.text, lineWidth: 1 }
             };
           }
@@ -93,7 +112,18 @@
           renderItem: (params: Json, api: { coord: (v: number[]) => number[] }) => {
             const note = notes[params.dataIndex];
             const [x, y] = api.coord([from + WINDOW / 2, note.y]);
-            return { type: 'text', style: { text: note.text, x, y, fill: t.faint, fontSize: 15, align: 'center', verticalAlign: 'middle' } };
+            return {
+              type: 'text',
+              style: {
+                text: note.text,
+                x,
+                y,
+                fill: t.faint,
+                fontSize: 15,
+                align: 'center',
+                verticalAlign: 'middle'
+              }
+            };
           }
         }
       ]
@@ -105,11 +135,19 @@
   <ul class="sr-only">
     {#each lanes as lane (lane.title)}
       <li class="net-lane" class:net-lane-pending={lane.pending}>
-        {lane.title} · {lane.detail}: {lane.pending ? 'Not yet announced' : lane.items.length ? lane.items.map((i: Json) => i.label).join('; ') : 'No reports'}
+        {lane.title} · {lane.detail}: {lane.pending
+          ? 'Not yet announced'
+          : lane.items.length
+            ? lane.items.map((i: Json) => i.label).join('; ')
+            : 'No reports'}
       </li>
     {/each}
   </ul>
-  <Chart {option} height={`${lanes.length * 64 + 44}px`} label="Routing events in the last 7 days by network. Each lane is listed in text." />
+  <Chart
+    {option}
+    height={`${lanes.length * 64 + 44}px`}
+    label="Routing events in the last 7 days by network. Each lane is listed in text."
+  />
   <p class="legend">
     <span><i class="bar"></i>Outage</span>
     <span><i class="mark"></i>Route leak or possible hijack</span>

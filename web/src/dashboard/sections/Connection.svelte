@@ -39,12 +39,16 @@
           <ListRow {label} value={value || 'Not available locally'} />
         {/each}
       {:else}
-        <p class="muted">{signal.connection.failed ? 'Connection information unavailable.' : 'Loading edge information…'}</p>
+        <p class="muted">
+          {signal.connection.failed ? 'Connection information unavailable.' : 'Loading edge information…'}
+        </p>
       {/if}
     </div>
     {#snippet footer()}
       <span id="latency-result" role="status">{result}</span>
-      <button id="test-connection" class="button" type="button" disabled={busy} onclick={check}>Run check ↗</button>
+      <button id="test-connection" class="button" type="button" disabled={busy} onclick={check}>
+        Run check ↗
+      </button>
     {/snippet}
   </Panel>
   <Panel id="activity" eyebrow="RECENT CHANGES" title="The latest signals.">
@@ -57,7 +61,9 @@
       />
     {:else}
       <p class="muted">
-        {signal.status.raw ? 'No changes recorded yet. New status changes will appear here.' : 'Changes appear after the first status check.'}
+        {signal.status.raw
+          ? 'No changes recorded yet. New status changes will appear here.'
+          : 'Changes appear after the first status check.'}
       </p>
     {/each}
   </Panel>

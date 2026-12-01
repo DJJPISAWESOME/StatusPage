@@ -53,7 +53,9 @@
   <div class="train-egg" class:still aria-hidden="true">
     <div class="train" bind:this={train}>
       <div class="loco">
-        <div class="steam">{#each [0, 1, 2, 3] as i (i)}<i style:--i={i}></i>{/each}</div>
+        <div class="steam">
+          {#each [0, 1, 2, 3] as i (i)}<i style:--i={i}></i>{/each}
+        </div>
         <svg viewBox="0 0 150 76" class="engine">
           <rect x="10" y="40" width="122" height="16" rx="3" class="frame" />
           <rect x="34" y="22" width="76" height="22" rx="11" class="boiler" />

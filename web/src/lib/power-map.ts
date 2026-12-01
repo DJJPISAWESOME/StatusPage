@@ -36,6 +36,13 @@ export function markers(
   return locations.flatMap(point => {
     const [x, y] = project(point.latitude, point.longitude);
     if (x < left || x > left + WIDTH || y < top || y > top + HEIGHT) return [];
-    return [{ left: ((x - left) / WIDTH) * 100, top: ((y - top) / HEIGHT) * 100, count: point.count, town: point.town }];
+    return [
+      {
+        left: ((x - left) / WIDTH) * 100,
+        top: ((y - top) / HEIGHT) * 100,
+        count: point.count,
+        town: point.town
+      }
+    ];
   });
 }

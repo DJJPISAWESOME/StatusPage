@@ -38,9 +38,13 @@ export function tickerItems(news: Json, closings: Json, services: Json[], kev: J
   const exploited = kevItems(kev, 3).filter(item => item.ours);
   if (exploited.length) {
     items.push({ label: true, urgent: true, text: 'EXPLOITED · SOFTWARE YOU RUN' });
-    for (const item of exploited) items.push({ text: `${item.vendor} ${item.product} · ${item.cveID}${item.dueDate ? ` · patch by ${item.dueDate}` : ''}` });
+    for (const item of exploited)
+      items.push({
+        text: `${item.vendor} ${item.product} · ${item.cveID}${item.dueDate ? ` · patch by ${item.dueDate}` : ''}`
+      });
   }
-  const vendors = vendorGroups(ok, 1).filter(group => group.items[0].url !== urgent?.url);
+  const notUrgent = (item: Json) => !urgent || item.url !== urgent.url;
+  const vendors = vendorGroups(ok, 1).filter(group => notUrgent(group.items[0]));
   items.push({ label: true, text: 'VENDOR NEWS' });
   if (!vendors.length && !urgent) {
     items.push({ text: news?.error ? 'headlines unavailable right now' : 'loading headlines…' });
@@ -51,7 +55,7 @@ export function tickerItems(news: Json, closings: Json, services: Json[], kev: J
     ['NATIONAL', ok?.national],
     ['RHODE ISLAND', ok?.local]
   ] as const) {
-    const top = ((list || []) as Json[]).filter(item => item.url !== urgent?.url).slice(0, 2);
+    const top = ((list || []) as Json[]).filter(notUrgent).slice(0, 2);
     if (top.length) {
       items.push({ label: true, text: label });
       for (const item of top) items.push({ text: item.title });

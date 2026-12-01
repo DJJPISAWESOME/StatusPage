@@ -37,15 +37,25 @@
   const delta = $derived(forecast ? disagreement(forecast.models) : null);
   const time = (s: unknown) =>
     Number.isFinite(s)
-      ? new Date((s as number) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })
+      ? new Date((s as number) * 1000).toLocaleTimeString([], {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: tz
+        })
       : '—';
 
-  function runInfo(model: { name: string; available: boolean; fetchedAt?: string; metadata?: Record<string, unknown> }) {
+  function runInfo(model: {
+    name: string;
+    available: boolean;
+    fetchedAt?: string;
+    metadata?: Record<string, unknown>;
+  }) {
     const m = model.metadata;
     const initialized = Number(m?.last_run_initialisation_time),
       available = Number(m?.last_run_availability_time),
       interval = Number(m?.update_interval_seconds);
-    const overdue = Number.isFinite(available) && interval > 0 && Date.now() / 1000 - available > interval * 2 + 1200;
+    const overdue =
+      Number.isFinite(available) && interval > 0 && Date.now() / 1000 - available > interval * 2 + 1200;
     return `${model.name}: ${model.available ? 'available' : 'unavailable'} · fetched ${stamp(model.fetchedAt)} · latest provider run ${Number.isFinite(initialized) && initialized > 0 ? stamp(initialized * 1000) : 'unavailable'}${overdue ? ' · provider update overdue' : ''}`;
   }
 </script>
@@ -66,7 +76,11 @@
       <p class="fine">Next 48 hours · °F · local forecast time</p>
       <div id="forecast-chart">
         {#if !forecast}
-          <p class="muted">{weather.phase === 'error' ? 'Forecast unavailable. Retry by selecting your location.' : 'Waiting for model forecasts…'}</p>
+          <p class="muted">
+            {weather.phase === 'error'
+              ? 'Forecast unavailable. Retry by selecting your location.'
+              : 'Waiting for model forecasts…'}
+          </p>
         {:else if !hasValues(series)}
           <p class="muted">AI model forecasts are unavailable. No synthetic forecast is displayed.</p>
         {:else}
@@ -76,18 +90,31 @@
       {#if forecast}
         <div class="notes">
           {#each series as m (m.name)}
-            <p><strong>{m.name}</strong> {m.available ? `· ${m.kind} · fetched ${age(m.fetchedAt)}` : '· unavailable'}</p>
+            <p>
+              <strong>{m.name}</strong>
+              {m.available ? `· ${m.kind} · fetched ${age(m.fetchedAt)}` : '· unavailable'}
+            </p>
           {/each}
         </div>
         <details>
           <summary>View forecast values</summary>
           <ScrollRegion id="forecast-table" label="Forecast values table">
             <table>
-              <thead><tr><th>Local time</th>{#each series as m (m.name)}<th>{m.name}</th>{/each}</tr></thead>
+              <thead>
+                <tr>
+                  <th>Local time</th>{#each series as m (m.name)}<th>{m.name}</th>{/each}
+                </tr>
+              </thead>
               <tbody>
                 {#each rows as row (row.t)}
                   <tr>
-                    <th>{new Date(row.t * 1000).toLocaleString([], { weekday: 'short', hour: 'numeric', timeZone: tz })}</th>
+                    <th>
+                      {new Date(row.t * 1000).toLocaleString([], {
+                        weekday: 'short',
+                        hour: 'numeric',
+                        timeZone: tz
+                      })}
+                    </th>
                     {#each row.values as v, i (i)}<td>{num(v, '°F')}</td>{/each}
                   </tr>
                 {/each}
@@ -99,26 +126,48 @@
       <p class="fine">
         Independent model predictions, not a confidence interval. Hourly values may be interpolated.
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> ·
-        <a href="https://www.ecmwf.int/en/forecasts/dataset/aifs-machine-learning-data" target="_blank" rel="noopener noreferrer">ECMWF</a>
-        ·
-        <a href="https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php" target="_blank" rel="noopener noreferrer"
-          >NOAA</a
+        <a
+          href="https://www.ecmwf.int/en/forecasts/dataset/aifs-machine-learning-data"
+          target="_blank"
+          rel="noopener noreferrer"
         >
-        · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+          ECMWF
+        </a>
+        ·
+        <a
+          href="https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          NOAA
+        </a>
+        ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
+          CC BY 4.0
+        </a>
       </p>
     </Panel>
     <Panel title="The next few days" level={3}>
       <div id="daily-forecast" class="days">
         {#each ((daily?.time || []) as number[]).slice(0, 7) as day, i (day)}
           <div class="daily-row">
-            <span>{i === 0 ? 'Today' : new Date(day * 1000).toLocaleDateString([], { weekday: 'short', timeZone: tz })}</span>
+            <span>
+              {i === 0
+                ? 'Today'
+                : new Date(day * 1000).toLocaleDateString([], { weekday: 'short', timeZone: tz })}
+            </span>
             <WeatherIcon code={daily.weather_code?.[i]} size={32} />
             <span class="fine">{weatherInfo(daily.weather_code?.[i]).label}</span>
             <span>{num(daily.precipitation_probability_max?.[i], '% rain')}</span>
-            <span><strong>{num(daily.temperature_2m_max?.[i], '°')}</strong> <small>{num(daily.temperature_2m_min?.[i], '°')}</small></span>
+            <span>
+              <strong>{num(daily.temperature_2m_max?.[i], '°')}</strong>
+              <small>{num(daily.temperature_2m_min?.[i], '°')}</small>
+            </span>
           </div>
         {:else}
-          <p class="muted">{forecast || weather.phase === 'error' ? 'Daily forecast unavailable.' : 'Loading outlook…'}</p>
+          <p class="muted">
+            {forecast || weather.phase === 'error' ? 'Daily forecast unavailable.' : 'Loading outlook…'}
+          </p>
         {/each}
       </div>
       <p class="fine">Local best-match forecast. Separate from the AI comparison.</p>
@@ -130,7 +179,9 @@
         {#if next12.length}
           <ScrollRegion label="Hourly weather table">
             <table>
-              <thead><tr><th>Local time</th><th>Rain chance</th><th>Precipitation</th><th>Gusts</th></tr></thead>
+              <thead>
+                <tr><th>Local time</th><th>Rain chance</th><th>Precipitation</th><th>Gusts</th></tr>
+              </thead>
               <tbody>
                 {#each next12 as [t, i] (t)}
                   <tr>
@@ -151,8 +202,8 @@
         </p>
         {#each forecast.models || [] as model (model.name)}<p class="fine">{runInfo(model)}</p>{/each}
         <p class="fine">
-          Run metadata is eventually consistent and does not identify every point in a seamless forecast. Hourly values may be
-          interpolated.
+          Run metadata is eventually consistent and does not identify every point in a seamless forecast.
+          Hourly values may be interpolated.
         </p>
       </Panel>
       <Panel id="sky-panel" eyebrow="SKY & AIR" title="Sun, UV and rain" level={3}>

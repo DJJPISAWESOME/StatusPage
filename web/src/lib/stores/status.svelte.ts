@@ -44,9 +44,7 @@ export class StatusStore {
   );
   /** Every service for the Board: scoped where the viewer chose components, never hidden. */
   boardServices = $derived<Service[]>(
-    (this.raw?.services || []).map(
-      (s: Service) => this.services.find(scoped => scoped.id === s.id) || s
-    )
+    (this.raw?.services || []).map((s: Service) => this.services.find(scoped => scoped.id === s.id) || s)
   );
   counts = $derived.by(() => {
     const count = (key: string) => this.services.filter(s => effective(s, this.now) === key).length;
@@ -84,10 +82,16 @@ export class StatusStore {
 
   connect(): void {
     const open = this.#socket?.readyState;
-    if ((document.hidden && !this.backgroundAlerts()) || open === WebSocket.OPEN || open === WebSocket.CONNECTING)
+    if (
+      (document.hidden && !this.backgroundAlerts()) ||
+      open === WebSocket.OPEN ||
+      open === WebSocket.CONNECTING
+    )
       return;
     clearTimeout(this.#reconnect);
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/live`);
+    const socket = new WebSocket(
+      `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/live`
+    );
     this.#socket = socket;
     socket.addEventListener('open', () => {
       this.#attempts = 0;

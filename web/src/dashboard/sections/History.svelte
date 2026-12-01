@@ -70,30 +70,44 @@
 
 <Panel id="incident-history" title="Observation history">
   <p class="fine">
-    Provider-wide observations, independent of component preferences. Unknown periods are not uptime. Export includes the loaded
-    rows.
+    Provider-wide observations, independent of component preferences. Unknown periods are not uptime. Export
+    includes the loaded rows.
   </p>
   <div class="controls">
-    <label>Provider
+    <label>
+      Provider
       <select id="history-service" bind:value={service} onchange={() => load()}>
         <option value="">All providers</option>
         {#each providers as [id, label] (id)}<option value={id}>{label}</option>{/each}
       </select>
     </label>
-    <label>Period
+    <label>
+      Period
       <select bind:value={days} onchange={() => load()}>
-        <option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option>
+        <option value="1">24 hours</option><option value="7">7 days</option><option value="30">
+          30 days
+        </option>
       </select>
     </label>
-    <label>State
+    <label>
+      State
       <select id="history-state" bind:value={stateFilter} onchange={() => load()}>
-        <option value="">All states</option><option value="operational">Operational</option><option value="degraded">Degraded</option
-        ><option value="outage">Outage</option><option value="maintenance">Maintenance</option><option value="unknown">Unknown</option>
+        <option value="">All states</option><option value="operational">Operational</option><option
+          value="degraded"
+        >
+          Degraded
+        </option><option value="outage">Outage</option><option value="maintenance">Maintenance</option><option
+          value="unknown"
+        >
+          Unknown
+        </option>
       </select>
     </label>
   </div>
   <div class="actions">
-    <button id="history-refresh" class="button" type="button" onclick={refresh}>Load / refresh history</button>
+    <button id="history-refresh" class="button" type="button" onclick={refresh}>
+      Load / refresh history
+    </button>
     <button id="history-export" class="button" type="button" onclick={exportCsv}>Export loaded CSV</button>
   </div>
   <p id="history-message" class="fine" role="status">{message}</p>
@@ -107,7 +121,13 @@
               <td>{name(r.service_id)}</td>
               <td>{r.status}</td>
               <td>{stamp(r.start_ms)}</td>
-              <td>{num(Math.max(0, r.effectiveEndMs - Math.max(r.start_ms, data?.since ?? 0)) / 60000, ' min', 1)}{r.ongoing ? ' · ongoing' : ''}</td>
+              <td>
+                {num(
+                  Math.max(0, r.effectiveEndMs - Math.max(r.start_ms, data?.since ?? 0)) / 60000,
+                  ' min',
+                  1
+                )}{r.ongoing ? ' · ongoing' : ''}
+              </td>
               <td>{String(r.reason).replaceAll('_', ' ')}</td>
             </tr>
           {/each}
@@ -115,7 +135,9 @@
       </table>
     </ScrollRegion>
   {/if}
-  {#if data?.nextCursor}<button id="history-more" class="button" type="button" onclick={() => load(true)}>Load more</button>{/if}
+  {#if data?.nextCursor}<button id="history-more" class="button" type="button" onclick={() => load(true)}>
+      Load more
+    </button>{/if}
 </Panel>
 
 <style>

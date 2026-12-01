@@ -30,7 +30,9 @@
     <header class="panel-head">
       <div>
         {#if eyebrow}<span class="eyebrow">{eyebrow}</span>{/if}
-        {#if title}<svelte:element this={`h${level}`} id={headingId} class="panel-title">{title}</svelte:element>{/if}
+        {#if title}<svelte:element this={`h${level}`} id={headingId} class="panel-title">
+            {title}
+          </svelte:element>{/if}
       </div>
       {@render badge?.()}
     </header>
@@ -42,8 +44,8 @@
 <style>
   .panel {
     background: var(--surface);
-    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
+    box-shadow: var(--elevation-1);
     padding: var(--space-5);
     display: flex;
     flex-direction: column;
@@ -59,8 +61,7 @@
   .eyebrow {
     display: block;
     font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    color: var(--accent);
+    color: var(--text-muted);
     font-weight: var(--weight-medium);
   }
   .panel-title {

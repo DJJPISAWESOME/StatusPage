@@ -47,14 +47,17 @@ test('network alert: three minutes of a bad verdict sounds once, and recovery on
   await advance(page, 61_000);
   const alert = page.locator('.tv-notice').filter({ hasText: 'NETWORK ALERT' });
   await expect(alert).toContainText('Problem with our networks');
-  await expect.poll(() => spoken(page)).toMatch(/Network alert\. Problem with our networks\. .*For 3 minutes\./);
+  await expect
+    .poll(() => spoken(page))
+    .toMatch(/Network alert\. Problem with our networks\. .*For 3 minutes\./);
   // Still bad a few minutes later: no repeat.
   await page.getByRole('button', { name: 'Dismiss network alert', exact: true }).click();
   await advance(page, 60_000);
   expect((await spoken(page)).match(/Network alert/g)).toHaveLength(1);
   // The next report (every 5 minutes) is healthy again: one recovery announcement.
   down = false;
-  for (let i = 0; i < 40 && !(await spoken(page)).includes('Network recovered'); i++) await advance(page, 10_000);
+  for (let i = 0; i < 40 && !(await spoken(page)).includes('Network recovered'); i++)
+    await advance(page, 10_000);
   await expect(page.locator('.tv-notice').filter({ hasText: 'Network recovered' })).toBeVisible();
   await expect.poll(() => spoken(page)).toMatch(/Network recovered after \d+ minutes\./);
   expect((await spoken(page)).match(/Network recovered/g)).toHaveLength(1);
@@ -78,6 +81,8 @@ test('a network launch is announced once', async ({ page }) => {
   await page.getByRole('button', { name: 'Dismiss closings', exact: true }).click();
   launched = true;
   await advance(page, 5 * 60_000 + 1000);
-  await expect(page.locator('.tv-notice').filter({ hasText: 'NETWORK LAUNCH' })).toContainText('AS402280 is live');
+  await expect(page.locator('.tv-notice').filter({ hasText: 'NETWORK LAUNCH' })).toContainText(
+    'AS402280 is live'
+  );
   await expect.poll(() => spoken(page)).toContain('Network launch. A S 402280 is now announced');
 });

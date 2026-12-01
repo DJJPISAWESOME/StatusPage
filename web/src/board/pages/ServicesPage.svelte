@@ -1,538 +1,252 @@
 <!--
-  Services: the verdict, the 32 services as a layer stack (where trouble sits, not proven
-  cause) with 7-day bars, the spotlight on one issue at a time with the queue of the others, and
-  context below: coming maintenance, failed checks, problems resolved this week, notices abroad.
+  Services. The overview says how everything is in one sentence ("Google Workspace is down.")
+  with cards for the rest of the day: schools, weather, the network and security. Then one page
+  per issue: what is wrong, since when, what it affects and its possible cause. The queue of
+  issues sits under the sentence; the 7-day Uptime page follows.
 -->
 <script lang="ts">
-  import { servicesByLayer, layerOf, ago, until, elapsed, issuePages } from '$legacy/board-services.js';
-  import { boardStatus } from '$legacy/board-status.js';
-  import { WARREN } from '$legacy/board-weather.js';
+  import { layerOf, ago, elapsed } from '$legacy/board-services.js';
+  import { closingsSummary } from '$legacy/closings.js';
+  import { localConditions } from '$legacy/board-weather.js';
+  import { weatherInfo } from '$legacy/weather-icons.js';
+  import type { Row } from '$legacy/network-board.js';
   import { useSignal } from '$lib/signal.svelte';
-  import { LABELS, STATUS_ICON, sentence } from '$lib/format';
-  import { weekBar, resolvedThisWeek, roughDuration } from '$lib/uptime';
-  import { causesOf, causeText } from '$lib/causes';
+  import { useFrame } from '$lib/board/frame.svelte';
+  import { LABELS, sentence as capital } from '$lib/format';
+  import { servicesSentence, issueSentence } from '$lib/sentences/services';
+  import { kevItems } from '$lib/news';
+  import { causesOf } from '$lib/causes';
   import type { BoardEngine } from '$lib/board/engine.svelte';
+  import type { Card } from '$lib/sentences/types';
   import type { Json } from '$lib/api';
-  import PageHeader from '../../components/PageHeader.svelte';
+  import Sentence from '../../components/Sentence.svelte';
+  import Cards from '../../components/Cards.svelte';
   import StatusDot from '../../components/StatusDot.svelte';
 
-  let { engine, services, summary }: { engine: BoardEngine; services: Json[]; summary: Json } = $props();
-  const { week } = useSignal();
-  const pages = $derived(issuePages(summary.issues, 1));
-  const focus = $derived(pages[engine.servicePage]?.[0] || null);
-  const issueOf = $derived(new Map(summary.issues.map((issue: Json) => [issue.service.id, issue])));
-  const freshest = $derived.by(() => {
-    const checked = services.map(s => Date.parse(s.lastSuccessAt)).filter(Number.isFinite);
-    return checked.length ? new Date(Math.max(...checked)).toISOString() : null;
-  });
-  const layers = $derived(
-    servicesByLayer(services).map(({ layer, services: members }) => {
-      const affected = members.filter(s => issueOf.has(s.id));
-      const unknown = members.filter(s => boardStatus(s) === 'unknown');
-      const worst = ['outage', 'degraded', 'maintenance'].find(state =>
-        affected.some(s => (issueOf.get(s.id) as Json).state === state)
-      );
-      const lead = (s: Json) => {
-        const issue = issueOf.get(s.id) as Json,
-          incident = (s.incidents || []).find((i: Json) => i.impact === issue.state) || s.incidents?.[0];
-        return `${s.name}: ${incident?.title || LABELS[issue.state]}`;
-      };
-      return {
-        layer,
-        members,
-        worst,
-        why: affected.length
-          ? affected.map(lead).join(' · ')
-          : unknown.length
-            ? `${unknown.map(s => s.name).join(', ')} unconfirmed · others operational`
-            : `All ${members.length} operational`,
-        tone: affected.length ? 'hot' : unknown.length ? 'unknown' : 'ok'
-      };
-    })
+  let {
+    engine,
+    summary,
+    groups,
+    verdict
+  }: {
+    engine: BoardEngine;
+    summary: Json;
+    groups: { title: string; rows: Row[] }[];
+    verdict: { tone: string; title: string; detail: string };
+  } = $props();
+  const signal = useSignal();
+  const frame = useFrame();
+  const issues: Json[] = $derived(summary.issues);
+  const index = $derived(engine.servicePage - 1);
+  const focus = $derived(index >= 0 ? issues[index] : null);
+  const said = $derived(
+    focus
+      ? issueSentence(focus, index, issues.length, layerOf(focus.service).name)
+      : servicesSentence(summary)
   );
-  const spot = $derived.by(() => {
-    if (!focus) return null;
-    const { service, state } = focus,
-      incidents: Json[] = service.incidents || [];
-    const lead = incidents.find(i => i.impact === state) || incidents.find(i => i.impact !== 'operational') || incidents[0];
+  $effect(() => frame.set(said.field));
+
+  const overviewCards = $derived.by((): Card[] => {
+    const cards: Card[] = [];
+    cards.push({
+      label: 'Services',
+      value: `${summary.counts.operational} of ${summary.total} working`,
+      note: summary.counts.unknown ? `${summary.counts.unknown} can’t be confirmed` : 'For US users'
+    });
+    const shut = closingsSummary(signal.closings.data);
+    const home = shut?.home?.[0];
+    cards.push({
+      label: 'Schools',
+      value: home ? home.status : shut ? 'Open as usual' : '—',
+      note: shut?.count
+        ? `${shut.count} closings and delays statewide`
+        : shut
+          ? 'No closings reported'
+          : 'Closings unavailable'
+    });
+    const now = localConditions(signal.boardWeather.forecast?.conditions).current;
+    cards.push({
+      label: 'Warren',
+      value: Number.isFinite(now.temperature_2m)
+        ? `${Math.round(now.temperature_2m)}° ${weatherInfo(now.weather_code).label.toLowerCase()}`
+        : '—',
+      note: signal.boardWeather.forecast?.alerts?.items?.[0]?.event || 'No weather alerts'
+    });
+    const latency = groups[0]?.rows.find(r => r.label === 'Latency to Signal');
+    cards.push({
+      label: 'Network',
+      value: latency && latency.value !== '—' ? latency.value : '—',
+      note: verdict.title,
+      tone: verdict.tone
+    });
+    const patch = kevItems(signal.kev.data, 10).filter(i => i.ours);
+    cards.push({
+      label: 'Security',
+      value: patch.length ? `${patch.length} to patch` : signal.kev.data?.available ? 'Nothing urgent' : '—',
+      note: patch.length
+        ? [...new Set(patch.map(i => i.product || i.vendor))].slice(0, 2).join(', ')
+        : 'CISA exploited-flaw catalog'
+    });
+    return cards;
+  });
+
+  const issueCards = $derived.by((): Card[] => {
+    if (!focus) return [];
+    const { service, state } = focus;
+    const incidents: Json[] = service.incidents || [];
+    const lead =
+      incidents.find(i => i.impact === state) ||
+      incidents.find(i => i.impact !== 'operational') ||
+      incidents[0];
     const affected: string[] = (service.affected || []).map((c: Json) => c.name);
     const parts: string[] = lead?.components?.length ? lead.components : affected;
-    const total = lead?.componentCount || service.affectedCount || parts.length;
-    const facts = [
-      [lead?.kind === 'maintenance' ? 'Window' : 'Open for', lead?.startedAt ? elapsed(lead.startedAt) : null],
-      ['Stage', sentence(lead?.status)],
-      [
-        'Affects',
-        parts.length
-          ? `${parts.slice(0, 3).join(', ')}${total > Math.min(3, parts.length) ? ` +${total - Math.min(3, parts.length)}` : ''}`
-          : null
-      ],
-      ['Updated', lead?.updatedAt ? ago(lead.updatedAt) : service.lastSuccessAt ? `checked ${ago(service.lastSuccessAt)}` : null],
-      ['Check', service.held ? `failed · status from ${ago(service.lastSuccessAt)}` : null]
-    ].filter(([, v]) => v) as [string, string][];
-    return {
-      service,
-      state,
-      layer: layerOf(service).name,
-      title:
-        lead?.title ||
-        (affected.length
-          ? `${affected.slice(0, 3).join(', ')} ${state === 'maintenance' ? 'in maintenance' : 'affected'}`
-          : `${LABELS[state]} reported by the provider`),
-      body:
-        lead?.body ||
-        (lead
-          ? ''
-          : affected.length
-            ? `The provider marks ${affected.join(', ')} as ${LABELS[state].toLowerCase()} but has not posted an incident.`
-            : 'The provider has not posted details yet.'),
-      facts,
-      causes: causesOf(service)
-    };
+    const cards: Card[] = [
+      {
+        label: lead?.kind === 'maintenance' ? 'Window' : 'Open for',
+        value: lead?.startedAt ? elapsed(lead.startedAt) || '—' : '—',
+        note: LABELS[state]
+      },
+      {
+        label: 'Stage',
+        value: capital(lead?.status) || '—',
+        note: lead?.updatedAt ? `Updated ${ago(lead.updatedAt)}` : ''
+      },
+      {
+        label: 'Affects',
+        value: parts.length ? parts.slice(0, 2).join(', ') : 'Not stated',
+        note: parts.length > 2 ? `+${parts.length - 2} more` : ''
+      }
+    ];
+    const cause = causesOf(service)[0];
+    if (cause)
+      cards.push({ label: 'Possible cause', value: cause.provider, note: cause.title, tone: 'attention' });
+    if (service.held)
+      cards.push({ label: 'Last check', value: 'Failed', note: `Status from ${ago(service.lastSuccessAt)}` });
+    return cards;
   });
-  const more = (count: number, shown: number) => (count > shown ? `+${count - shown} more` : '');
-  const notes = $derived.by(() => {
-    const boxes: { title: string; tone: string; rows: [string, string][]; more: string }[] = [];
-    if (summary.upcoming.length)
-      boxes.push({
-        title: 'Coming up',
-        tone: 'maintenance',
-        rows: summary.upcoming
-          .slice(0, 2)
-          .map(({ service, item }: Json) => [
-            service.name,
-            `${item.title} · ${until(item.scheduledFor || item.startedAt, Date.now(), WARREN.timezone) || 'time not given'}`
-          ]),
-        more: more(summary.upcoming.length, 2)
-      });
-    if (summary.unconfirmed.length)
-      boxes.push({
-        title: `Can't confirm · ${summary.unconfirmed.length}`,
-        tone: 'unknown',
-        rows: summary.unconfirmed
-          .slice(0, 2)
-          .map(({ service }: Json) => [
-            service.name,
-            `${service.error || 'Last check is too old to trust.'}${service.lastSuccessAt ? ` Last confirmed ${ago(service.lastSuccessAt)}.` : ''}`
-          ]),
-        more: more(summary.unconfirmed.length, 2)
-      });
-    const resolved = resolvedThisWeek(services, week.totals, s => boardStatus(s));
-    if (resolved.length)
-      boxes.push({
-        title: 'Resolved this week',
-        tone: 'resolved',
-        rows: resolved.slice(0, 2).map(({ service, state, ms }) => [service.name, `${LABELS[state]} ${roughDuration(ms)}`]),
-        more: more(resolved.length, 2)
-      });
-    if (summary.notices.length)
-      boxes.push({
-        title: 'Outside the US · not counted',
-        tone: 'abroad',
-        rows: summary.notices.slice(0, 2).map(({ service, item }: Json) => [service.name, item.title]),
-        more: more(summary.notices.length, 2)
-      });
-    if (!boxes.length)
-      boxes.push({
-        title: 'All quiet',
-        tone: 'resolved',
-        rows: [['Nothing scheduled', 'No maintenance, notices or failed checks right now.']],
-        more: ''
-      });
-    return boxes;
-  });
-  const blind = $derived(services.length > 0 && summary.counts.unknown === services.length);
 </script>
 
 <div class="services">
-  <PageHeader
-    title={summary.verdict.title}
-    subtitle={[summary.verdict.detail, freshest ? `checked ${ago(freshest)}` : null].filter(Boolean).join(' · ')}
-    tone={summary.verdict.tone}
-    icon={STATUS_ICON[summary.verdict.tone] || '?'}
-  >
-    {#if pages.length > 1}
-      <div class="paging">
-        <button type="button" class="button" aria-label="Previous issue" onclick={() => engine.turnService(-1)}>←</button>
-        <button type="button" class="button" aria-label="Next issue" onclick={() => engine.turnService(1)}>→</button>
-      </div>
+  <div class="say">
+    <Sentence kicker={said.kicker} headline={said.headline} detail={said.detail} />
+    {#if focus && focus.service.incidents?.[0]?.body}
+      <blockquote class="quote">
+        {focus.service.incidents.find((i: Json) => i.impact === focus.state)?.body ||
+          focus.service.incidents[0].body}
+      </blockquote>
     {/if}
-  </PageHeader>
-
-  <section class="stack" aria-label="Services by layer">
-    {#each layers as row (row.layer.id)}
-      <section class="layer tone-{row.tone} s-{row.worst || 'none'}" data-layer={row.layer.id}>
-        <header>
-          <h2>{row.layer.name}</h2>
-          <small>{row.layer.detail}</small>
-        </header>
-        <ul class="chips">
-          {#each row.members as service (service.id)}
-            {@const state = boardStatus(service)}
-            {@const history = weekBar(week.totals?.[service.id])}
-            <li
-              class="chip tv-tile s-{state}"
-              class:spot={service.id === focus?.service.id}
-              title={`${LABELS[state]} · 7 days ${history.label}${service.incidents?.[0]?.title ? ` · ${service.incidents[0].title}` : ''}`}
-            >
-              <StatusDot {state} glyph />
-              <span class="name tv-tile-name">{service.name}</span>
-              <span class="week" aria-hidden="true"
-                >{#each history.segments as seg (seg.state)}<i class="w-{seg.state}" style:width={`${seg.share * 100}%`}></i>{/each}</span
-              >
-            </li>
-          {/each}
-        </ul>
-        <p class="why">{row.why}</p>
-      </section>
-    {/each}
-    <p class="foot">
-      Layers show where trouble sits, not proven cause. {week.totals
-        ? 'Bars under each name: the last 7 days.'
-        : 'Loading 7-day history…'}
-    </p>
-  </section>
-
-  <section class="spotlight" aria-label="Issue in focus">
-    {#if spot}
-      <article class="focus tv-issue s-{spot.state}">
-        <header>
-          <strong class="service tv-issue-service">{spot.service.name}</strong>
-          <span class="state">{LABELS[spot.state]}</span>
-        </header>
-        <p class="layer-name">{spot.layer} layer</p>
-        {#each spot.causes as cause, i (i)}<p class="cause">{causeText(cause)}</p>{/each}
-        <h3>{spot.title}</h3>
-        {#if spot.body}<blockquote>{spot.body}</blockquote>{/if}
-        <dl>
-          {#each spot.facts as [label, value] (label)}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}
-        </dl>
-      </article>
-    {:else}
-      <div class="calm" class:unknown={blind || !services.length}>
-        <strong
-          >{!services.length
-            ? 'Waiting for the first status check'
-            : blind
-              ? 'No current status to show'
-              : summary.counts.unknown
-                ? 'No active incidents among confirmed services'
-                : 'No active incidents affecting US users'}</strong
-        >
-        <span
-          >{!services.length
-            ? 'Status appears here within a minute.'
-            : blind
-              ? 'Every check is failing or out of date.'
-              : `All ${summary.counts.operational} confirmed services are operational.`}</span
-        >
-      </div>
-    {/if}
-    {#if summary.issues.length > 1}
-      <ol class="queue" aria-label={`Issues · ${Math.min(engine.servicePage, pages.length - 1) + 1} of ${pages.length}`}>
-        {#each summary.issues as { service, state }, i (service.id)}
-          <li class="s-{state}" class:current={i === engine.servicePage}>
+  </div>
+  {#if issues.length}
+    <div class="queue-row">
+      <ol class="queue" aria-label={`Issues · ${Math.max(1, index + 1)} of ${issues.length}`}>
+        {#each issues as { service, state }, i (service.id)}
+          <li class:current={i === index}>
             <button type="button" aria-label={`Show ${service.name}`} onclick={() => engine.showIssue(i)}>
-              <StatusDot {state} glyph /><span>{service.name}</span><small>{LABELS[state]}</small>
+              <StatusDot {state} glyph /><span>{service.name}</span>
             </button>
           </li>
         {/each}
       </ol>
-    {/if}
-  </section>
-
-  <aside class="notes" aria-label="Context">
-    {#each notes as box (box.title)}
-      <section class="note tone-{box.tone} tv-note">
-        <h3>{box.title}</h3>
-        <ul>
-          {#each box.rows as [name, text], i (i)}<li><strong>{name}</strong> <span>{text}</span></li>{/each}
-        </ul>
-        {#if box.more}<p class="more">{box.more}</p>{/if}
-      </section>
-    {/each}
-  </aside>
+      <div class="paging">
+        <button
+          type="button"
+          class="page-button"
+          aria-label="Previous page"
+          onclick={() => engine.turnService(-1)}
+        >
+          ←
+        </button>
+        <button
+          type="button"
+          class="page-button"
+          aria-label="Next page"
+          onclick={() => engine.turnService(1)}
+        >
+          →
+        </button>
+      </div>
+    </div>
+  {/if}
+  <Cards
+    cards={focus ? issueCards : overviewCards}
+    label={focus ? `${focus.service.name} details` : 'Today at a glance'}
+  />
 </div>
 
 <style>
   .services {
     height: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: var(--space-4);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    gap: 24px;
   }
-  .services > :global(header) {
-    grid-column: 1 / -1;
-  }
-  .paging {
-    display: flex;
-    gap: var(--space-2);
-  }
-  .stack {
+  .say {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    min-height: 0;
-  }
-  .layer {
-    display: grid;
-    grid-template-columns: 15rem minmax(0, 1fr);
-    gap: var(--space-1) var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-  }
-  .layer.s-outage {
-    border-color: var(--status-outage);
-  }
-  .layer.s-degraded {
-    border-color: var(--status-degraded);
-  }
-  .layer.s-maintenance {
-    border-color: var(--status-maintenance);
-  }
-  .layer header {
-    grid-row: span 2;
-  }
-  .layer h2 {
-    font-size: var(--text-lg);
-  }
-  .layer small {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .chip {
-    display: grid;
-    grid-template-columns: auto auto;
-    align-items: center;
-    gap: 2px var(--space-2);
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    font-size: var(--text-sm);
-  }
-  .chip.spot {
-    border-color: var(--accent);
-  }
-  .week {
-    grid-column: 1 / -1;
-    display: flex;
-    height: 3px;
-    border-radius: 2px;
-    overflow: hidden;
-    background: var(--surface-3);
-  }
-  .w-operational {
-    background: var(--status-operational);
-  }
-  .w-degraded {
-    background: var(--status-degraded);
-  }
-  .w-outage {
-    background: var(--status-outage);
-  }
-  .w-maintenance {
-    background: var(--status-maintenance);
-  }
-  .w-unknown {
-    background: var(--status-unknown);
-  }
-  .why {
-    font-size: var(--text-sm);
-    color: var(--status-operational);
-  }
-  .tone-hot .why {
-    color: var(--status-degraded);
-  }
-  .tone-unknown .why {
-    color: var(--text-muted);
-  }
-  .foot {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-  .spotlight {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-height: 0;
-  }
-  .focus,
-  .calm {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-5);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-left: 6px solid var(--status-unknown);
-    border-radius: var(--radius-lg);
-    min-height: 0;
-    overflow: hidden;
-  }
-  .focus.s-outage {
-    border-left-color: var(--status-outage);
-  }
-  .focus.s-degraded {
-    border-left-color: var(--status-degraded);
-  }
-  .focus.s-maintenance {
-    border-left-color: var(--status-maintenance);
-  }
-  .calm {
-    border-left-color: var(--status-operational);
     justify-content: center;
-    font-size: var(--text-lg);
+    gap: 20px;
+    min-height: 0;
   }
-  .calm.unknown {
-    border-left-color: var(--status-unknown);
-  }
-  .focus header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .service {
-    font-size: var(--text-2xl);
-  }
-  .state {
-    padding: 2px var(--space-3);
-    border-radius: var(--radius-pill);
-    background: var(--surface-3);
-    font-size: var(--text-sm);
-  }
-  /* A possible cause is the most useful line on the card when there is one. */
-  .cause {
-    font-size: var(--text-lg);
-    font-weight: var(--weight-medium);
-    color: var(--status-degraded);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--tint-degraded);
-  }
-  .layer-name {
-    color: var(--text-muted);
-    letter-spacing: var(--tracking-label);
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-  }
-  h3 {
-    font-size: var(--text-xl);
-  }
-  blockquote {
+  .quote {
     margin: 0;
-    padding-left: var(--space-4);
-    border-left: 3px solid var(--border-strong);
-    color: var(--text-muted);
+    max-width: 1400px;
+    font-size: 30px;
+    line-height: 1.35;
+    opacity: 0.85;
     display: -webkit-box;
-    -webkit-line-clamp: 5;
-    line-clamp: 5;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  dl {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-3);
-    margin: 0;
-  }
-  dt {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-  }
-  dd {
-    margin: 0;
-    font-family: var(--font-mono);
+  .queue-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
   }
   .queue {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
+    flex: 1;
+    min-width: 0;
   }
   .queue button {
-    display: flex;
-    gap: var(--space-2);
+    display: inline-flex;
+    gap: 10px;
     align-items: center;
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--surface-2);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--on-field-card);
+    padding: 10px 18px;
+    font: 600 24px var(--font-sans);
+    color: inherit;
     cursor: pointer;
   }
   .queue .current button {
-    border-color: var(--accent);
+    background: #1b1407;
+    color: #fff;
   }
-  .queue small {
-    color: var(--text-muted);
-  }
-  .notes {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-  .note {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: var(--space-3) var(--space-4);
-    min-width: 0;
-  }
-  .note h3 {
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    color: var(--accent);
-  }
-  .note ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .note li {
+  .paging {
     display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
-    font-size: var(--text-sm);
+    gap: 8px;
   }
-  .note li span {
-    color: var(--text-muted);
-    text-align: right;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .more {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
+  .page-button {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--on-field-card);
+    font-size: 26px;
+    color: inherit;
+    cursor: pointer;
   }
   @media (max-width: 1100px) {
     .services {
-      grid-template-columns: 1fr;
       height: auto;
-    }
-    .layer {
-      grid-template-columns: 1fr;
-    }
-    .layer header {
-      grid-row: auto;
     }
   }
 </style>

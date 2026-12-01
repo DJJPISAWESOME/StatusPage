@@ -29,7 +29,10 @@
   function paint() {
     if (!chart) return;
     const animate = !reducedMotion();
-    chart.setOption({ animation: animate, animationDuration: animate ? 600 : 0, ...option(tokens(box)) }, true);
+    chart.setOption(
+      { animation: animate, animationDuration: animate ? 600 : 0, ...option(tokens(box)) },
+      true
+    );
   }
 
   onMount(() => {

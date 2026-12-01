@@ -1,7 +1,7 @@
 // The Board's rotation engine, separate from how channels are drawn. Five channels air for three
 // minutes each (Power only while the utility reports outages, or while testing it). Inside a
 // channel, pages advance on their own clock:
-//   Services: one page per issue in the spotlight, then the 7-day Uptime page, sharing 3 minutes.
+//   Services: the overview, one page per issue, then the 7-day Uptime page, sharing 3 minutes.
 //   Weather: five pages, 36 seconds each, holding on the last.
 //   Network: a page every 45 seconds (the launch page only while a network is still pending);
 //            the timeline's report list turns every 15 seconds.
@@ -31,10 +31,11 @@ export const NEWS_PAGES = ['Tech front page', 'National & Rhode Island'];
 export const NETWORK_STEP = 45_000;
 export const REPORT_STEP = 15_000;
 export const UPTIME_PAGE = 'Uptime · 7 days';
+export const SERVICES_OVERVIEW = 'Overview';
 
 export interface EngineInputs {
-  /** Issue pages in the Services spotlight (at least 1). */
-  issuePages: () => number;
+  /** Services needing attention, each with its own page. */
+  issueCount: () => number;
   /** Network page titles in rotation order. */
   networkPages: () => string[];
   /** True while the utility reports outages for the area. */
@@ -75,8 +76,12 @@ export class BoardEngine {
     return CHANNELS.filter(id => id !== 'power' || this.powerTest || this.#in.powerActive());
   }
   servicePages(): string[] {
-    const issues = Math.max(1, this.#in.issuePages());
-    return [...Array.from({ length: issues }, (_, i) => `Issues page ${i + 1}`), UPTIME_PAGE];
+    const issues = this.#in.issueCount();
+    return [
+      SERVICES_OVERVIEW,
+      ...Array.from({ length: issues }, (_, i) => `Issue ${i + 1} of ${issues}`),
+      UPTIME_PAGE
+    ];
   }
   pages(id: Channel): string[] {
     return id === 'weather'
@@ -105,7 +110,8 @@ export class BoardEngine {
     const pages = this.pages(id),
       step = this.step(id);
     const count = id === 'services' ? pages.length : Math.ceil(CHANNEL_MS / step);
-    const elapsed = id === this.scene && this.active ? Math.max(0, CHANNEL_MS - (this.deadline - this.now)) : 0;
+    const elapsed =
+      id === this.scene && this.active ? Math.max(0, CHANNEL_MS - (this.deadline - this.now)) : 0;
     return Array.from({ length: count }, (_, i) => ({
       label: `${String(i + 1).padStart(2, '0')} ${pages[i % pages.length]}`,
       title: pages[i % pages.length],
@@ -122,9 +128,13 @@ export class BoardEngine {
   }
   /** The page on screen for the current channel, as an index into pages(scene). */
   get page(): number {
-    return { services: this.servicePage, weather: this.weatherPage, network: this.networkPage, news: this.newsPage, power: 0 }[
-      this.scene
-    ];
+    return {
+      services: this.servicePage,
+      weather: this.weatherPage,
+      network: this.networkPage,
+      news: this.newsPage,
+      power: 0
+    }[this.scene];
   }
   get onUptime(): boolean {
     return this.scene === 'services' && this.servicePage === this.servicePages().length - 1;
@@ -218,14 +228,15 @@ export class BoardEngine {
     this.turn++;
   }
 
-  /** "Previous/Next issue": cycles the Services pages without touching the channel timer. */
+  /** "Previous/Next": cycles the Services pages without touching the channel timer. */
   turnService(direction: 1 | -1): void {
     const count = this.servicePages().length;
     this.servicePage = (this.servicePage + direction + count) % count;
     this.turn++;
   }
+  /** Shows issue i (0-based) of the Services channel. */
   showIssue(i: number): void {
-    this.servicePage = i;
+    this.servicePage = i + 1;
     this.turn++;
   }
 

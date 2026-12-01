@@ -40,7 +40,9 @@ export function logoClick(event: MouseEvent): boolean {
 
 /** A short two-note steam whistle, synthesized; nothing is downloaded. */
 export function whistle(): void {
-  const Context = globalThis.AudioContext || (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Context =
+    globalThis.AudioContext ||
+    (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Context) return;
   try {
     const ctx = new Context(),

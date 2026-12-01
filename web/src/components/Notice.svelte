@@ -34,85 +34,95 @@
 </article>
 
 <style>
+  /* A white card over the field, in the state's colour along its top edge. */
   .notice {
     position: relative;
-    width: min(620px, 100%);
-    background: var(--surface-2);
-    border: 1px solid var(--border-strong);
-    border-left: 6px solid var(--status-unknown);
-    border-radius: var(--radius-lg);
+    width: min(720px, 100%);
+    background: #fff;
+    color: #1b1407;
+    border-radius: var(--radius-xl);
     box-shadow: var(--elevation-2);
-    padding: var(--space-5);
+    padding: 28px 32px;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: 14px;
     overflow: hidden;
+    border-top: 14px solid var(--field-neutral);
   }
-  .tone-outage {
-    border-left-color: var(--status-outage);
+  .tone-outage,
+  .tone-unknown {
+    border-top-color: var(--field-problem);
   }
-  .tone-degraded {
-    border-left-color: var(--status-degraded);
-  }
+  .tone-degraded,
   .tone-maintenance {
-    border-left-color: var(--status-maintenance);
+    border-top-color: var(--field-attention);
   }
   .tone-operational {
-    border-left-color: var(--status-operational);
+    border-top-color: var(--field-calm);
   }
   .head {
     display: flex;
-    gap: var(--space-4);
+    gap: 18px;
     align-items: center;
   }
   .icon {
     display: grid;
     place-items: center;
-    width: 2.4em;
-    height: 2.4em;
+    width: 56px;
+    height: 56px;
     border-radius: 50%;
-    background: var(--surface-3);
-    font-weight: var(--weight-bold);
-    font-size: var(--text-lg);
+    background: #1b1407;
+    color: #fff;
+    font-weight: 700;
+    font-size: 28px;
+    flex: none;
   }
   .kicker {
     display: block;
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    color: var(--text-muted);
+    font-size: 20px;
+    font-weight: 600;
+    opacity: 0.7;
   }
   .title {
-    font-size: var(--text-xl);
+    display: block;
+    font-size: 40px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
   }
   .row {
     display: flex;
     flex-direction: column;
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--surface-3);
+    gap: 2px;
+    font-size: 22px;
   }
-  .row span {
-    color: var(--text-muted);
+  .row strong {
+    font-size: 24px;
+  }
+  .more {
+    margin: 0;
+    font-size: 20px;
   }
   .close {
     position: absolute;
-    top: var(--space-3);
-    right: var(--space-3);
-    width: 40px;
-    height: 40px;
+    top: 18px;
+    right: 18px;
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
-    border: 1px solid var(--border-strong);
-    background: var(--surface);
-    font-size: var(--text-lg);
+    border: 0;
+    background: var(--field-neutral);
+    color: #1b1407;
+    font-size: 26px;
     cursor: pointer;
   }
   .lifetime {
     position: absolute;
     left: 0;
     bottom: 0;
-    height: 3px;
+    height: 4px;
     width: 100%;
-    background: var(--accent);
+    background: #1b1407;
+    opacity: 0.4;
     transform-origin: left;
     animation: drain linear forwards;
   }

@@ -9,20 +9,33 @@
 </script>
 
 <div class="radio-bar" class:board aria-label="Radio player" role="group" data-playing={String(radio.active)}>
-  <div class="art" aria-hidden="true">{radio.stationId === 'river' ? 'r' : '♫'}<span>{radio.station.frequency}</span></div>
+  <div class="art" aria-hidden="true">
+    {radio.stationId === 'river' ? 'r' : '♫'}<span>{radio.station.frequency}</span>
+  </div>
   <div class="info">
     <label for="station" class="label">SOUNDTRACK YOUR DAY</label>
-    <select id="station" aria-label="Radio station" value={radio.stationId} onchange={e => radio.selectStation(e.currentTarget.value)}>
+    <select
+      id="station"
+      aria-label="Radio station"
+      value={radio.stationId}
+      onchange={e => radio.selectStation(e.currentTarget.value)}
+    >
       {#each radio.stations as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
     </select>
     <span id="radio-state" class="state" role="status">{radio.message}</span>
   </div>
   <div class="controls">
-    <button id="radio-play" class="play" type="button" aria-label={radio.active ? 'Stop radio' : 'Play radio'} onclick={() => radio.toggle()}
-      >{radio.active ? 'Ⅱ' : '▶'}</button
+    <button
+      id="radio-play"
+      class="play"
+      type="button"
+      aria-label={radio.active ? 'Stop radio' : 'Play radio'}
+      onclick={() => radio.toggle()}
     >
-    <label class="volume"
-      ><span aria-hidden="true">◖</span><input
+      {radio.active ? 'Ⅱ' : '▶'}
+    </button>
+    <label class="volume">
+      <span aria-hidden="true">◖</span><input
         id="volume"
         aria-label="Radio volume"
         type="range"
@@ -31,11 +44,15 @@
         step="0.05"
         value={radio.volume}
         oninput={e => radio.setVolume(Number(e.currentTarget.value))}
-      /></label
-    >
-    <a id="station-site" href={radio.station.site} target="_blank" rel="noopener noreferrer" class="link">Station ↗</a>
+      />
+    </label>
+    <a id="station-site" href={radio.station.site} target="_blank" rel="noopener noreferrer" class="link">
+      Station ↗
+    </a>
     {#if board}
-      <div class="equalizer" class:on={radio.playing} aria-hidden="true">{#each [0, 1, 2, 3, 4] as i (i)}<i></i>{/each}</div>
+      <div class="equalizer" class:on={radio.playing} aria-hidden="true">
+        {#each [0, 1, 2, 3, 4] as i (i)}<i></i>{/each}
+      </div>
     {/if}
   </div>
 </div>
@@ -53,12 +70,23 @@
     border-top: 1px solid var(--border);
     flex-wrap: wrap;
   }
+  /* On the Board the radio is a soft pill on the field. */
   .radio-bar.board {
     position: static;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--on-field-card);
     flex-wrap: nowrap;
-    padding: var(--space-2) var(--space-4);
+    padding: 6px 18px 6px 8px;
+    font-size: 18px;
+  }
+  .board .label {
+    display: none;
+  }
+  .board .art {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
   }
   .art {
     display: grid;
@@ -159,8 +187,11 @@
       padding: var(--space-2) var(--space-3);
       gap: var(--space-2);
     }
-    .volume input {
-      width: 72px;
+    /* Phones: station, state and play; the volume is the phone's own. */
+    .volume,
+    .label,
+    .link {
+      display: none;
     }
   }
 </style>

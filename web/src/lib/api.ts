@@ -2,7 +2,6 @@
 // caches upstream data itself) and never settles once its copy of the app has been retired.
 import { lifetime, never } from './lifetime';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Json = any;
 
 export async function api<T = Json>(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<T> {

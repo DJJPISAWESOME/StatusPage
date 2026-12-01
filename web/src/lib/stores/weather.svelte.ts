@@ -42,8 +42,12 @@ export class WeatherStore {
   forecast = $state.raw<Json | null>(null);
   /** 'loading' while a forecast is on its way, 'error' when the last attempt failed. */
   phase = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  sourceLabel = $derived(this.place ? SOURCES[this.place.source || ''] || 'Selected location' : 'Determining approximate location');
-  timezone = $derived<string | undefined>(this.forecast?.conditions?.timezone || this.place?.timezone || undefined);
+  sourceLabel = $derived(
+    this.place ? SOURCES[this.place.source || ''] || 'Selected location' : 'Determining approximate location'
+  );
+  timezone = $derived<string | undefined>(
+    this.forecast?.conditions?.timezone || this.place?.timezone || undefined
+  );
   #version = 0;
 
   async start(): Promise<void> {
@@ -86,7 +90,9 @@ export class WeatherStore {
         });
       },
       () =>
-        onError('Device location was unavailable or permission was denied. Your current location choice is unchanged.'),
+        onError(
+          'Device location was unavailable or permission was denied. Your current location choice is unchanged.'
+        ),
       { timeout: 10000, maximumAge: 0 }
     );
   }

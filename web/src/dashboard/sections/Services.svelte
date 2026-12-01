@@ -33,7 +33,10 @@
             filter === s.category) &&
           `${s.name} ${statusLabel(s, status.now)}`.toLowerCase().includes(query)
       )
-      .sort((a, b) => RANK[effective(a, status.now)] - RANK[effective(b, status.now)] || a.name.localeCompare(b.name))
+      .sort(
+        (a, b) =>
+          RANK[effective(a, status.now)] - RANK[effective(b, status.now)] || a.name.localeCompare(b.name)
+      )
   );
   const limited = $derived(filter === 'all' && !query && !expanded);
   const shown = $derived(limited ? rows.slice(0, 12) : rows);
@@ -53,17 +56,19 @@
   <div class="heading">
     <div>
       <span class="eyebrow">KEEP AN EYE ON WHAT MATTERS</span>
-      <h2 id="services-title">Your services <span id="service-total" class="count">{status.services.length || '—'}</span></h2>
+      <h2 id="services-title">
+        Your services <span id="service-total" class="count">{status.services.length || '—'}</span>
+      </h2>
     </div>
-    <label class="search"
-      ><span aria-hidden="true">⌕</span><input
+    <label class="search">
+      <span aria-hidden="true">⌕</span><input
         id="service-search"
         type="search"
         placeholder="Find a service…"
         aria-label="Find a service"
         bind:value={search}
-      /></label
-    >
+      />
+    </label>
   </div>
   <div class="filters">
     <div class="segmented" role="group" aria-label="Service filter">
@@ -95,8 +100,10 @@
             class="star"
             aria-label={`Star ${s.name}`}
             aria-pressed={favorites.includes(s.id)}
-            onclick={() => star(s.id)}>{favorites.includes(s.id) ? '★' : '☆'}</button
+            onclick={() => star(s.id)}
           >
+            {favorites.includes(s.id) ? '★' : '☆'}
+          </button>
         </article>
       {:else}
         <p class="muted">No services match this view. Try another filter.</p>
@@ -104,9 +111,9 @@
     {/if}
   </div>
   {#if filter === 'all' && !query && rows.length > 12}
-    <button id="services-more" class="button more" type="button" onclick={() => (expanded = !expanded)}
-      >{expanded ? 'Show fewer services' : `Show all ${rows.length} services ↓`}</button
-    >
+    <button id="services-more" class="button more" type="button" onclick={() => (expanded = !expanded)}>
+      {expanded ? 'Show fewer services' : `Show all ${rows.length} services ↓`}
+    </button>
   {/if}
 </section>
 

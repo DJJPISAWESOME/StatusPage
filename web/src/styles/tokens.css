@@ -1,25 +1,26 @@
 /*
-  Design tokens: the single place the look is defined. Pages and components use only these
-  custom properties, so a redesign changes this file (and component markup), not page logic.
-  Roles, not raw colors: surface/text/border/accent plus one role per status.
-  The dashboard follows the viewer's theme (data-theme on <html>); the Board is always dark.
+  Design tokens for "Ambient" (concept C): one plain sentence on a full-bleed field whose colour
+  is the state, with soft cards for the facts. Pages and components read only these custom
+  properties. The dashboard has light and dark themes; the Board is always the light design.
 */
 :root {
-  /* Type */
-  --font-sans: Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* Type: Instrument Sans (self-hosted, variable width 75–100 and weight 400–700). */
+  --font-sans:
+    'Instrument Sans Variable', 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
   --text-md: 1rem;
   --text-lg: 1.25rem;
-  --text-xl: 1.6rem;
-  --text-2xl: 2.2rem;
-  --text-3xl: 3rem;
+  --text-xl: 2rem;
+  --text-2xl: 2.5rem;
+  --text-3xl: 3.75rem;
   --weight-regular: 400;
-  --weight-medium: 560;
+  --weight-medium: 600;
   --weight-bold: 700;
-  --leading: 1.5;
-  --tracking-label: 0.12em;
+  --leading: 1.45;
+  --tracking-label: 0;
+  --tracking-tight: -0.03em;
 
   /* Space (4px grid) */
   --space-1: 4px;
@@ -30,99 +31,112 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  /* Shape and depth */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  /* Shape and depth: soft cards, no borders, at most a hairline. */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
   --radius-pill: 999px;
-  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.25);
-  --elevation-2: 0 8px 28px rgb(0 0 0 / 0.35);
+  --elevation-1: 0 1px 0 rgb(27 20 7 / 0.08);
+  --elevation-2: 0 12px 32px rgb(27 20 7 / 0.18);
 
   /* Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --duration-fast: 160ms;
   --duration-page: 600ms;
 
   /* Layout */
-  --sidebar-width: 232px;
-  --content-max: 1280px;
+  --content-max: 1360px;
+
+  /* State fields. The ink on every field keeps text contrast at 4.5:1 or more. */
+  --field-calm: #bfe8cf;
+  --field-attention: #f6c768;
+  --field-problem: #f19c8f;
+  --field-neutral: #fbf7ef;
+  --on-field-card: rgb(255 255 255 / 0.55);
 }
 
-/* Dark (default): graphite with a cyan accent. */
+/* Light (default): warm paper ground, ink text. */
 :root,
-:root[data-theme='dark'],
-.theme-dark {
-  color-scheme: dark;
-  --bg: #090b11;
-  --surface: #11151d;
-  --surface-2: #171c26;
-  --surface-3: #1f2632;
-  --border: #283142;
-  --border-strong: #3a4558;
-  --text: #eef3f8;
-  --text-muted: #a3b0c2;
-  --text-faint: #7b889b;
-  --accent: #3fd6e8;
-  --accent-strong: #79e7f3;
-  --on-accent: #041014;
-  --focus: #79e7f3;
-  --status-operational: #34d399;
-  --status-degraded: #fbbf24;
-  --status-outage: #f87171;
-  --status-maintenance: #60a5fa;
-  --status-unknown: #a3aec0;
-  --status-wait: #c4b5fd;
-  --tint-operational: rgb(52 211 153 / 0.12);
-  --tint-degraded: rgb(251 191 36 / 0.13);
-  --tint-outage: rgb(248 113 113 / 0.14);
-  --tint-maintenance: rgb(96 165 250 / 0.14);
-  --tint-unknown: rgb(163 174 192 / 0.12);
-  --chart-a: #3fd6e8;
-  --chart-b: #a78bfa;
-  --chart-grid: #283142;
-}
-
-:root[data-theme='light'] {
+:root[data-theme='light'],
+.theme-board {
   color-scheme: light;
-  --bg: #f4f6f9;
+  --bg: #fbf7ef;
   --surface: #ffffff;
-  --surface-2: #f0f3f7;
-  --surface-3: #e5eaf1;
-  --border: #d5dce6;
-  --border-strong: #b5c0cf;
-  --text: #121823;
-  --text-muted: #4b5768;
-  --text-faint: #566173;
-  --accent: #066a77;
-  --accent-strong: #04545e;
+  --surface-2: #f4eee2;
+  --surface-3: #e9e1d1;
+  --border: rgb(27 20 7 / 0.12);
+  --border-strong: rgb(27 20 7 / 0.28);
+  --text: #1b1407;
+  --text-muted: #5a4f3e;
+  --text-faint: #6b604e;
+  --accent: #1b1407;
+  --accent-strong: #000000;
   --on-accent: #ffffff;
-  --focus: #0a7f8f;
-  --status-operational: #04663f;
-  --status-degraded: #8a5a00;
-  --status-outage: #b42318;
-  --status-maintenance: #1d5fc4;
-  --status-unknown: #556070;
-  --status-wait: #5b3fb8;
-  --tint-operational: rgb(6 122 82 / 0.1);
-  --tint-degraded: rgb(180 120 0 / 0.12);
-  --tint-outage: rgb(180 35 24 / 0.1);
-  --tint-maintenance: rgb(29 95 196 / 0.1);
-  --tint-unknown: rgb(85 96 112 / 0.1);
-  --chart-a: #0a7f8f;
-  --chart-b: #6d4ad6;
-  --chart-grid: #d5dce6;
+  --focus: #1b1407;
+  --band-calm: var(--field-calm);
+  --band-attention: var(--field-attention);
+  --band-problem: var(--field-problem);
+  --band-neutral: #efe7d6;
+  --status-operational: #2c6e45;
+  --status-degraded: #855a00;
+  --status-outage: #a63322;
+  --status-maintenance: #345f9c;
+  --status-unknown: #6b604e;
+  --status-wait: #5b4a9c;
+  --tint-operational: #bfe8cf;
+  --tint-degraded: #f6c768;
+  --tint-outage: #f19c8f;
+  --tint-maintenance: #cfe0f2;
+  --tint-unknown: #ece4d4;
+  /* Charts: ink lines, muted model colours, soft fills, no gridline clutter. */
+  --chart-ink: rgb(27 20 7 / 0.8);
+  --chart-a: rgb(27 20 7 / 0.8);
+  --chart-b: #8a6b2f;
+  --chart-c: #4f7a8c;
+  --chart-d: #8c5a6b;
+  --chart-fill: rgb(27 20 7 / 0.08);
+  --chart-grid: rgb(27 20 7 / 0.1);
 }
 
-/* The Board is a TV: always dark, larger type, more contrast. */
-.board-scale {
-  --text-xs: 0.95rem;
-  --text-sm: 1.05rem;
-  --text-md: 1.25rem;
-  --text-lg: 1.55rem;
-  --text-xl: 2.1rem;
-  --text-2xl: 2.9rem;
-  --text-3xl: 4.6rem;
+/* Dashboard at night: deep versions of the state hues, warm near-black ground. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #14110c;
+  --surface: #221d16;
+  --surface-2: #2b251c;
+  --surface-3: #362f24;
+  --border: rgb(243 237 226 / 0.12);
+  --border-strong: rgb(243 237 226 / 0.26);
+  --text: #f3ede2;
+  --text-muted: #c9bfae;
+  --text-faint: #b3a891;
+  --accent: #f3ede2;
+  --accent-strong: #ffffff;
+  --on-accent: #14110c;
+  --focus: #f3ede2;
+  --band-calm: #1f4a33;
+  --band-attention: #5e4511;
+  --band-problem: #6a281f;
+  --band-neutral: #221d16;
+  --status-operational: #8fd5a9;
+  --status-degraded: #f6c768;
+  --status-outage: #f4a99d;
+  --status-maintenance: #a9c6ea;
+  --status-unknown: #c9bfae;
+  --status-wait: #c7b9f2;
+  --tint-operational: #1f4a33;
+  --tint-degraded: #5e4511;
+  --tint-outage: #6a281f;
+  --tint-maintenance: #23354d;
+  --tint-unknown: #2b251c;
+  --chart-ink: rgb(243 237 226 / 0.8);
+  --chart-a: rgb(243 237 226 / 0.85);
+  --chart-b: #e0b866;
+  --chart-c: #8fb8c9;
+  --chart-d: #d79bb0;
+  --chart-fill: rgb(243 237 226 / 0.1);
+  --chart-grid: rgb(243 237 226 / 0.12);
 }
 
 @media (prefers-reduced-motion: reduce) {

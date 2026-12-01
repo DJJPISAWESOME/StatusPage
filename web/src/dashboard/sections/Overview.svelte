@@ -1,114 +1,101 @@
-<!-- The big picture: clock, notices, breaking news, service pulse and local weather. -->
+<!--
+  Today: notices, breaking news, then a grid of cards for the rest of the day (services, schools,
+  weather, the network, security and the news) and any NWS alerts. The sentence above it lives
+  in the band (Band.svelte).
+-->
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { useSignal } from '$lib/signal.svelte';
-  import { age, num } from '$lib/format';
+  import { closingsSummary } from '$legacy/closings.js';
   import { aqiLabel } from '$legacy/dashboard-extras.js';
   import { weatherInfo } from '$legacy/weather-icons.js';
-  import Panel from '../../components/Panel.svelte';
-  import Badge from '../../components/Badge.svelte';
-  import Metric from '../../components/Metric.svelte';
-  import WeatherIcon from '../../components/WeatherIcon.svelte';
+  import { useSignal } from '$lib/signal.svelte';
+  import { age, num } from '$lib/format';
+  import { kevItems, vendorGroups } from '$lib/news';
+  import type { Card } from '$lib/sentences/types';
+  import Cards from '../../components/Cards.svelte';
   import Breaking from '../parts/Breaking.svelte';
 
   const signal = useSignal();
   const { status, weather } = signal;
-  let clock = $state('—');
-  onMount(() => {
-    const tick = () => (clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-    tick();
-    const timer = setInterval(tick, 30000);
-    return () => clearInterval(timer);
-  });
-
   const counts = $derived(status.counts);
-  const loaded = $derived(status.services.length > 0);
-  const title = $derived(
-    !loaded
-      ? 'Getting the picture.'
-      : counts.issues
-        ? `${counts.issues} signal${counts.issues === 1 ? '' : 's'} to watch.`
-        : counts.unknown
-          ? 'Quiet, with a few unknowns.'
-          : 'Everything is looking good.'
-  );
-  const badgeText = $derived(
-    !loaded ? 'Awaiting data' : counts.issues ? 'Attention needed' : counts.unknown ? 'Partial visibility' : 'All operational'
-  );
-  const tone = $derived(!loaded ? 'neutral' : counts.issues ? 'degraded' : counts.unknown ? 'unknown' : 'operational');
   const current = $derived(weather.forecast?.conditions?.current || {});
-  const conditions = $derived(weather.forecast?.conditions);
+  const cards = $derived.by((): Card[] => {
+    const list: Card[] = [];
+    const total = status.services.length;
+    const troubled = status.services.filter(s => ['outage', 'degraded'].includes(s.status)).map(s => s.name);
+    list.push({
+      label: 'Services',
+      value: total ? `${counts.healthy} of ${total} working` : '—',
+      note: total
+        ? `${troubled.length ? `${troubled.slice(0, 3).join(', ')} need attention` : 'Nothing needs attention'}${counts.unknown ? ` · ${counts.unknown} unconfirmed` : ''} · ${status.updatedAt ? `checked ${age(status.updatedAt, status.now).toLowerCase()}` : 'waiting for first check'}`
+        : 'Connecting to your shared status feed',
+      tone: counts.issues ? 'degraded' : ''
+    });
+    const shut = closingsSummary(signal.closings.data);
+    list.push({
+      label: 'Schools today',
+      value: shut?.home?.[0]?.status || (shut ? 'Open as usual' : '—'),
+      note: shut?.count
+        ? `${shut.home[0]?.name ? `${shut.home[0].name} · ` : ''}${shut.count} closings and delays statewide`
+        : shut
+          ? 'No closings reported'
+          : 'Closings unavailable'
+    });
+    list.push({
+      label: weather.place?.label || 'Weather',
+      value: Number.isFinite(current.temperature_2m)
+        ? `${num(current.temperature_2m)}° ${weatherInfo(current.weather_code).label.toLowerCase()}`
+        : weather.phase === 'error'
+          ? 'Unavailable'
+          : '—',
+      note: [
+        Number.isFinite(current.apparent_temperature)
+          ? `Feels like ${num(current.apparent_temperature)}°`
+          : '',
+        Number.isFinite(current.wind_speed_10m) ? `wind ${num(current.wind_speed_10m)} mph` : '',
+        weather.forecast?.air?.available ? `air ${aqiLabel(weather.forecast.air.aqi).toLowerCase()}` : ''
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    });
+    const network = signal.connection.network;
+    list.push({
+      label: 'Network',
+      value: network?.colo ? `Edge ${network.colo}` : '—',
+      note: network
+        ? [network.asOrganization, network.protocol, network.tls].filter(Boolean).join(' · ')
+        : 'Loading connection details'
+    });
+    const patch = kevItems(signal.kev.data, 10).filter(i => i.ours);
+    list.push({
+      label: 'Security',
+      value: patch.length ? `${patch.length} to patch` : signal.kev.data?.available ? 'Nothing urgent' : '—',
+      note: patch.length
+        ? `CISA lists exploited flaws in ${[...new Set(patch.map(i => i.product || i.vendor))].slice(0, 3).join(', ')}`
+        : 'CISA Known Exploited Vulnerabilities, matched to what you run',
+      tone: patch.length ? 'degraded' : ''
+    });
+    const vendor = vendorGroups(signal.news.ok, 1)[0];
+    if (vendor) list.push({ label: `${vendor.vendor} announced`, value: '', note: vendor.items[0].title });
+    return list;
+  });
 </script>
 
-<section id="overview" class="overview" aria-labelledby="overview-title">
-  <div class="heading">
-    <div>
-      <span class="eyebrow">THE BIG PICTURE</span>
-      <h1 id="overview-title">A little clarity.<br /><span>For everything running.</span></h1>
-    </div>
-    <div class="clock"><span id="clock">{clock}</span><span class="fine">LOCAL TIME</span></div>
-  </div>
+<section id="overview" class="today" aria-labelledby="today-title">
+  <h2 id="today-title" class="sr-only">Today</h2>
   {#if signal.notice}<div id="notice" class="notice" role="status">{signal.notice}</div>{/if}
-  {#if signal.updateNotice}<div id="update-notice" class="notice" role="status">{signal.updateNotice}</div>{/if}
+  {#if signal.updateNotice}<div id="update-notice" class="notice" role="status">
+      {signal.updateNotice}
+    </div>{/if}
   <Breaking />
-  <div class="grid">
-    <Panel id="health" eyebrow="SERVICE PULSE" title={title}>
-      {#snippet badge()}<Badge {tone} id="health-badge">{badgeText}</Badge>{/snippet}
-      <p class="muted">
-        {counts.healthy} operational · {counts.issues} reporting issues or maintenance · {counts.unknown} unconfirmed. Open
-        a service for context.
-      </p>
-      <div class="stats">
-        <Metric label="Operational" value={loaded ? counts.healthy : '—'} tone="ok" />
-        <Metric label="Need attention" value={loaded ? counts.issues : '—'} tone={counts.issues ? 'bad' : ''} />
-        <Metric label="Unconfirmed" value={loaded ? counts.unknown : '—'} />
-      </div>
-      {#snippet footer()}
-        <span id="last-updated">{status.updatedAt ? `Checked ${age(status.updatedAt, status.now)}` : 'Waiting for first check'}</span>
-        <a href="#services">View services ↗</a>
-      {/snippet}
-    </Panel>
-    <Panel id="weather" eyebrow="OUTSIDE YOUR WINDOW" title={weather.place?.label || 'Local weather'}>
-      <p class="muted" id="location-source">{weather.sourceLabel}</p>
-      <div class="now">
-        <WeatherIcon code={current.weather_code} size={72} />
-        <span id="temperature" class="temperature">{num(current.temperature_2m)}<small>°F</small></span>
-        <span id="weather-condition"
-          >{weather.phase === 'loading'
-            ? 'Updating forecast…'
-            : weather.phase === 'error'
-              ? 'Weather unavailable'
-              : weatherInfo(current.weather_code).label}</span
-        >
-      </div>
-      <div class="metrics">
-        <Metric label="Feels like" value={num(current.apparent_temperature, '°')} />
-        <Metric label="Wind" value={num(current.wind_speed_10m, ' mph')} />
-        <Metric label="Humidity" value={num(current.relative_humidity_2m, '%')} />
-      </div>
-      <div id="weather-more" class="metrics">
-        <Metric label="Gusts" value={num(current.wind_gusts_10m, ' mph')} />
-        <Metric label="Dew point" value={num(current.dew_point_2m, '°')} />
-        <Metric label="Pressure" value={num(current.pressure_msl, ' hPa')} />
-        <Metric label="Visibility" value={Number.isFinite(current.visibility) ? `${num(current.visibility / 1609.34, '', 1)} mi` : '—'} />
-        <Metric label="UV index" value={num(current.uv_index, '', 1)} />
-        <Metric label="Air quality" value={weather.forecast?.air?.available ? aqiLabel(weather.forecast.air.aqi) : 'Unavailable'} />
-      </div>
-      {#snippet footer()}
-        <span
-          >{weather.phase === 'error'
-            ? 'Could not retrieve forecast'
-            : conditions?.error || (conditions ? `Model estimate · fetched ${age(conditions.fetchedAt)}` : 'Model estimate, not observation')}</span
-        >
-        <a href="#forecast">Explore forecast ↗</a>
-      {/snippet}
-    </Panel>
-  </div>
+  <div id="health"><Cards {cards} size="dashboard" label="Today at a glance" /></div>
   <div id="weather-alerts" class="alerts">
     {#if weather.phase === 'error'}
       <p class="fine">NWS alerts could not be checked.</p>
     {:else if weather.forecast && !weather.forecast.alerts?.available}
-      <p class="fine">NWS alerts unavailable. This does not mean there are no alerts. Check weather.gov for official guidance.</p>
+      <p class="fine">
+        NWS alerts unavailable. This does not mean there are no alerts. Check weather.gov for official
+        guidance.
+      </p>
     {/if}
     {#each weather.forecast?.alerts?.items || [] as alert, i (i)}
       <details class="alert">
@@ -122,89 +109,26 @@
 </section>
 
 <style>
-  .overview {
+  .today {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
-  }
-  .heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: var(--space-4);
-  }
-  .eyebrow {
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    color: var(--accent);
-  }
-  h1 {
-    font-size: var(--text-3xl);
-    line-height: 1.05;
-    letter-spacing: -0.02em;
-  }
-  h1 span {
-    color: var(--text-muted);
-  }
-  .clock {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-  #clock {
-    font-size: var(--text-2xl);
-    font-variant-numeric: tabular-nums;
+    gap: 18px;
   }
   .notice {
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    background: var(--tint-maintenance);
-    border: 1px solid var(--border);
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-    gap: var(--space-5);
-  }
-  .stats,
-  .metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-  .now {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    flex-wrap: wrap;
-  }
-  .temperature {
-    font-size: var(--text-3xl);
-    font-weight: var(--weight-bold);
-  }
-  .temperature small {
-    font-size: var(--text-md);
-    color: var(--text-muted);
+    padding: 14px 20px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--elevation-1);
+    font-weight: 600;
   }
   .alert {
-    background: var(--tint-degraded);
-    border-radius: var(--radius-md);
-    padding: var(--space-3) var(--space-4);
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    box-shadow: inset 0 0 0 3px var(--band-attention);
+    padding: 14px 20px;
   }
   .alert summary {
     cursor: pointer;
-    font-weight: var(--weight-medium);
-  }
-  @media (max-width: 600px) {
-    h1 {
-      font-size: var(--text-2xl);
-    }
-    .heading {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .clock {
-      align-items: flex-start;
-    }
+    font-weight: 600;
   }
 </style>

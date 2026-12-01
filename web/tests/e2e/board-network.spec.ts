@@ -2,13 +2,19 @@ import { test, expect, advance, fakeClock, openBoard, channel } from './fixtures
 
 test.beforeEach(async ({ page }) => page.setViewportSize({ width: 1920, height: 1080 }));
 
-test('At a glance: one verdict, three groups, and this display’s version and last update', async ({ page }) => {
+test('At a glance: one verdict, three groups, and this display’s version and last update', async ({
+  page
+}) => {
   await openBoard(page);
   await channel(page, 'network');
   const content = page.locator('#tv-content');
   await expect(content.locator('.net-verdict')).toBeVisible();
+  await expect(content.locator('h1')).toHaveText('The network is working.');
+  await expect(page.locator('#tv-board')).toHaveAttribute('data-field', 'attention');
   await expect(content.locator('.net-group')).toHaveCount(3);
-  await expect(content.locator('.net-group').nth(1)).toContainText(/AS25710 · Example network AS25710[\s\S]*AS402280[\s\S]*launch pending/);
+  await expect(content.locator('.net-group').nth(1)).toContainText(
+    /AS25710 · Example network AS25710[\s\S]*AS402280[\s\S]*launch pending/
+  );
   await expect(content.locator('.version')).toContainText(/Signal [0-9a-f]{8}/);
   await expect(content.locator('.version')).toHaveAttribute('data-how', 'page load');
   await expect(content.locator('.version')).toContainText('(page load)');
@@ -20,8 +26,12 @@ test('The path: five hops with upstream shares from BGP', async ({ page }) => {
   await page.getByRole('button', { name: '02 The path', exact: true }).click();
   const content = page.locator('#tv-content');
   await expect(content.locator('.net-hop')).toHaveCount(5);
-  await expect(content.locator('.net-hop[data-kind=upstream]')).toContainText(/AS65002 · Example upstream\s+70%/);
-  await expect(content.locator('.net-hop[data-kind=network]')).toContainText(/AS25710[\s\S]*198\.51\.100\.0\/22 · seen by 312 collector paths/);
+  await expect(content.locator('.net-hop[data-kind=upstream]')).toContainText(
+    /AS65002 · Example upstream\s+70%/
+  );
+  await expect(content.locator('.net-hop[data-kind=network]')).toContainText(
+    /AS25710[\s\S]*198\.51\.100\.0\/22 · seen by 312 collector paths/
+  );
 });
 
 test('Routing timeline: lanes, paged reports and launch control', async ({ page }) => {
@@ -34,7 +44,9 @@ test('Routing timeline: lanes, paged reports and launch control', async ({ page 
   await expect(content.locator('.net-lane-pending')).toContainText(/AS402280[\s\S]*Not yet announced/);
   await expect(content.locator('.net-timeline [role=img] svg')).toBeAttached();
   await expect(content.locator('.tv-watch-events')).toContainText('Synthetic ISP');
-  await expect(content.locator('.tv-watch-events')).toContainText(/AS65002 · Example upstream[\s\S]*observer-side neighbour of AS25710/);
+  await expect(content.locator('.tv-watch-events')).toContainText(
+    /AS65002 · Example upstream[\s\S]*observer-side neighbour of AS25710/
+  );
   const paging = content.locator('.report-paging');
   await expect(paging).toContainText(/PAGE 1 OF \d+/);
   const pages = Number((await paging.textContent())!.match(/OF (\d+)/)![1]);

@@ -114,7 +114,8 @@ export class RadioStore {
     const still = () => this.#recovery.active && this.station.id === id && !this.audio.paused;
     try {
       const data = await api(`/api/radio?station=${encodeURIComponent(id)}`);
-      if (still()) this.message = data.available ? data.title : `${station.name} · Live radio · track info unavailable`;
+      if (still())
+        this.message = data.available ? data.title : `${station.name} · Live radio · track info unavailable`;
     } catch {
       if (still()) this.message = `${station.name} · Live radio · track info unavailable`;
     } finally {

@@ -27,8 +27,10 @@
       title={segment.title}
       aria-current={segment.current ? 'step' : undefined}
       disabled={!enabled}
-      onclick={() => onselect(i)}><span style:transform={`scaleX(${segment.fill})`}></span></button
+      onclick={() => onselect(i)}
     >
+      <span style:transform={`scaleX(${segment.fill})`}></span>
+    </button>
   {/each}
 </div>
 

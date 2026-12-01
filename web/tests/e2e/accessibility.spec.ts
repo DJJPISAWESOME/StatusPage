@@ -44,7 +44,10 @@ test('every Board page has no violations', async ({ page }) => {
     for (let i = 0; i < count; i++) {
       await segments.nth(i).click();
       await page.waitForTimeout(150);
-      expect({ page: `${id} ${i + 1}`, violations: await axe(page) }).toEqual({ page: `${id} ${i + 1}`, violations: [] });
+      expect({ page: `${id} ${i + 1}`, violations: await axe(page) }).toEqual({
+        page: `${id} ${i + 1}`,
+        violations: []
+      });
     }
   }
 });

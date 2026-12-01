@@ -15,10 +15,12 @@ test('board: the ticker carries closings; a new East Bay closing is announced on
     /CLOSINGS\s*Example Bristol Warren schools \(preview\) · 2 Hour Delay\s*1 more closing or delay statewide/
   );
   const notice = page.locator('.tv-notice').filter({ hasText: 'CLOSINGS & DELAYS' });
-  await expect(notice).toContainText(/Delayed · Example Bristol Warren schools \(preview\)[\s\S]*2 Hour Delay/);
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.join(' '))).toContain(
-    'School delay. Example Bristol Warren schools (preview): 2 Hour Delay.'
+  await expect(notice).toContainText(
+    /Delayed · Example Bristol Warren schools \(preview\)[\s\S]*2 Hour Delay/
   );
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.join(' ')))
+    .toContain('School delay. Example Bristol Warren schools (preview): 2 Hour Delay.');
   await page.getByRole('button', { name: 'Dismiss closings', exact: true }).click();
   await expect(notice).toHaveCount(0);
   // Announced today already: leaving and returning does not repeat it.

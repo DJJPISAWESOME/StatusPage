@@ -12,7 +12,8 @@ async function deploy(page: Page) {
     async route => {
       const response = await route.fetch();
       let html = await response.text();
-      if (state.version !== 'deploy-a') html = html.replace(/(<script type="module"[^>]*src="[^"?]+)"/, '$1?deploy=b"');
+      if (state.version !== 'deploy-a')
+        html = html.replace(/(<script type="module"[^>]*src="[^"?]+)"/, '$1?deploy=b"');
       await route.fulfill({ response, body: html });
     }
   );
@@ -28,7 +29,9 @@ test('with the radio on, an update swaps the app in place and the music keeps pl
   await fakeClock(page);
   await openDashboard(page);
   await page.locator('#radio-play').click();
-  await expect.poll(() => page.evaluate(() => !(document.getElementById('audio') as HTMLAudioElement).paused)).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => !(document.getElementById('audio') as HTMLAudioElement).paused))
+    .toBe(true);
   // Some headless machines have no audio output, so the browser cannot play the stand-in stream
   // for long (Firefox reports a media sink error). The swap needs a radio that stays on.
   await page.waitForTimeout(1500);
@@ -47,6 +50,11 @@ test('with the radio on, an update swaps the app in place and the music keeps pl
   await advance(page, 5 * 60_000 + 1000);
   for (let i = 0; i < 20 && !state.swapped; i++) await advance(page, 5_000);
   expect(state.swapped).toBe(true);
+  // The new entry is requested (preloaded) before the old copy retires; the new copy is the one
+  // without the update notice.
+  await page.waitForFunction(
+    () => !!document.querySelector('#radio-play') && !document.querySelector('#tv-notifications .update')
+  );
   await expect(page.locator('#tv-board')).toBeVisible();
   const after = await page.evaluate(() => ({
     notReloaded: (window as unknown as { notReloaded?: boolean }).notReloaded === true,
@@ -56,7 +64,14 @@ test('with the radio on, an update swaps the app in place and the music keeps pl
     control: document.getElementById('radio-play')!.getAttribute('aria-label'),
     apps: document.querySelectorAll('#app > *').length > 0
   }));
-  expect(after).toEqual({ notReloaded: true, sameAudio: true, audios: 1, playing: true, control: 'Stop radio', apps: true });
+  expect(after).toEqual({
+    notReloaded: true,
+    sameAudio: true,
+    audios: 1,
+    playing: true,
+    control: 'Stop radio',
+    apps: true
+  });
   expect(loads).toBe(0);
   // The new copy knows it arrived by hot swap and which version it runs.
   await channel(page, 'network');
@@ -65,7 +80,9 @@ test('with the radio on, an update swaps the app in place and the music keeps pl
   // The new controls drive the same element.
   await page.keyboard.press('Shift');
   await page.locator('#radio-play').click();
-  await expect.poll(() => page.evaluate(() => (document.getElementById('audio') as HTMLAudioElement).paused)).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => (document.getElementById('audio') as HTMLAudioElement).paused))
+    .toBe(true);
 });
 
 test('with the radio off, an update reloads the page and a Board comes back as a Board', async ({ page }) => {

@@ -26,7 +26,8 @@
   });
   $effect(() => {
     if (status.demo)
-      signal.notice = 'DESIGN PREVIEW · Synthetic service and weather data. Run with Cloudflare for live data.';
+      signal.notice =
+        'DESIGN PREVIEW · Synthetic service and weather data. Run with Cloudflare for live data.';
   });
   // Service changes are announced on the Board; the first snapshot after opening is silent.
   $effect(() => {
@@ -40,7 +41,6 @@
     void signal.connection.load();
     void weather.start();
     signal.startUpdates();
-    // svelte-ignore state_referenced_locally
     signal.resume(handoff);
 
     const minute = setInterval(() => {

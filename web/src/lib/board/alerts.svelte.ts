@@ -36,7 +36,13 @@ const TITLES: Record<string, string> = {
   maintenance: 'Maintenance update',
   operational: 'Service restored'
 };
-const ICONS: Record<string, string> = { outage: '!', degraded: '!', unknown: '?', maintenance: '↻', operational: '✓' };
+const ICONS: Record<string, string> = {
+  outage: '!',
+  degraded: '!',
+  unknown: '?',
+  maintenance: '↻',
+  operational: '✓'
+};
 const PRIORITY = ['outage', 'degraded', 'unknown', 'maintenance', 'operational'];
 const TEST_STATES = ['outage', 'degraded', 'maintenance', 'operational', 'unknown'];
 
@@ -45,7 +51,11 @@ export class BoardAlertsController {
   notice = $state<Notice | null>(null);
   active = $state(false);
   readonly sound: BoardAlerts;
-  #button: { onclick: (() => void) | null; textContent: string; setAttribute(name: string, value: string): void };
+  #button: {
+    onclick: (() => void) | null;
+    textContent: string;
+    setAttribute(name: string, value: string): void;
+  };
   #previous: Map<string, string> | undefined;
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   #ids = 0;
@@ -119,7 +129,10 @@ export class BoardAlertsController {
         text: `${LABELS[c.from] || 'Unconfirmed'} → ${LABELS[c.to] || 'Unconfirmed'}`,
         tone: c.to
       })),
-      more: changes.length > 3 ? `+ ${changes.length - 3} other services changed. See the Services channel.` : undefined,
+      more:
+        changes.length > 3
+          ? `+ ${changes.length - 3} other services changed. See the Services channel.`
+          : undefined,
       dismissLabel: 'Dismiss service update',
       ms: 18000
     });
@@ -131,7 +144,10 @@ export class BoardAlertsController {
     this.changes([{ name: 'Test service', from: to === 'operational' ? 'outage' : 'operational', to }], true);
   }
   testBreaking(): void {
-    this.sound.breaking({ title: 'This is a test of the Signal Desk breaking news sound', source: 'Signal' }, 'full');
+    this.sound.breaking(
+      { title: 'This is a test of the Signal Desk breaking news sound', source: 'Signal' },
+      'full'
+    );
   }
 
   launch(network: Json, report: Json): void {
@@ -190,7 +206,10 @@ export class BoardAlertsController {
   /** New news: the sounder and spoken headline for a major breaking story. */
   news(news: Json, now = Date.now()): void {
     if (!this.active || !news || news.error) return;
-    const story = this.#gate.pick((news.breaking || []).filter((item: Json) => item.major), now),
+    const story = this.#gate.pick(
+        (news.breaking || []).filter((item: Json) => item.major),
+        now
+      ),
       mode = breakingMode(now);
     if (story && mode !== 'silent') this.sound.breaking(story, mode);
   }

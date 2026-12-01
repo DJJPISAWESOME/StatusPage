@@ -32,7 +32,11 @@ export default defineConfig({
         viewport: { width: 1440, height: 1100 },
         launchOptions: {
           executablePath: chrome || undefined,
-          args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', ...(chrome ? ['--no-sandbox', '--disable-dev-shm-usage'] : [])]
+          args: [
+            '--mute-audio',
+            '--autoplay-policy=no-user-gesture-required',
+            ...(chrome ? ['--no-sandbox', '--disable-dev-shm-usage'] : [])
+          ]
         }
       }
     },

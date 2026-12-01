@@ -1,253 +1,231 @@
 <!--
-  News, two pages. The Signal Desk: breaking strip with the vendor's own status page, what your
-  vendors announced (grouped by vendor, status beside each), exploited flaws in software you run
-  (CISA KEV), security news and the next Patch Tuesday. Then National & Rhode Island, East Bay
-  first. Breaking news never comes from service status.
+  News, two pages on the neutral ground. The Signal Desk: one headline (an exploited flaw in
+  software you run, else a breaking story, else the newest vendor announcement), then cards for
+  what your vendors announced (status beside each), security news and the next Patch Tuesday.
+  Then National & Rhode Island, East Bay first. Breaking news never comes from service status.
 -->
 <script lang="ts">
   import { relatedServices } from '$legacy/news-desk.js';
   import { WARREN } from '$legacy/board-weather.js';
   import { boardStatus } from '$legacy/board-status.js';
   import { useSignal } from '$lib/signal.svelte';
+  import { useFrame } from '$lib/board/frame.svelte';
   import { LABELS } from '$lib/format';
-  import { storyMeta, worldMeta, sourcesLine } from '$lib/news';
+  import { storyMeta, worldMeta, sourcesLine, vendorGroups, kevItems } from '$lib/news';
+  import { newsSentence } from '$lib/sentences/news';
   import type { Json } from '$lib/api';
-  import PageHeader from '../../components/PageHeader.svelte';
-  import VendorNews from '../../components/VendorNews.svelte';
-  import KevPanel from '../../components/KevPanel.svelte';
+  import Sentence from '../../components/Sentence.svelte';
 
   let { page }: { page: number } = $props();
   const signal = useSignal();
+  const frame = useFrame();
+  $effect(() => frame.set('neutral'));
   const data = $derived(signal.news.data);
   const news = $derived(data && !data.error ? data : null);
   const tz = WARREN.timezone;
-  const breaking = $derived(page === 0 ? news?.breaking?.[0] : (news?.breaking || []).find((i: Json) => i.desk !== 'tech'));
+  const lead = $derived(newsSentence(news, signal.kev.data));
+  const breaking = $derived(news?.breaking?.[0]);
   const related = $derived(
-    page === 0 && breaking ? relatedServices(breaking, signal.status.boardServices, s => boardStatus(s), LABELS) : []
+    breaking ? relatedServices(breaking, signal.status.boardServices, s => boardStatus(s), LABELS) : []
   );
   const patch = $derived.by(() => {
     if (!news?.patchTuesday) return null;
     const day = Date.parse(`${news.patchTuesday}T12:00:00`),
       days = Math.round((day - Date.now()) / 86400000);
-    return `${new Date(day).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })} · ${days <= 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}`;
+    return `${new Date(day).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })} · ${days <= 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}`;
   });
+  interface StoryCard {
+    desk: string;
+    title: string;
+    meta: string;
+    tone?: string;
+  }
+  const deskCards = $derived.by((): StoryCard[] => {
+    if (!news) return [];
+    const cards: StoryCard[] = vendorGroups(news, 1)
+      .filter(g => g.items[0].title !== lead.headline)
+      .slice(0, 2)
+      .map(g => {
+        const status = relatedServices(
+          { vendors: [g.vendor] },
+          signal.status.boardServices,
+          s => boardStatus(s),
+          LABELS
+        );
+        const worst = status.find(r => r.state !== 'operational');
+        return {
+          desk: `${g.vendor}${status.length ? ` · ${worst ? LABELS[worst.state] : 'Operational'}` : ''}`,
+          title: g.items[0].title,
+          meta: storyMeta(g.items[0], true),
+          tone: worst?.state
+        };
+      });
+    const security = (news.sections?.security || []).find((s: Json) => s.title !== lead.headline);
+    const kev = kevItems(signal.kev.data, 3).filter(k => !lead.headline.startsWith(k.product || k.vendor));
+    if (kev[0])
+      cards.push({
+        desk: 'Exploited flaws · CISA',
+        title: `${kev[0].vendor} ${kev[0].product}: ${kev[0].name}`,
+        meta: `${kev[0].cveID}${kev[0].dueDate ? ` · patch by ${kev[0].dueDate}` : ''}`
+      });
+    else if (security)
+      cards.push({ desk: 'Security', title: security.title, meta: storyMeta(security, true) });
+    if (patch) cards.push({ desk: 'Next Patch Tuesday', title: patch, meta: 'Microsoft, Adobe and others' });
+    return cards.slice(0, 3);
+  });
+  const world = $derived.by((): StoryCard[] => {
+    const local: Json[] = news?.local || [],
+      national: Json[] = news?.national || [];
+    return [
+      ...local.slice(0, 2).map(item => ({
+        desk: item.home ? 'Rhode Island · East Bay' : 'Rhode Island',
+        title: item.title,
+        meta: worldMeta(item, true)
+      })),
+      ...national
+        .slice(0, 2)
+        .map(item => ({ desk: 'National', title: item.title, meta: worldMeta(item, true) }))
+    ];
+  });
+  const worldLead = $derived(
+    (news?.breaking || []).find((item: Json) => item.desk !== 'tech') ||
+      news?.local?.find((i: Json) => i.home) ||
+      news?.national?.[0] ||
+      null
+  );
   const sources = $derived(sourcesLine(news));
 </script>
 
-<div class="paper" class:world={page === 1}>
-  {#if page === 0}
-    <PageHeader
-      title="The Signal Desk"
-      subtitle={`What your vendors announced · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}`}
+{#if !news}
+  <Sentence
+    kicker="The Signal Desk"
+    headline={!data ? 'Loading the news…' : 'News is unavailable right now.'}
+    detail="Feeds are retried every few minutes."
+  />
+{:else if page === 0}
+  <div class="say">
+    <Sentence
+      size="board-small"
+      pill={lead.pill}
+      kicker={lead.kicker}
+      headline={lead.headline}
+      detail={lead.detail}
     />
-  {:else}
-    <PageHeader title="National & Rhode Island" subtitle="National outlets · WPRI 12 and Rhode Island stations" />
-  {/if}
-
-  {#if breaking}
-    <div class="breaking mc-breaking">
-      <b>{page === 1 && breaking.desk === 'local' ? 'BREAKING · RHODE ISLAND' : 'BREAKING'}</b>
-      <span>{breaking.title}</span>
-      <small>{storyMeta(breaking, true)}</small>
-    </div>
-    {#if related.length}
-      <div class="related mc-related">
-        <b>Status pages</b>
-        {#each related as item (item.service.id)}<span class="s-{item.state}">{item.text}</span>{/each}
-      </div>
+    {#if breaking && lead.headline !== breaking.title}
+      <p class="breaking mc-breaking"><b>BREAKING</b> {breaking.title} · {storyMeta(breaking, true)}</p>
     {/if}
-  {/if}
-
-  {#if !news}
-    <p class="empty">{!data ? 'Loading the news…' : 'News is unavailable right now. Feeds are retried every few minutes.'}</p>
-  {:else if page === 0}
-    <div class="front">
-      <section class="vendors" aria-label="What your vendors announced">
-        <VendorNews {news} services={signal.status.boardServices} limit={6} links={false} meta={item => storyMeta(item, true)} />
-      </section>
-      <aside class="side">
-        <div class="box"><KevPanel kev={signal.kev.data} limit={3} /></div>
-        <section class="box mc-section">
-          <h3>Security</h3>
-          {#each (news.sections?.security || []).slice(0, 3) as item, i (i)}
-            <div class="story"><strong>{item.title}</strong><small>{storyMeta(item, true)}</small></div>
-          {:else}<p class="muted">No new stories.</p>{/each}
-        </section>
-        {#if patch}<p class="patch"><b>Patch Tuesday</b> · {patch}</p>{/if}
-      </aside>
-    </div>
-    <p class="foot">
-      {news.refreshFailed ? 'Refresh failed · showing earlier headlines · ' : ''}{sources.ok} of {sources.total} sources{sources.failed.length
-        ? ` (unavailable: ${sources.failed.join(', ')})`
-        : ''} · updated {news.fetchedAt
-        ? new Date(news.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })
-        : 'recently'} · refreshes every 2 minutes
-    </p>
-  {:else}
-    <div class="columns mc-world-columns">
-      {#each [['national', 'National', news.national || []], ['local', 'Rhode Island', news.local || []]] as [key, label, list] (key)}
-        <section class="section">
-          <h3>{label}</h3>
-          {#each (list as Json[]).slice(0, 5) as item, i (i)}
-            <div class="story" class:home={item.home}>
-              <strong>{item.title}</strong>
-              {#if item.summary}<p>{item.summary}</p>{/if}
-              <small>{worldMeta(item, true)}</small>
-            </div>
-          {:else}<p class="muted">No stories right now.</p>{/each}
-        </section>
-      {/each}
-    </div>
-  {/if}
-</div>
+    {#if breaking && related.length}
+      <p class="related mc-related"><b>Status pages</b> {related.map(r => r.text).join(' · ')}</p>
+    {/if}
+  </div>
+  <ul class="stories" aria-label="More from the desk">
+    {#each deskCards as card, i (i)}
+      <li class="story mc-section" data-tone={card.tone}>
+        <span class="desk">{card.desk}</span><strong>{card.title}</strong><small>{card.meta}</small>
+      </li>
+    {/each}
+  </ul>
+  <p class="foot">
+    {news.refreshFailed ? 'Refresh failed · showing earlier headlines · ' : ''}{sources.ok} of {sources.total} sources
+    · updated {news.fetchedAt
+      ? new Date(news.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })
+      : 'recently'}
+  </p>
+{:else}
+  <div class="say">
+    <Sentence
+      size="board-small"
+      pill={worldLead?.breaking ? (worldLead.desk === 'local' ? 'Breaking · Rhode Island' : 'Breaking') : ''}
+      kicker="National & Rhode Island"
+      headline={worldLead?.title || 'A quiet news day.'}
+      detail={worldLead?.summary || ''}
+    />
+  </div>
+  <ul class="stories four mc-world-columns" aria-label="National and Rhode Island stories">
+    {#each world as card, i (i)}
+      <li class="story">
+        <span class="desk">{card.desk}</span><strong>{card.title}</strong><small>{card.meta}</small>
+      </li>
+    {:else}<li class="story"><strong>No stories right now.</strong></li>{/each}
+  </ul>
+{/if}
 
 <style>
-  .paper {
-    height: 100%;
+  .say {
+    flex: 1;
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    justify-content: center;
+    gap: 20px;
     min-height: 0;
   }
-  .breaking {
-    display: flex;
-    gap: var(--space-4);
-    align-items: baseline;
-    padding: var(--space-3) var(--space-4);
-    background: var(--tint-outage);
-    border: 1px solid var(--status-outage);
-    border-radius: var(--radius-md);
+  .breaking,
+  .related {
+    margin: 0;
+    font-size: 24px;
+    max-width: 1600px;
   }
   .breaking b {
-    background: var(--status-outage);
-    color: var(--bg);
-    padding: 2px var(--space-2);
-    border-radius: var(--radius-sm);
-    letter-spacing: var(--tracking-label);
-    font-size: var(--text-sm);
+    background: var(--field-problem);
+    border-radius: var(--radius-pill);
+    padding: 4px 12px;
+    margin-right: 8px;
+    font-size: 20px;
   }
-  .breaking span {
-    font-size: var(--text-lg);
-    font-weight: var(--weight-bold);
-    flex: 1;
-  }
-  .breaking small,
-  small {
-    color: var(--text-muted);
-  }
-  .related {
-    display: flex;
-    gap: var(--space-4);
-    font-size: var(--text-sm);
-  }
-  .s-operational {
-    color: var(--status-operational);
-  }
-  .s-degraded {
-    color: var(--status-degraded);
-  }
-  .s-outage {
-    color: var(--status-outage);
-  }
-  .empty {
-    font-size: var(--text-lg);
-    color: var(--text-muted);
-  }
-  .front {
-    flex: 1;
-    min-height: 0;
+  .stories {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: var(--space-4);
-    overflow: hidden;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .side {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-height: 0;
-  }
-  .box {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .patch {
-    font-size: var(--text-md);
-  }
-  .lead,
-  .watch,
-  .section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  .kicker,
-  h3 {
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    color: var(--accent);
-    text-transform: uppercase;
-  }
-  .watch-item {
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-1) 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .sections {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    display: grid;
+  .stories.four {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-4);
   }
   .story {
+    background: #fff;
+    border-radius: var(--radius-xl);
+    padding: 26px 30px;
     display: flex;
     flex-direction: column;
-    padding: var(--space-2) 0;
-    border-bottom: 1px solid var(--border);
+    gap: 10px;
+    min-width: 0;
+  }
+  .story[data-tone='outage'],
+  .story[data-tone='degraded'] {
+    box-shadow: inset 0 0 0 4px var(--field-attention);
+  }
+  .desk {
+    font-size: 22px;
+    font-weight: 600;
+    opacity: 0.65;
   }
   .story strong {
-    font-family: Georgia, 'Times New Roman', serif;
-    font-size: var(--text-md);
-    line-height: 1.25;
-  }
-  .story p {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+    font-size: 32px;
+    line-height: 1.2;
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .columns {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-4);
+  .story small {
+    font-size: 20px;
+    opacity: 0.75;
   }
   .foot {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+    margin: 0;
+    font-size: 18px;
+    opacity: 0.7;
   }
   @media (max-width: 1100px) {
-    .front,
-    .sections,
-    .columns {
+    .stories,
+    .stories.four {
       grid-template-columns: 1fr;
+    }
+    .story strong {
+      font-size: 22px;
     }
   }
 </style>

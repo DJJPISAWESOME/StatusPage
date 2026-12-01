@@ -4,7 +4,12 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  let { label, id, class: className = '', children }: { label: string; id?: string; class?: string; children: Snippet } = $props();
+  let {
+    label,
+    id,
+    class: className = '',
+    children
+  }: { label: string; id?: string; class?: string; children: Snippet } = $props();
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

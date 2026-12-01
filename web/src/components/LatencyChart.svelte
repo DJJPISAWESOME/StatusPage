@@ -41,4 +41,8 @@
   }
 </script>
 
-<Chart {option} {height} label="Latency to Signal, newest on the right. Exact numbers are listed beside it." />
+<Chart
+  {option}
+  {height}
+  label="Latency to Signal, newest on the right. Exact numbers are listed beside it."
+/>

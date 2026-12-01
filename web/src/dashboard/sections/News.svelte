@@ -36,15 +36,23 @@
       <span class="eyebrow">THE SIGNAL DESK</span>
       <h2 id="news-title">News</h2>
     </div>
-    <Badge id="news-updated"
-      >{news ? (news.fetchedAt ? `Updated ${storyAge(news.fetchedAt)}` : 'Updated') : signal.news.data ? 'Unavailable' : 'Loading'}</Badge
-    >
+    <Badge id="news-updated">
+      {news
+        ? news.fetchedAt
+          ? `Updated ${storyAge(news.fetchedAt)}`
+          : 'Updated'
+        : signal.news.data
+          ? 'Unavailable'
+          : 'Loading'}
+    </Badge>
   </div>
   {#if shut?.count}
     <div id="closings" class="closings" role="status">
       <div class="closings-head">
         <strong>Closings & delays</strong>
-        <span class="muted">{shut.count} statewide · updated {shut.updated ? updatedLabel(shut.updated) : 'recently'}</span>
+        <span class="muted">
+          {shut.count} statewide · updated {shut.updated ? updatedLabel(shut.updated) : 'recently'}
+        </span>
       </div>
       <ul>
         {#each [...shut.home, ...shut.others].slice(0, 6) as entry, i (i)}
@@ -61,7 +69,11 @@
   {/if}
   <div id="news-desk" class="desk">
     {#if !news}
-      <p class="muted">{signal.news.data ? 'News is unavailable right now. Feeds are retried every few minutes.' : 'Loading headlines…'}</p>
+      <p class="muted">
+        {signal.news.data
+          ? 'News is unavailable right now. Feeds are retried every few minutes.'
+          : 'Loading headlines…'}
+      </p>
     {:else}
       <div class="top">
         <section class="vendor-news" aria-labelledby="vendor-news-title">
@@ -73,10 +85,14 @@
           {#if patch !== null}
             <div class="watch-item">
               <b>Patch Tuesday</b>
-              <span
-                >{new Date(`${news.patchTuesday}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
-                · {patch === 0 ? 'today' : `in ${patch} day${patch === 1 ? '' : 's'}`}</span
-              >
+              <span>
+                {new Date(`${news.patchTuesday}T12:00:00`).toLocaleDateString([], {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric'
+                })}
+                · {patch === 0 ? 'today' : `in ${patch} day${patch === 1 ? '' : 's'}`}
+              </span>
             </div>
           {/if}
         </aside>
@@ -92,8 +108,9 @@
         {/each}
       </div>
       <p class="fine">
-        {sources.ok} of {sources.total} sources{sources.failed.length ? ` · unavailable: ${sources.failed.join(', ')}` : ''}.
-        Breaking stories come only from these official and news sources, never from service status.
+        {sources.ok} of {sources.total} sources{sources.failed.length
+          ? ` · unavailable: ${sources.failed.join(', ')}`
+          : ''}. Breaking stories come only from these official and news sources, never from service status.
       </p>
     {/if}
   </div>

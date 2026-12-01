@@ -7,7 +7,8 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const PROBES = /^(cloudflare-dns\.com|dns\.google|dns\.quad9\.net|www\.google\.com|www\.cloudflare\.com|www\.apple\.com)$/;
+const PROBES =
+  /^(cloudflare-dns\.com|dns\.google|dns\.quad9\.net|www\.google\.com|www\.cloudflare\.com|www\.apple\.com)$/;
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64'
@@ -51,14 +52,23 @@ export const test = base.extend<{ problems: string[] }>({
       await context.route('https://tile.openstreetmap.org/**', route =>
         route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
       );
-      for (const host of ['https://stream.aiir.com/**', 'https://nebcoradio.com:8443/**', 'https://playerservices.streamtheworld.com/**', 'https://stream.revma.ihrhls.com/**'])
-        await context.route(host, route => route.fulfill({ status: 200, contentType: 'audio/wav', body: STREAM }));
+      for (const host of [
+        'https://stream.aiir.com/**',
+        'https://nebcoradio.com:8443/**',
+        'https://playerservices.streamtheworld.com/**',
+        'https://stream.revma.ihrhls.com/**'
+      ])
+        await context.route(host, route =>
+          route.fulfill({ status: 200, contentType: 'audio/wav', body: STREAM })
+        );
       await context.addInitScript(() => {
         const w = window as unknown as { __spoken: string[]; __csp: string[]; __realNow: () => number };
         w.__realNow = performance.now.bind(performance);
         w.__spoken = [];
         w.__csp = [];
-        document.addEventListener('securitypolicyviolation', e => w.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+        document.addEventListener('securitypolicyviolation', e =>
+          w.__csp.push(`${e.violatedDirective} ${e.blockedURI}`)
+        );
         // Real fullscreen would resize the page to the (headless) screen in some engines, so the
         // Board's own layout is tested at the viewport size instead.
         Element.prototype.requestFullscreen = () => Promise.resolve();
@@ -98,10 +108,13 @@ export const test = base.extend<{ problems: string[] }>({
         problems.push(`pageerror: ${e.message}`);
       });
       page.on('console', m => {
-        if (m.type() === 'error' && /Content Security Policy|Refused to/i.test(m.text())) problems.push(`csp: ${m.text()}`);
+        if (m.type() === 'error' && /Content Security Policy|Refused to/i.test(m.text()))
+          problems.push(`csp: ${m.text()}`);
       });
       await use(problems);
-      const csp = await page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp || []).catch(() => []);
+      const csp = await page
+        .evaluate(() => (window as unknown as { __csp?: string[] }).__csp || [])
+        .catch(() => []);
       expect([...problems, ...csp.map(c => `csp: ${c}`)]).toEqual([]);
     },
     { auto: true }
@@ -152,7 +165,10 @@ export async function channel(page: Page, id: string): Promise<void> {
 }
 
 /** WCAG 2.0/2.1 A and AA rule IDs violated on the page (or a part of it). */
-export async function axe(page: Page, include?: string): Promise<{ id: string; targets: string[]; why: string }[]> {
+export async function axe(
+  page: Page,
+  include?: string
+): Promise<{ id: string; targets: string[]; why: string }[]> {
   // Let charts and first requests settle: Firefox can crash the tab when axe walks a page that
   // is still drawing (a browser bug, not a page error).
   await page.waitForLoadState('networkidle').catch(() => {});
@@ -165,3 +181,31 @@ export async function axe(page: Page, include?: string): Promise<{ id: string; t
     why: v.nodes[0]?.any[0]?.message || v.help
   }));
 }
+
+/** A CISA KEV answer (/api/kev) for tests: one flaw in software we run, one elsewhere. */
+export const KEV = {
+  available: true,
+  checkedAt: new Date().toISOString(),
+  items: [
+    {
+      cveID: 'CVE-2026-0001',
+      vendor: 'Google',
+      product: 'Chrome',
+      name: 'Example use-after-free in Chrome (preview)',
+      dateAdded: '2026-11-28',
+      dueDate: '2026-12-19',
+      ransomware: 'Unknown',
+      ours: true
+    },
+    {
+      cveID: 'CVE-2026-0002',
+      vendor: 'Example',
+      product: 'Router',
+      name: 'Example router flaw (preview)',
+      dateAdded: '2026-11-29',
+      dueDate: '2026-12-20',
+      ransomware: 'Known',
+      ours: false
+    }
+  ]
+};

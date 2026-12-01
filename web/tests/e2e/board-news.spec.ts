@@ -1,16 +1,30 @@
-import { test, expect, openBoard, channel } from './fixtures';
+import { test, expect, openBoard, channel, KEV } from './fixtures';
 
 test.beforeEach(async ({ page }) => page.setViewportSize({ width: 1920, height: 1080 }));
 
-test('the tech front page with breaking news and the vendor’s status page', async ({ page }) => {
+test('an exploited flaw in software you run leads the Signal Desk', async ({ page }) => {
+  await page.route('**/api/kev', route => route.fulfill({ json: KEV }));
   await openBoard(page);
   await channel(page, 'news');
   const content = page.locator('#tv-content');
-  await expect(content.locator('h1')).toHaveText('The Signal Desk');
-  await expect(content.locator('.mc-lead h2')).toBeVisible();
+  await expect(content.locator('h1')).toHaveText('Chrome has a flaw that attackers are already using.');
+  await expect(content).toContainText('Patch now · in your stack');
+  await expect(page.locator('#tv-board')).toHaveAttribute('data-field', 'neutral');
   await expect(content.locator('.mc-breaking')).toContainText(/BREAKING[\s\S]*preview/);
-  await expect(content.locator('.mc-related')).toContainText(/Status pages[\s\S]*Google Workspace: Operational/i);
-  await expect(content.locator('.mc-section')).toHaveCount(4);
+  await expect(content.locator('.mc-related')).toContainText(
+    /Status pages[\s\S]*Google Workspace: Operational/i
+  );
+  await expect(content.locator('.story')).toHaveCount(3);
+  await expect(page.locator('#tv-ticker')).toContainText(
+    /EXPLOITED · SOFTWARE YOU RUN[\s\S]*Google Chrome · CVE-2026-0001/
+  );
+});
+
+test('without the catalog, the breaking story leads', async ({ page }) => {
+  await openBoard(page);
+  await channel(page, 'news');
+  await expect(page.locator('#tv-content h1')).toHaveText(/browser emergency update/);
+  await expect(page.locator('#tv-content')).toContainText('Breaking');
 });
 
 test('National & Rhode Island, East Bay first', async ({ page }) => {
@@ -18,12 +32,13 @@ test('National & Rhode Island, East Bay first', async ({ page }) => {
   await channel(page, 'news');
   await page.getByRole('button', { name: '02 National & Rhode Island', exact: true }).click();
   await expect(page.locator('#tv-content .mc-world-columns')).toContainText(
-    /National[\s\S]*winter storm[\s\S]*Rhode Island[\s\S]*Warren harbor[\s\S]*East Bay/i
+    /Rhode Island · East Bay[\s\S]*Warren harbor[\s\S]*National[\s\S]*winter storm/i
   );
 });
 
-test('the ticker carries breaking, tech, national and Rhode Island headlines', async ({ page }) => {
+test('the ticker carries breaking, vendor, national and Rhode Island headlines', async ({ page }) => {
   await openBoard(page);
-  const ticker = page.locator('#tv-ticker');
-  await expect(ticker).toContainText(/BREAKING[\s\S]*Your status page · Google Workspace: Operational[\s\S]*TECH NEWS[\s\S]*NATIONAL[\s\S]*RHODE ISLAND/);
+  await expect(page.locator('#tv-ticker')).toContainText(
+    /BREAKING[\s\S]*Your status page · Google Workspace: Operational[\s\S]*VENDOR NEWS[\s\S]*NATIONAL[\s\S]*RHODE ISLAND/
+  );
 });

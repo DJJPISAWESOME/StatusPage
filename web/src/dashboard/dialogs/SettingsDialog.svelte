@@ -58,7 +58,9 @@
     ((status.raw?.services || []) as Json[])
       .map(s => ({ ...s, components: (s.components || []).filter((c: Json) => !c.group) }))
       .filter(s =>
-        `${s.name} ${s.components.map((c: Json) => c.name).join(' ')}`.toLowerCase().includes(query.toLowerCase())
+        `${s.name} ${s.components.map((c: Json) => c.name).join(' ')}`
+          .toLowerCase()
+          .includes(query.toLowerCase())
       )
   );
   const panelName = (id: string) => PANEL_NAMES[PANELS.indexOf(id)];
@@ -68,24 +70,28 @@
   <p role="status" class="feedback">{feedback}</p>
   <section>
     <h3>Make it yours</h3>
-    <label class="field"
-      >Density
+    <label class="field">
+      Density
       <select
         aria-label="Density"
         value={p.density}
-        onchange={e => save(next => (next.density = (e.currentTarget as HTMLSelectElement).value as Preferences['density']), false)}
+        onchange={e =>
+          save(
+            next => (next.density = (e.currentTarget as HTMLSelectElement).value as Preferences['density']),
+            false
+          )}
       >
         <option value="comfortable">Comfortable</option><option value="compact">Compact</option>
       </select>
     </label>
     <p class="fine">
-      Board view cycles through services, weather, a regional power outage map when reported, network and news, three minutes
-      each.
+      Board view cycles through services, weather, a regional power outage map when reported, network and
+      news, three minutes each.
     </p>
     {#each p.panelOrder as id, index (id)}
       <div class="panel-row">
-        <label class="check"
-          ><input
+        <label class="check">
+          <input
             type="checkbox"
             checked={!p.hiddenPanels.includes(id)}
             disabled={!p.hiddenPanels.includes(id) && p.hiddenPanels.length >= PANELS.length - 1}
@@ -96,62 +102,78 @@
                   : [...next.hiddenPanels, id];
               }, false)}
           />
-          {panelName(id)}</label
+          {panelName(id)}
+        </label>
+        <button
+          class="button"
+          type="button"
+          aria-label={`Move ${panelName(id)} up`}
+          disabled={index === 0}
+          onclick={() => move(index, -1)}
         >
-        <button class="button" type="button" aria-label={`Move ${panelName(id)} up`} disabled={index === 0} onclick={() => move(index, -1)}
-          >↑</button
-        >
+          ↑
+        </button>
         <button
           class="button"
           type="button"
           aria-label={`Move ${panelName(id)} down`}
           disabled={index === PANELS.length - 1}
-          onclick={() => move(index, 1)}>↓</button
+          onclick={() => move(index, 1)}
         >
+          ↓
+        </button>
       </div>
     {/each}
   </section>
   <section>
     <h3>Incident notifications</h3>
     <p class="fine">
-      Opt in to updates while this app is open, including a background tab. Closed-browser push is not enabled. Preview data never
-      triggers notifications.
+      Opt in to updates while this app is open, including a background tab. Closed-browser push is not
+      enabled. Preview data never triggers notifications.
     </p>
-    <button class="button" type="button" onclick={toggleNotifications}>{enabled ? 'Disable notifications' : 'Enable notifications'}</button>
-    <label class="field"
-      >Notify me about
+    <button class="button" type="button" onclick={toggleNotifications}>
+      {enabled ? 'Disable notifications' : 'Enable notifications'}
+    </button>
+    <label class="field">
+      Notify me about
       <select
         aria-label="Notify me about"
         value={p.alerts.severity}
-        onchange={e => save(next => (next.alerts.severity = (e.currentTarget as HTMLSelectElement).value as Preferences['alerts']['severity']))}
+        onchange={e =>
+          save(
+            next =>
+              (next.alerts.severity = (e.currentTarget as HTMLSelectElement)
+                .value as Preferences['alerts']['severity'])
+          )}
       >
-        <option value="outage">Outages</option><option value="degraded">Outages and degradation</option><option value="maintenance"
-          >All issues and maintenance</option
-        >
+        <option value="outage">Outages</option><option value="degraded">
+          Outages and degradation
+        </option><option value="maintenance">All issues and maintenance</option>
       </select>
     </label>
-    <label class="check"
-      ><input
+    <label class="check">
+      <input
         type="checkbox"
         checked={p.alerts.recoveries}
         onchange={e => save(next => (next.alerts.recoveries = (e.currentTarget as HTMLInputElement).checked))}
-      /> Recovery notifications</label
-    >
-    <label class="check"
-      ><input
+      /> Recovery notifications
+    </label>
+    <label class="check">
+      <input
         type="checkbox"
         checked={p.alerts.quiet}
         onchange={e => save(next => (next.alerts.quiet = (e.currentTarget as HTMLInputElement).checked))}
-      /> Quiet hours (this device’s timezone)</label
-    >
+      /> Quiet hours (this device’s timezone)
+    </label>
     {#each [['start', 'Quiet hours start'], ['end', 'Quiet hours end']] as [key, name] (key)}
-      <label class="field"
-        >{name}
+      <label class="field">
+        {name}
         <input
           type="time"
           aria-label={name}
           value={p.alerts[key as 'start' | 'end']}
-          onchange={e => save(next => (next.alerts[key as 'start' | 'end'] = (e.currentTarget as HTMLInputElement).value))}
+          onchange={e =>
+            save(next => (next.alerts[key as 'start' | 'end'] = (e.currentTarget as HTMLInputElement).value))}
         />
       </label>
     {/each}
@@ -159,15 +181,21 @@
   <section>
     <h3>Services and regions</h3>
     <p class="fine">
-      Select provider components to narrow status coverage where supported. Unmapped incidents retain provider-wide context. Empty
-      component selection means provider-wide. History and diagnostics always retain provider-wide coverage.
+      Select provider components to narrow status coverage where supported. Unmapped incidents retain
+      provider-wide context. Empty component selection means provider-wide. History and diagnostics always
+      retain provider-wide coverage.
     </p>
-    <input type="search" placeholder="Find a service or region" aria-label="Find a service or region in settings" bind:value={query} />
+    <input
+      type="search"
+      placeholder="Find a service or region"
+      aria-label="Find a service or region in settings"
+      bind:value={query}
+    />
     {#each services as s (s.id)}
       <details>
         <summary>{s.name}</summary>
-        <label class="check"
-          ><input
+        <label class="check">
+          <input
             type="checkbox"
             checked={!p.hiddenServices.includes(s.id)}
             onchange={e =>
@@ -176,14 +204,16 @@
                   ? next.hiddenServices.filter(x => x !== s.id)
                   : [...next.hiddenServices, s.id];
               })}
-          /> Show service and allow its notifications</label
-        >
+          /> Show service and allow its notifications
+        </label>
         {#if p.components[s.id]?.length}
-          <button class="button" type="button" onclick={() => save(next => delete next.components[s.id])}>Use provider-wide coverage</button>
+          <button class="button" type="button" onclick={() => save(next => delete next.components[s.id])}>
+            Use provider-wide coverage
+          </button>
         {/if}
         {#each s.components as c (c.id)}
-          <label class="check"
-            ><input
+          <label class="check">
+            <input
               type="checkbox"
               checked={p.components[s.id]?.includes(c.id) ?? false}
               onchange={e =>
@@ -194,8 +224,8 @@
                     : ids.filter(x => x !== c.id);
                 })}
             />
-            {c.name}</label
-          >
+            {c.name}
+          </label>
         {:else}<p class="fine">Provider-wide coverage; no component catalog available.</p>{/each}
       </details>
     {/each}

@@ -6,8 +6,7 @@
   import { onMount } from 'svelte';
   import { launchTransitions } from '$legacy/network-report.js';
   import { useSignal } from '$lib/signal.svelte';
-  import Sidebar from './Sidebar.svelte';
-  import Topbar from './Topbar.svelte';
+  import Band from './Band.svelte';
   import Overview from './sections/Overview.svelte';
   import Services from './sections/Services.svelte';
   import Forecast from './sections/Forecast.svelte';
@@ -44,7 +43,9 @@
   async function refreshWatch() {
     const networks = await signal.watch.refresh();
     // The dashboard remembers launches separately from the Board, so each announces once.
-    for (const n of networks ? launchTransitions(networks, globalThis.localStorage, 'signal:launch-phase-dashboard') : [])
+    for (const n of networks
+      ? launchTransitions(networks, globalThis.localStorage, 'signal:launch-phase-dashboard')
+      : [])
       signal.notice = `Network launch · AS${n.asn} is now announced in BGP. Its upstreams are read from live routing data${
         n.launch?.replaces?.length
           ? `; ${n.launch.replaces.map((a: number) => `AS${a}`).join(' and ')} are no longer monitored`
@@ -85,9 +86,8 @@
 
 <a class="skip" href="#main">Skip to dashboard</a>
 <div class="shell">
-  <Sidebar />
+  <Band onsettings={() => settings?.open()} onlocation={() => location?.open()} />
   <div class="content">
-    <Topbar onsettings={() => settings?.open()} onlocation={() => location?.open()} />
     <main id="main">
       {#each order as id (id)}
         {#if id === 'services'}
@@ -124,9 +124,9 @@
     left: var(--space-2);
   }
   .shell {
-    display: grid;
-    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     min-height: 100vh;
+    display: flex;
+    flex-direction: column;
   }
   .content {
     min-width: 0;
@@ -138,7 +138,7 @@
     width: 100%;
     max-width: var(--content-max);
     margin: 0 auto;
-    padding: var(--space-5) var(--space-6) 140px;
+    padding: 28px 40px 140px;
     display: flex;
     flex-direction: column;
     gap: var(--space-7);
@@ -153,9 +153,6 @@
     font-size: var(--text-xs);
   }
   @media (max-width: 900px) {
-    .shell {
-      grid-template-columns: 1fr;
-    }
     main {
       padding: var(--space-4) var(--space-4) 180px;
     }

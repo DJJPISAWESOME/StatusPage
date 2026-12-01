@@ -96,8 +96,15 @@ export default defineConfig({
     // native modulepreload.
     modulePreload: { polyfill: false },
     cssCodeSplit: false,
+    rolldownOptions: {
+      output: {
+        // ECharts changes rarely: its own chunk keeps its hashed name (and the browser's cached
+        // copy) across deploys, so an update only downloads the app's own code.
+        codeSplitting: { groups: [{ name: 'echarts', test: /node_modules[\\/](echarts|zrender)[\\/]/ }] }
+      }
+    },
     sourcemap: false,
-    chunkSizeWarningLimit: 700
+    chunkSizeWarningLimit: 600
   },
   test: {
     environment: 'jsdom',

@@ -23,16 +23,22 @@
         <li class:ours={item.ours}>
           <b>{item.vendor} {item.product}</b>
           <span>{item.name}</span>
-          <small
-            >{item.cveID} · added {item.dateAdded}{item.dueDate ? ` · patch by ${item.dueDate}` : ''}{item.ransomware === 'Known'
-              ? ' · used in ransomware'
-              : ''}{item.ours ? ' · you run this' : ''}</small
-          >
+          <small>
+            {item.cveID} · added {item.dateAdded}{item.dueDate
+              ? ` · patch by ${item.dueDate}`
+              : ''}{item.ransomware === 'Known' ? ' · used in ransomware' : ''}{item.ours
+              ? ' · you run this'
+              : ''}
+          </small>
         </li>
       {/each}
     </ul>
   {/if}
-  <small class="source">Source: CISA Known Exploited Vulnerabilities{kev?.refreshFailed ? ' · refresh failed, showing earlier entries' : ''}</small>
+  <small class="source">
+    Source: CISA Known Exploited Vulnerabilities{kev?.refreshFailed
+      ? ' · refresh failed, showing earlier entries'
+      : ''}
+  </small>
 </section>
 
 <style>

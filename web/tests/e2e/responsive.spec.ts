@@ -12,7 +12,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await openDashboard(page);
     expect(await noSideScroll(page)).toBe(true);
-    if (width < 900) await expect(page.locator('#mobile-theme')).toBeVisible();
+    await expect(page.locator('#theme')).toBeVisible();
     await page.locator('#board').click();
     for (const id of ['services', 'weather', 'network', 'news']) {
       await channel(page, id);

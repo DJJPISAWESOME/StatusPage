@@ -4,7 +4,6 @@ import { ago } from '$legacy/board-services.js';
 import { storyAge } from './format';
 import type { Json } from './api';
 
-
 /** "Source · 12m ago · Your vendor: Google". */
 export function storyMeta(item: Json, board = false): string {
   return [
@@ -52,7 +51,9 @@ export function sourcesLine(news: Json): { ok: number; total: number; failed: st
 export function vendorGroups(news: Json, limit = 3): { vendor: string; items: Json[] }[] {
   const items: Json[] = Array.isArray(news?.vendorNews) ? news.vendorNews : deskItems(news);
   const groups = new Map<string, Json[]>();
-  const sorted = [...items].sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  const sorted = [...items].sort(
+    (a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0)
+  );
   for (const item of sorted) {
     const vendor: string | undefined = item.vendor || item.vendors?.[0];
     if (!vendor) continue;
@@ -70,6 +71,8 @@ export function vendorGroups(news: Json, limit = 3): { vendor: string; items: Js
 export function kevItems(kev: Json, limit = 5): Json[] {
   if (!kev?.available) return [];
   return [...(kev.items || [])]
-    .sort((a, b) => Number(!!b.ours) - Number(!!a.ours) || String(b.dateAdded).localeCompare(String(a.dateAdded)))
+    .sort(
+      (a, b) => Number(!!b.ours) - Number(!!a.ours) || String(b.dateAdded).localeCompare(String(a.dateAdded))
+    )
     .slice(0, limit);
 }

@@ -17,7 +17,12 @@
   const when = (value: string) => new Date(value).toLocaleString();
 </script>
 
-<Dialog bind:this={dialog} id="service-dialog" title={s?.name || 'Service details'} closeLabel="Close service details">
+<Dialog
+  bind:this={dialog}
+  id="service-dialog"
+  title={s?.name || 'Service details'}
+  closeLabel="Close service details"
+>
   {#if s}
     <p class="state s-{effective(s)}">{statusLabel(s)}</p>
     <p class="fine">
@@ -29,16 +34,17 @@
     {#if s.scope}<p class="fine">Coverage: {s.scope}</p>{/if}
     {#if s.held}
       <p class="fine">
-        The latest check failed, so this is the last confirmed status ({age(s.lastSuccessAt)}). It becomes Unconfirmed if
-        checks keep failing.
+        The latest check failed, so this is the last confirmed status ({age(s.lastSuccessAt)}). It becomes
+        Unconfirmed if checks keep failing.
       </p>
     {/if}
     {#each causesOf(s) as cause, i (i)}<p class="cause">{causeText(cause)}</p>{/each}
     {#if s.error || s.note}<p class="fine">{s.error || s.note}</p>{/if}
     {#if s.affected?.length}
       <p class="fine">
-        Affected components: {s.affected.map((c: { name: string; status: string }) => `${c.name} (${LABELS[c.status] || c.status})`).join(', ')}{s.affectedCount >
-        s.affected.length
+        Affected components: {s.affected
+          .map((c: { name: string; status: string }) => `${c.name} (${LABELS[c.status] || c.status})`)
+          .join(', ')}{s.affectedCount > s.affected.length
           ? `, +${s.affectedCount - s.affected.length} more`
           : ''}
       </p>
@@ -64,7 +70,9 @@
               : ''}
           </p>
         {/if}
-        {#if safeUrl(item.url)}<a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer">Incident page ↗</a>{/if}
+        {#if safeUrl(item.url)}<a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer">
+            Incident page ↗
+          </a>{/if}
       </section>
     {:else}
       <p class="fine">
@@ -75,13 +83,17 @@
     {/each}
     {#each s.upcoming || [] as item, i (i)}
       <p class="fine">
-        Scheduled: {item.title}{item.scheduledFor || item.startedAt ? ` · ${when(item.scheduledFor || item.startedAt)}` : ''}
+        Scheduled: {item.title}{item.scheduledFor || item.startedAt
+          ? ` · ${when(item.scheduledFor || item.startedAt)}`
+          : ''}
       </p>
     {/each}
     {#each s.notices || [] as item, i (i)}
       <p class="fine">Not affecting the US — {item.title}{item.body ? `: ${item.body}` : ''}</p>
     {/each}
-    {#if safeUrl(s.homepage)}<a href={safeUrl(s.homepage)} target="_blank" rel="noopener noreferrer">Open provider status page ↗</a>{/if}
+    {#if safeUrl(s.homepage)}<a href={safeUrl(s.homepage)} target="_blank" rel="noopener noreferrer">
+        Open provider status page ↗
+      </a>{/if}
   {/if}
 </Dialog>
 
