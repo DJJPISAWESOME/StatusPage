@@ -81,21 +81,26 @@ export function initTV({ api, setAudioDuck }) {
     channelCut;
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const rail = node('div', 'tv-tune-rail'),
-    sweep = node('i', 'tv-tune-sweep'),
-    field = node('div', 'tv-channel-wipe'),
-    blade = node('i', 'tv-channel-blade');
+    sweep = node('i', 'tv-tune-sweep');
   rail.setAttribute('aria-hidden', 'true');
   rail.append(sweep);
   screen.querySelector('.tv-header').append(rail);
-  field.setAttribute('aria-hidden', 'true');
-  field.append(blade);
-  viewport.after(field);
+  const curtain = node('div', 'tv-report-curtain');
+  curtain.hidden = true;
+  curtain.setAttribute('aria-hidden', 'true');
+  viewport.after(curtain);
   function stopTuningCue() {
     for (const effect of tuningEffects) effect.cancel();
     tuningEffects = [];
   }
-  function skipChannelCut() {
-    channelCut?.transition.skipTransition();
+  function skipChannelCut(settle = true) {
+    const cut = channelCut;
+    channelCut = undefined;
+    if (cut) {
+      cut.effect.cancel();
+      curtain.hidden = true;
+      if (settle && cut.pending && active) cut.commit();
+    }
     stopTuningCue();
   }
   motionPreference.addEventListener('change', () => {
@@ -125,40 +130,55 @@ export function initTV({ api, setAudioDuck }) {
       )
     );
   }
-  async function traceChannelCut(cut) {
-    if (channelCut !== cut || motionPreference.matches || document.hidden) return;
-    const outgoing = viewport
-      .getAnimations({ subtree: true })
-      .find(effect => effect.animationName === 'tv-report-leave');
-    if (!outgoing || !blade.animate) return;
-    try {
-      await outgoing.ready;
-    } catch {
+  // Animate one flat surface. A report can contain hundreds of live elements;
+  // capturing or blending the entire report is particularly costly on a 4K TV.
+  function transitionReport(commit, channelChanged) {
+    if (channelCut) {
+      // Keep the current motion continuous. If the curtain is already opening,
+      // reverse from its current position and switch to the latest selection.
+      channelCut.commit = commit;
+      if (!channelCut.pending) {
+        channelCut.pending = true;
+        channelCut.effect.reverse();
+      }
       return;
     }
-    if (channelCut !== cut || outgoing.startTime === null || motionPreference.matches || document.hidden)
-      return;
-    // Read local offsets so the divider shares the report's coordinates on zoomed TVs.
-    Object.assign(field.style, {
-      left: `${viewport.offsetLeft}px`,
+    const turn = { pending: true, commit };
+    channelCut = turn;
+    Object.assign(curtain.style, {
       top: `${viewport.offsetTop}px`,
+      left: `${viewport.offsetLeft}px`,
       width: `${viewport.offsetWidth}px`,
       height: `${viewport.offsetHeight}px`
     });
-    const { duration } = outgoing.effect.getTiming();
-    const easing = outgoing.effect.getKeyframes()[0].easing;
-    const edge = blade.animate(
-      [
-        { transform: 'translateX(-8%)', opacity: 0 },
-        { opacity: 0.83, offset: 0.14 },
-        { opacity: 0.83, offset: 0.8 },
-        { transform: 'translateX(100%)', opacity: 0 }
-      ],
-      { id: 'board-channel-wipe', duration, easing }
-    );
-    // The native old/new images and this narrow divider share one timeline.
-    edge.startTime = outgoing.startTime;
-    tuningEffects.push(edge);
+    curtain.dataset.cut = channelChanged ? 'channel' : 'page';
+    curtain.hidden = false;
+    const covered = channelChanged ? { transform: 'translateX(0%)' } : { opacity: 1 };
+    const start = channelChanged ? { transform: 'translateX(-100%)' } : { opacity: 0 };
+    const end = channelChanged ? { transform: 'translateX(100%)' } : start;
+    function play(frames, duration) {
+      const effect = curtain.animate(frames, {
+        id: 'board-report-transition',
+        duration,
+        easing: 'cubic-bezier(.4,0,.3,1)',
+        fill: 'both'
+      });
+      effect.onfinish = () => {
+        if (channelCut !== turn) return;
+        if (!turn.pending) {
+          channelCut = undefined;
+          curtain.hidden = true;
+          effect.cancel();
+          return;
+        }
+        turn.pending = false;
+        turn.commit();
+        turn.effect = play([covered, end], channelChanged ? 235 : 175);
+        effect.cancel();
+      };
+      return effect;
+    }
+    turn.effect = play([start, covered], channelChanged ? 190 : 110);
   }
   const radio = document.querySelector('.radio-bar'),
     radioHome = radio.parentNode;
@@ -338,29 +358,49 @@ export function initTV({ api, setAudioDuck }) {
   // Each issue card needs room for its title, latest update and facts.
   // The spotlight shows one issue per page.
   const pageSize = () => 1;
-  const summary = () => boardSummary(snapshot?.services || []);
+  let summarySnapshot, summarySecond, latestSummary;
+  function summary() {
+    const now = Date.now(),
+      second = Math.floor(now / 1000);
+    if (summarySnapshot !== snapshot || summarySecond !== second) {
+      latestSummary = boardSummary(snapshot?.services || [], now);
+      summarySnapshot = snapshot;
+      summarySecond = second;
+    }
+    return latestSummary;
+  }
   const pagedServices = () => issuePages(summary().issues, pageSize());
   const pageCount = () => pagedServices().length;
   function turnPage(direction = 1) {
     servicePage = (servicePage + direction + pageCount()) % pageCount();
     changePage(services);
   }
+  function setText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
   function ribbon() {
     const list = snapshot?.services || [],
       view = summary(),
       pill = $('tv-overview');
     const names = view.issues.map(x => x.service.name);
-    pill.dataset.tone = !list.length ? 'unknown' : view.verdict.tone;
-    pill.textContent = !list.length
-      ? 'Services · connecting'
-      : names.length
-        ? `${names.length} need${names.length === 1 ? 's' : ''} attention · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
-        : view.counts.unknown
-          ? `No known issues · ${view.counts.unknown} unconfirmed`
-          : `All ${list.length} services operational`;
-    $('tv-local-weather').textContent = forecast?.conditions?.current
-      ? `${number(forecast.conditions.current.temperature_2m)}°F · ${condition(forecast.conditions.current.weather_code)}`
-      : 'Weather · unavailable';
+    const tone = list.length ? view.verdict.tone : 'unknown';
+    if (pill.dataset.tone !== tone) pill.dataset.tone = tone;
+    setText(
+      pill,
+      !list.length
+        ? 'Services · connecting'
+        : names.length
+          ? `${names.length} need${names.length === 1 ? 's' : ''} attention · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
+          : view.counts.unknown
+            ? `No known issues · ${view.counts.unknown} unconfirmed`
+            : `All ${list.length} services operational`
+    );
+    setText(
+      $('tv-local-weather'),
+      forecast?.conditions?.current
+        ? `${number(forecast.conditions.current.temperature_2m)}°F · ${condition(forecast.conditions.current.weather_code)}`
+        : 'Weather · unavailable'
+    );
   }
   function available() {
     return SCENES.filter(scene => scene.id !== 'power' || powerTest || (power?.available && power.active));
@@ -1079,14 +1119,11 @@ export function initTV({ api, setAudioDuck }) {
     'Alerts, coast & sky'
   ];
   const newsPages = ['Tech front page', 'National & Rhode Island'];
-  let newsPage = 0,
-    newsDeadline = 0;
+  let newsPage = 0;
   let weatherPage = 0,
-    weatherDeadline = 0,
     networkResult = null,
     probeVersion = 0,
     networkPage = 0,
-    networkDeadline = 0,
     reportDeadline = 0;
   const reportPages = { 2: 0, 3: 0 };
   const reportSize = () =>
@@ -1156,13 +1193,11 @@ export function initTV({ api, setAudioDuck }) {
           timer = setTimeout(next, deadline - now);
           if (id === 'weather') {
             weatherPage = i % pages.length;
-            weatherDeadline = now + step;
             changePage(weather);
           }
           if (id === 'network') {
             rememberNextReport();
             networkPage = i % pages.length;
-            networkDeadline = now + step;
             reportDeadline = now + 15000;
             changePage(connection);
           }
@@ -1173,7 +1208,6 @@ export function initTV({ api, setAudioDuck }) {
           }
           if (id === 'news') {
             newsPage = i % pages.length;
-            newsDeadline = now + step;
             changePage(newsDesk);
           }
           updatePageProgress();
@@ -1191,11 +1225,13 @@ export function initTV({ api, setAudioDuck }) {
         elapsed = id === sceneId ? Math.max(0, scene.ms - (deadline - now)) : 0,
         step = channelStep(id);
       channel.querySelectorAll('.tv-channel-segment').forEach((segment, i) => {
-        const fill = Math.max(0, Math.min(1, (elapsed - i * step) / step));
-        segment.firstChild.style.transform = `scaleX(${fill})`;
-        if (id === sceneId && elapsed >= i * step && elapsed < (i + 1) * step)
-          segment.setAttribute('aria-current', 'step');
-        else segment.removeAttribute('aria-current');
+        const fill = `scaleX(${Math.max(0, Math.min(1, (elapsed - i * step) / step))})`;
+        if (segment.firstChild.style.transform !== fill) segment.firstChild.style.transform = fill;
+        const selected = id === sceneId && elapsed >= i * step && elapsed < (i + 1) * step;
+        if (selected !== segment.hasAttribute('aria-current')) {
+          if (selected) segment.setAttribute('aria-current', 'step');
+          else segment.removeAttribute('aria-current');
+        }
       });
     });
   }
@@ -1230,14 +1266,13 @@ export function initTV({ api, setAudioDuck }) {
     }
   };
   const channelRenderers = { services, weather, power: outage, network: connection, news: newsDesk };
+  // A rotating incident or network event list updates one part of its report.
+  // Only a new channel or report layout needs a transition over the whole field.
   function pageKey() {
-    const page =
-      { weather: weatherPage, network: networkPage, news: newsPage, services: servicePage }[sceneId] ?? 0;
-    return (
-      sceneId + '/' + page + (sceneId === 'network' && networkPage >= 2 ? '/' + reportPages[networkPage] : '')
-    );
+    const page = { weather: weatherPage, network: networkPage, news: newsPage }[sceneId] ?? 0;
+    return `${sceneId}/${page}`;
   }
-  function applyPageMotion(navigated) {
+  function applyPageMotion(navigated, blending = false) {
     const key = pageKey();
     const targets = motionTargets[sceneId],
       fields = targets.values.split(', '),
@@ -1285,7 +1320,8 @@ export function initTV({ api, setAudioDuck }) {
       if (!displayedGroups.has(identity)) arrivals.push(element);
     }
     if (displayedPage !== key) {
-      pageMotion.enter(key, { groups, values });
+      const incoming = blending ? groups.filter(group => group.matches('.mc-day, .tv-hour')) : groups;
+      pageMotion.enter(key, { groups: incoming, values });
       if (navigated) playTuningCue();
     } else if (arrivals.length) {
       // Feeds can finish after the channel is already on air. Introduce the arriving
@@ -1310,53 +1346,21 @@ export function initTV({ api, setAudioDuck }) {
     }
   }
   function changePage(render = channelRenderers[sceneId]) {
-    const interrupted = channelCut;
-    if (interrupted) {
-      // A rapid turn commits only its latest destination. Native callbacks may
-      // still run after skipTransition, so invalidate the previous request first.
-      channelCut = undefined;
-      interrupted.transition.skipTransition();
-      stopTuningCue();
-    }
-    if (displayedPage === pageKey()) {
-      refreshPage();
-      return;
-    }
+    const sameReport = displayedPage === pageKey();
+    const blend = !!displayedPage && !motionPreference.matches && !document.hidden && !!curtain.animate;
     function commit() {
+      if (sameReport) {
+        refreshPage();
+        return;
+      }
       screen.dataset.scene = sceneId;
       render();
       if (sceneId === 'services') fitSpotlight();
       content.scrollTop = 0;
-      applyPageMotion(true);
+      applyPageMotion(true, blend);
     }
-    const channelChanged = displayedPage && displayedPage.split('/')[0] !== sceneId;
-    if (
-      !channelChanged ||
-      interrupted ||
-      !viewport.startViewTransition ||
-      motionPreference.matches ||
-      document.hidden
-    ) {
-      commit();
-      return;
-    }
-    // Only the report is captured. Chrome, input, notifications and the ticker
-    // continue to run, and the outgoing snapshot includes the viewer's scroll.
-    const cut = { pending: true };
-    channelCut = cut;
-    cut.transition = viewport.startViewTransition(() => {
-      if (channelCut !== cut || !active) return;
-      cut.pending = false;
-      commit();
-    });
-    cut.transition.ready.then(
-      () => traceChannelCut(cut),
-      () => {}
-    );
-    const release = () => {
-      if (channelCut === cut) channelCut = undefined;
-    };
-    cut.transition.finished.then(release, release);
+    if (!blend || (sameReport && !channelCut?.pending)) return commit();
+    transitionReport(commit, displayedPage.split('/')[0] !== sceneId);
   }
   // Stage a refresh offscreen. Identical sections and their animations, focus and
   // scroll positions stay attached, while a changed section keeps its new handlers.
@@ -1423,11 +1427,6 @@ export function initTV({ api, setAudioDuck }) {
     if (sceneId === 'services') fitSpotlight();
     if (sceneId === 'weather' && weatherPage === 2) updateWeatherTime();
     applyPageMotion(false);
-  }
-  function weatherTurn(direction = 1) {
-    weatherPage = Math.max(0, Math.min(weatherPages.length - 1, weatherPage + direction));
-    weatherDeadline = Date.now() + channelStep('weather');
-    changePage(weather);
   }
   function metric(label, value, className = 'tv-network-card') {
     const card = node('div', className);
@@ -2380,12 +2379,9 @@ export function initTV({ api, setAudioDuck }) {
     const scene = current();
     ++probeVersion;
     networkPage = 0;
-    networkDeadline = Date.now() + 45000;
     reportDeadline = Date.now() + 15000;
     weatherPage = 0;
-    weatherDeadline = Date.now() + channelStep('weather');
     newsPage = 0;
-    newsDeadline = Date.now() + channelStep('news');
     document.querySelectorAll('[data-tv-channel]').forEach(el => {
       el.classList.toggle('selected', el.dataset.tvChannel === scene.id);
       el.hidden = el.dataset.tvChannel === 'power' && !powerTest && !power?.active;
@@ -2402,6 +2398,18 @@ export function initTV({ api, setAudioDuck }) {
     timer = setTimeout(next, scene.ms);
     tick();
   }
+  const boardDate = new Intl.DateTimeFormat(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    timeZone: WARREN.timezone
+  });
+  const boardTime = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: WARREN.timezone
+  });
+  let displayedMinute;
   function tick() {
     if (!active) return;
     ribbon();
@@ -2409,10 +2417,13 @@ export function initTV({ api, setAudioDuck }) {
       if (renderedWeatherHour !== Math.floor(Date.now() / 3600000)) refreshPage();
       else updateWeatherTime();
     }
-    if (sceneId === 'network' && Date.now() >= networkDeadline) {
+    // Use the same airing clock as the header. A late timer tick should advance
+    // straight to the current report instead of shifting all subsequent turns.
+    const elapsed = Math.max(0, current().ms - (deadline - Date.now()));
+    const slot = Math.floor(elapsed / channelStep(sceneId));
+    if (sceneId === 'network' && networkPage !== Math.min(slot, networkPages.length - 1)) {
       rememberNextReport();
-      networkPage = (networkPage + 1) % networkPages.length;
-      networkDeadline = Date.now() + 45000;
+      networkPage = Math.min(slot, networkPages.length - 1);
       reportDeadline = Date.now() + 15000;
       changePage(connection);
     }
@@ -2426,24 +2437,22 @@ export function initTV({ api, setAudioDuck }) {
         changePage(services);
       }
     }
-    if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn();
-    if (sceneId === 'news' && Date.now() >= newsDeadline) {
-      newsPage = (newsPage + 1) % newsPages.length;
-      newsDeadline = Date.now() + channelStep('news');
+    if (sceneId === 'weather' && weatherPage !== Math.min(slot, weatherPages.length - 1)) {
+      weatherPage = Math.min(slot, weatherPages.length - 1);
+      changePage(weather);
+    }
+    if (sceneId === 'news' && newsPage !== Math.min(slot, newsPages.length - 1)) {
+      newsPage = Math.min(slot, newsPages.length - 1);
       changePage(newsDesk);
     }
     updatePageProgress();
-    $('tv-date').textContent = new Date().toLocaleDateString([], {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      timeZone: WARREN.timezone
-    });
-    $('tv-clock').textContent = new Date().toLocaleTimeString([], {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: WARREN.timezone
-    });
+    const now = Date.now();
+    const minute = Math.floor(now / 60000);
+    if (minute !== displayedMinute) {
+      displayedMinute = minute;
+      setText($('tv-date'), boardDate.format(now));
+      setText($('tv-clock'), boardTime.format(now));
+    }
   }
   function next() {
     const wasTest = powerTest;
@@ -2569,8 +2578,7 @@ export function initTV({ api, setAudioDuck }) {
     pageMotion.reset();
     displayedPage = undefined;
     displayedGroups.clear();
-    skipChannelCut();
-    channelCut = undefined;
+    skipChannelCut(false);
     radioHome.insertBefore(radio, radioAnchor.nextSibling);
     active = false;
     ++probeVersion;

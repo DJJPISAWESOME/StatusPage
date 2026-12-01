@@ -1683,11 +1683,6 @@
   }
 }
 
-/* Idle navigation collapses so report cards can fill the freed space. */
-
-.tv-idle .tv-model-chart {
-  max-height: none;
-}
 .tv-report-paging button {
   transition: opacity 0.3s;
 }
@@ -2541,8 +2536,12 @@
   margin-left: auto;
   text-align: right;
 }
-.tv-idle .tv-heading .tv-paging {
-  display: none;
+.tv-heading .tv-paging {
+  transition: opacity 180ms ease;
+}
+.tv-idle .tv-heading .tv-paging:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
 }
 .tv-header .tv-actions {
   position: fixed;
@@ -2574,9 +2573,6 @@
     position: absolute;
     right: 0;
     top: 0;
-  }
-  .tv-idle .tv-heading:has(.tv-paging) {
-    padding-right: 0;
   }
   .tv-heading:has(.tv-paging) .tv-title {
     font-size: 28px;
@@ -2614,9 +2610,6 @@
   opacity: 1;
   pointer-events: auto;
   transform: none;
-}
-.tv-idle .tv-heading .tv-paging:has(:focus-visible) {
-  display: flex;
 }
 @media (max-width: 699px) {
   .tv-header button.tv-channel-name {

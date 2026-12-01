@@ -59,60 +59,14 @@
   transform-origin: left;
   background: linear-gradient(90deg, #89ab9f, #cfcd9b 54%, var(--mc-accent));
 }
-/* These complementary edges exchange the two report images in place. The report
-   owns the transition, so live header controls and the radio never become snapshots. */
-.tv-content::view-transition,
-.tv-content::view-transition-group(root),
-.tv-content::view-transition-image-pair(root) {
-  animation: none;
-  pointer-events: none;
-}
-.tv-content::view-transition-group(root) {
-  /* Match the local report, including the Board's zoom on large televisions. */
-  width: 100%;
-  height: 100%;
-}
-.tv-content::view-transition-old(root),
-.tv-content::view-transition-new(root) {
-  animation: 420ms cubic-bezier(0.32, 0.09, 0.3, 1) both;
-  mix-blend-mode: normal;
-  pointer-events: none;
-}
-.tv-content::view-transition-old(root) {
-  animation-name: tv-report-leave;
-}
-.tv-content::view-transition-new(root) {
-  animation-name: tv-report-arrive;
-}
-@keyframes tv-report-leave {
-  from {
-    clip-path: polygon(0 0, 100% 0, 100% 100%, -8% 100%);
-  }
-  to {
-    clip-path: polygon(108% 0, 100% 0, 100% 100%, 100% 100%);
-  }
-}
-@keyframes tv-report-arrive {
-  from {
-    clip-path: polygon(0 0, 0 0, -8% 100%, 0 100%);
-  }
-  to {
-    clip-path: polygon(0 0, 108% 0, 100% 100%, 0 100%);
-  }
-}
-.tv-channel-wipe {
+.tv-report-curtain {
   position: absolute;
   z-index: 2;
-  overflow: hidden;
-  contain: strict;
   pointer-events: none;
+  background: var(--mc-panel);
 }
-.tv-channel-blade {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  clip-path: polygon(8% 0, calc(8% + 3px) 0, 3px 100%, 0 100%);
-  background: linear-gradient(180deg, var(--mc-accent), #9fc3ad);
+.tv-report-curtain[data-cut='channel'] {
+  background: linear-gradient(90deg, var(--mc-accent) 2px, var(--mc-panel) 2px, var(--mc-bar) 100%);
 }
 .tv-board .tv-header .tv-brand strong {
   font-size: 34px;

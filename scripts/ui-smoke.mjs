@@ -251,7 +251,7 @@ try {
   await page.clock.fastForward(5000);
   assert.equal(await page.locator('#tv-board').evaluate(el => el.classList.contains('tv-idle')), true);
   assert.equal(
-    await page.locator('#tv-content .tv-paging').evaluate(el => getComputedStyle(el).display),
+    await page.locator('#tv-content .tv-paging').evaluate(el => getComputedStyle(el).pointerEvents),
     'none'
   );
   assert.match(await page.locator('#tv-content .mc-queue').getAttribute('aria-label'), /^Issues · 1 of 4$/);
@@ -273,9 +273,14 @@ try {
   await page.getByRole('button', { name: 'Dismiss service update', exact: true }).click();
   await page.locator('.tv-notice').waitFor({ state: 'detached' });
   assert.equal(await page.locator('.tv-notice').count(), 0);
+  const serviceLayer = await page.locator('#tv-content .mc-layer').first().elementHandle();
   const firstPage = await page.locator('#tv-content .tv-issue-service').allTextContents();
   await page.getByRole('button', { name: 'Next issue', exact: true }).click();
   assert.notDeepEqual(await page.locator('#tv-content .tv-issue-service').allTextContents(), firstPage);
+  assert.ok(
+    await serviceLayer.evaluate(layer => layer.isConnected),
+    'Rotating an issue keeps the service stack mounted'
+  );
   assert.equal(await page.locator('#tv-radio-dock #station').isVisible(), true);
   await page.locator('#station').selectOption({ index: 1 });
   assert.equal(await page.locator('#tv-radio-dock #radio-state').isVisible(), true);
@@ -463,7 +468,7 @@ try {
   await page.getByRole('button', { name: '01 Local conditions', exact: true }).click();
   for (let weatherIndex = 0; weatherIndex < 5; weatherIndex++) {
     await page.clock.fastForward(35000);
-    assert.equal(await page.locator('#tv-board').getAttribute('data-weather-page'), String(weatherIndex));
+    await page.locator(`#tv-board[data-weather-page="${weatherIndex}"]`).waitFor();
     assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'weather');
     await page.clock.fastForward(1000);
   }
@@ -495,7 +500,7 @@ try {
     }
   }
   await page.clock.fastForward(46000);
-  assert.equal(await page.locator('#tv-board').getAttribute('data-weather-page'), '1');
+  await page.locator('#tv-board[data-weather-page="1"] .tv-hour').first().waitFor();
   assert.equal(await page.locator('#tv-content .tv-hour').count(), 6);
   assert.equal(await page.locator('#tv-content .tv-hour svg[role=img]').count(), 6);
   assert.equal(await page.locator('#tv-content .tv-hour .tv-icon-unknown').count(), 0);
@@ -521,6 +526,7 @@ try {
   );
   await page.keyboard.press('Shift');
   await page.getByRole('button', { name: '03 AI temperature outlook' }).click();
+  await page.locator('#tv-content .tv-model-line').first().waitFor();
   assert.equal(await page.locator('#tv-content .tv-model-line').count(), 2);
   assert.match(await page.locator('#tv-content .tv-now-marker text').textContent(), /NOW/);
   const markerPosition = await page.locator('#tv-content .tv-now-marker').getAttribute('transform');
@@ -528,6 +534,7 @@ try {
   assert.notEqual(await page.locator('#tv-content .tv-now-marker').getAttribute('transform'), markerPosition);
   await page.screenshot({ path: 'artifacts/board-models.png', animations: 'disabled' });
   await page.getByRole('button', { name: '04 The week ahead' }).click();
+  await page.locator('#tv-content .tv-extended-day').first().waitFor();
   assert.equal(await page.locator('#tv-content .tv-extended-day').count(), 7);
   assert.equal(await page.locator('#tv-content .mc-day-wind:visible').count(), 7);
   assert.equal(await page.locator('#tv-content .mc-day-rain:visible').count(), 7);
@@ -617,7 +624,7 @@ try {
     '180000'
   );
   await page.clock.fastForward(46000);
-  assert.equal(await page.locator('#tv-board').getAttribute('data-network-page'), '1');
+  await page.locator('#tv-board[data-network-page="1"]').waitFor();
   await page.locator('#tv-content .tv-asn-card').first().waitFor();
   assert.equal(await page.locator('#tv-content .tv-asn-card').count(), 3);
   await page.screenshot({ path: 'artifacts/board-asns.png', animations: 'disabled' });
@@ -647,6 +654,7 @@ try {
     'Upstream reports overflow their panel'
   );
   await page.getByRole('button', { name: '04 North America' }).click();
+  await page.locator('#tv-board[data-network-page="3"] .tv-watch-events').waitFor();
   assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /Synthetic ISP/);
   assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /AS65002 · Example upstream/);
   const reportFirst = await page.locator('#tv-content .tv-watch-events').innerText();

@@ -26,7 +26,7 @@ export function createPageMotion(root, { entrance } = {}) {
   }
 
   function animate(element, id, index = 0) {
-    if (!root.contains(element) || !element.animate || !element.getClientRects().length) return;
+    if (!root.contains(element) || !element.animate) return;
     const entering = id === 'page-enter';
     const playing = entering ? entrances : highlights;
     playing.get(element)?.cancel();
@@ -35,7 +35,7 @@ export function createPageMotion(root, { entrance } = {}) {
     if (entering) {
       // Lift the whole tile as a single surface. Its labels, focus ring and shadow
       // all stay intact, including the columns at the edges of a narrow display.
-      frames = recipe?.frames ?? [{ translate: '0 -10px' }, { translate: '0 0' }];
+      frames = recipe?.frames ?? [{ translate: '0 -4px' }, { translate: '0 0' }];
     } else if (element instanceof SVGGeometryElement) {
       frames = [{ strokeWidth: `${Number.parseFloat(getComputedStyle(element).strokeWidth) + 2}px` }, {}];
     } else {
@@ -44,9 +44,9 @@ export function createPageMotion(root, { entrance } = {}) {
       frames = [highlight, { ...highlight, offset: 0.35 }, {}];
     }
     const effect = element.animate(frames, {
-      duration: entering ? 400 : 900,
-      delay: entering ? Math.min(index, 5) * 24 : 0,
-      easing: entering ? 'cubic-bezier(.22,.68,.24,1)' : 'ease-out',
+      duration: entering ? 330 : 900,
+      delay: entering ? Math.min(index, 4) * 16 : 0,
+      easing: entering ? 'cubic-bezier(.35,0,.25,1)' : 'ease-out',
       fill: 'backwards',
       ...recipe?.timing,
       id
@@ -63,8 +63,9 @@ export function createPageMotion(root, { entrance } = {}) {
 
   function reveal(groups) {
     if (preference.matches || document.hidden) return;
-    let index = 0;
-    for (const group of new Set(groups)) if (group) animate(group, 'page-enter', index++);
+    // Read visibility for the whole batch before starting any effects.
+    const visible = [...new Set(groups)].filter(group => group?.getClientRects().length);
+    visible.forEach((group, index) => animate(group, 'page-enter', index));
   }
 
   function update(key, { groups = [], values } = {}, action) {
@@ -94,7 +95,10 @@ export function createPageMotion(root, { entrance } = {}) {
       }
     }
     snapshot = next;
-    if (canAnimate) for (const element of changed) animate(element, 'data-change');
+    if (canAnimate) {
+      const visible = [...changed].filter(element => element.getClientRects().length);
+      for (const element of visible) animate(element, 'data-change');
+    }
   }
 
   return {

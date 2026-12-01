@@ -1,32 +1,17 @@
-// A forecast column opens from its right edge. A wide report panel (including
-// each daily forecast row on a small screen) opens from the top instead. Both
-// hinges keep the moving face within its grid cell and the text fully opaque.
-export function weatherCardEntrance(card, index) {
-  if (!card.matches('.tv-hour, .mc-day, .mc-local > section')) return null;
-  const conditions = card.matches('.mc-local > section');
-  const topHinge = conditions || (card.matches('.mc-day') && matchMedia('(max-width: 1000px)').matches);
+// Turn forecast columns from the right. Phone-sized daily rows use the top
+// edge. Only the transform runs per frame, with a stationary first and last pose.
+export function weatherCardEntrance(card, groupIndex) {
+  if (!card.matches('.tv-hour, .mc-day')) return null;
+  const topHinge = card.matches('.mc-day') && matchMedia('(max-width: 1000px)').matches;
   const axis = topHinge ? 'X' : 'Y';
-  const angle = conditions ? 25 : 47;
-  const side = topHinge ? '0 -3px' : '3px 0';
   const origin = topHinge ? 'center top' : 'right center';
+  const index = Array.prototype.indexOf.call(card.parentElement.children, card);
   return {
     frames: [
-      {
-        transform: `perspective(960px) rotate${axis}(-${angle}deg)`,
-        transformOrigin: origin,
-        boxShadow: `inset ${side} 0 color-mix(in srgb, var(--mc-accent) 65%, transparent)`
-      },
-      {
-        transform: `perspective(960px) rotate${axis}(0deg)`,
-        transformOrigin: origin,
-        boxShadow: `inset ${side} 0 transparent`
-      }
+      { transform: `perspective(960px) rotate${axis}(-32deg)`, transformOrigin: origin },
+      { transform: `perspective(960px) rotate${axis}(0deg)`, transformOrigin: origin }
     ],
-    timing: {
-      duration: conditions ? 560 : 655,
-      delay: Math.min(index, 7) * 52,
-      easing: 'cubic-bezier(0.22, 0.66, 0.31, 1)'
-    }
+    timing: { duration: 540, delay: Math.min(index, groupIndex, 6) * 26, easing: 'cubic-bezier(.33,0,.28,1)' }
   };
 }
 

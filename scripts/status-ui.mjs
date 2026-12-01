@@ -65,10 +65,28 @@ async function verifyScrollingCards(page, pushUnchanged) {
 async function verifyHourlyTurn(page, hourlyData) {
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
   await page.locator('.mc-local-now').waitFor();
+  await page.locator('.tv-report-curtain').waitFor({ state: 'hidden' });
+  await page.evaluate(() => {
+    const field = document.getElementById('tv-content');
+    const previous = field.firstElementChild;
+    window.weatherSwapCovered = new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (previous.isConnected) return;
+        observer.disconnect();
+        const curtain = document.querySelector('.tv-report-curtain');
+        resolve(!curtain.hidden && Number(getComputedStyle(curtain).opacity) > 0.98);
+      });
+      observer.observe(field, { childList: true });
+    });
+  });
   const hourly = page.getByRole('button', { name: '02 Hour by hour', exact: true });
   await hourly.press('Enter');
   await page.locator('.tv-hour').first().waitFor();
   const card = page.locator('.tv-hour').first();
+  assert.ok(
+    await page.evaluate(() => window.weatherSwapCovered),
+    'The report swaps only when the fade covers it'
+  );
   const frames = await boardFrames(card, 'page-enter');
   const stamp = Number(await card.getAttribute('data-hour'));
   const index = hourlyData.time.indexOf(stamp);
@@ -232,17 +250,12 @@ try {
   );
 
   await page.getByRole('button', { name: 'Show network channel', exact: true }).press('Enter');
-  const supportsCuts = await page
-    .locator('#tv-content')
-    .evaluate(el => typeof el.startViewTransition === 'function');
-  if (supportsCuts) {
-    await page.waitForFunction(() => {
-      const active = document.getElementById('tv-content').getAnimations({ subtree: true });
-      return ['tv-report-leave', 'tv-report-arrive'].every(name =>
-        active.some(effect => effect.animationName === name && effect.playState === 'running')
-      );
-    });
-  }
+  await page.waitForFunction(() =>
+    document
+      .querySelector('.tv-report-curtain')
+      .getAnimations()
+      .some(effect => effect.id === 'board-report-transition' && effect.playState === 'running')
+  );
   for (const channel of ['news', 'weather']) {
     await page.getByRole('button', { name: `Show ${channel} channel`, exact: true }).press('Enter');
   }
@@ -270,18 +283,8 @@ try {
   );
   assert.equal(await week.evaluate(el => el === document.activeElement), true);
   assert.ok(
-    await page
-      .locator('#tv-content')
-      .evaluate(
-        el =>
-          !el
-            .getAnimations({ subtree: true })
-            .some(
-              effect =>
-                effect.animationName === 'tv-report-leave' || effect.animationName === 'tv-report-arrive'
-            )
-      ),
-    'Interrupting a channel cut discards both old report snapshots'
+    await page.locator('.tv-report-curtain').isHidden(),
+    'Reduced motion releases the current transition'
   );
   assert.equal(await page.locator('.mc-day-high strong').first().textContent(), '71°');
   assert.equal(

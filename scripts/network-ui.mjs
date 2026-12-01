@@ -194,10 +194,17 @@ export async function verifyNetworkStates(browser) {
     await page.clock.fastForward(45000);
     const scene = cycle[Math.floor(step / 4) % 5];
     await page.locator(`#tv-board[data-scene="${scene}"]`).waitFor();
-    if (scene === 'weather')
-      weatherPositions.add(await page.locator('#tv-board').getAttribute('data-weather-page'));
-    if (scene === 'network')
-      networkPositions.add(await page.locator('#tv-board').getAttribute('data-network-page'));
+    if (scene === 'weather' || scene === 'network') {
+      // The selected page updates before the visible report finishes its dissolve.
+      await page.waitForFunction(scene => {
+        const board = document.getElementById('tv-board');
+        const step = board.querySelector(`[data-tv-channel="${scene}"] [aria-current="step"]`);
+        const pages = board.querySelectorAll(`[data-tv-channel="${scene}"] .tv-channel-segment`);
+        return step && board.getAttribute(`data-${scene}-page`) === String([...pages].indexOf(step));
+      }, scene);
+      const positions = scene === 'weather' ? weatherPositions : networkPositions;
+      positions.add(await page.locator('#tv-board').getAttribute(`data-${scene}-page`));
+    }
   }
   assert.equal(weatherPositions.size, 4);
   assert.equal(networkPositions.size, 4);

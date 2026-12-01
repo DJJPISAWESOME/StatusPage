@@ -53,18 +53,21 @@ const dashboardSections = {
   'integration-health': ':scope > h2, #health-controls, #health-results tr',
   'incident-history': ':scope > h2, #history-controls, .history-actions, #history-results tr'
 };
-function forecastRowEntrance(element, index) {
-  if (!element.classList.contains('daily-row')) return;
+function dashboardEntrance(element, index) {
+  // The observer can fire just after the card is painted. Keep scroll targets
+  // in their actual positions while the surface settles underneath the pointer.
+  if (!element.classList.contains('daily-row'))
+    return { frames: [{ opacity: 0.94 }, { opacity: 1 }], timing: { duration: 240, delay: 0 } };
   return {
     frames: [
-      { transform: 'perspective(540px) translateY(5px) rotateX(-28deg)', transformOrigin: '50% 75%' },
+      { transform: 'perspective(540px) translateY(2px) rotateX(-20deg)', transformOrigin: '50% 75%' },
       { transform: 'perspective(540px) translateY(0px) rotateX(0deg)', transformOrigin: '50% 75%' }
     ],
-    timing: { duration: 480, delay: Math.min(index, 6) * 38 }
+    timing: { duration: 420, delay: Math.min(index, 6) * 22 }
   };
 }
 const dashboardMotion = new Map(
-  Object.keys(dashboardSections).map(id => [id, createPageMotion($(id), { entrance: forecastRowEntrance })])
+  Object.keys(dashboardSections).map(id => [id, createPageMotion($(id), { entrance: dashboardEntrance })])
 );
 const shownGroups = new Map(Object.keys(dashboardSections).map(id => [id, new Set()]));
 const observedGroups = new Map();

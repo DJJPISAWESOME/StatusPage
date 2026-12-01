@@ -40,7 +40,7 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, Status
 
 ## Dashboard
 
-Open `/?view=board` to start directly on the silent Board. Channel changes use a diagonal wipe between reports on browsers that support scoped view transitions. A short underline identifies the selected channel. Hourly and weekly forecast cards turn into view in sequence. New readings highlight in place, and a routine refresh preserves the cards already on screen. Dashboard cards enter as you scroll to them. All pages follow the device’s reduced-motion preference, including changes made while the page is open.
+Open `/?view=board` to start directly on the silent Board. A navy wipe introduces channel changes, and reports within a channel fade through the Board background. The header, radio and ticker stay live throughout. A short underline identifies the selected channel. Hourly and weekly forecast cards turn into view in sequence. New readings highlight in place, and a routine refresh preserves the cards already on screen. Dashboard cards enter as you scroll to them. All pages follow the device’s reduced-motion preference, including changes made while the page is open.
 
 - **Services.** Every service with its state, incidents (title, latest update, stage, affected components), scheduled maintenance and notices outside the US. You can search, filter and mark favorites.
 - **Settings (gear).** Show or hide services, pick exact components or regions, reorder panels, set the density and choose notifications. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.
