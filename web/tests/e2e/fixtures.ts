@@ -172,6 +172,16 @@ export async function axe(
   // Let charts and first requests settle: Firefox can crash the tab when axe walks a page that
   // is still drawing (a browser bug, not a page error).
   await page.waitForLoadState('networkidle').catch(() => {});
+  // Firefox 159 (Playwright 1.65) also crashes the tab when axe reads
+  // Element.ariaLabelledByElements. The app never reads it; hiding it from axe in the test page
+  // makes axe use the aria-labelledby attribute, which it checks the same way.
+  if (page.context().browser()?.browserType().name() === 'firefox')
+    await page.evaluate(() =>
+      Object.defineProperty(Element.prototype, 'ariaLabelledByElements', {
+        configurable: true,
+        get: () => undefined
+      })
+    );
   let builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']);
   if (include) builder = builder.include(include);
   const result = await builder.analyze();
