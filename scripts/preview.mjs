@@ -15,7 +15,8 @@ import {
   fixtureRoutingSecurity,
   fixtureCloudHealth,
   fixtureKev,
-  fixtureHistory
+  fixtureHistory,
+  fixtureLocal
 } from '../test/fixtures.mjs';
 const root = resolve('web/dist');
 const types = {
@@ -98,6 +99,10 @@ const server = createServer(async (req, res) => {
   else if (url.pathname === '/api/closings') data = fixtureClosings();
   else if (url.pathname === '/api/cloud-health') data = fixtureCloudHealth();
   else if (url.pathname === '/api/kev') data = fixtureKev();
+  // The Rust server's local checks (the Worker has no such route). ?scenario=battery|calm picks a
+  // variant for the browser tests; ?scenario=off answers 404 like the Worker.
+  else if (url.pathname === '/api/local' && url.searchParams.get('scenario') !== 'off')
+    data = fixtureLocal(url.searchParams.get('scenario') || 'default');
   else if (url.pathname === '/api/routing-security') data = fixtureRoutingSecurity();
   else if (url.pathname === '/api/places')
     data = {
@@ -114,6 +119,11 @@ const server = createServer(async (req, res) => {
   if (data) {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(data));
+    return;
+  }
+  if (url.pathname === '/api/local') {
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end('{"error":"Not found"}');
     return;
   }
   if (url.pathname.startsWith('/api/')) {

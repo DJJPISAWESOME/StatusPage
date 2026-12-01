@@ -601,3 +601,239 @@ export function fixtureKev() {
     ]
   };
 }
+
+// SYNTHETIC local monitoring (/api/local, the Rust server's [[checks]]): documentation names and
+// addresses only (example.org, 192.0.2.x). Scenarios:
+// - default: two things to look at (an upstream resolver is down, a certificate expires soon),
+//   neither outranking the cloud outage in the status fixture;
+// - battery: the Bristol building is on battery power and Aspen is down from inside;
+// - calm: everything on our network is fine.
+export function fixtureLocal(scenario = 'default') {
+  const now = Date.now();
+  const at = minutes => new Date(now - minutes * 60000).toISOString();
+  const wave = (base, spread, n = 30) =>
+    Array.from({ length: n }, (_, i) => Math.round((base + spread * Math.sin(i / 3) + (i % 4)) * 10) / 10);
+  const check = (name, kind, group, fields) => ({
+    name,
+    kind,
+    group,
+    state: 'ok',
+    reason: '',
+    headline: null,
+    cause: null,
+    dependsOn: null,
+    since: at(26 * 60),
+    checkedAt: at(0.3),
+    confirming: false,
+    latencyMs: null,
+    certDaysLeft: null,
+    details: [],
+    samples: [],
+    sampleUnit: 'ms',
+    intervalSeconds: 60,
+    recent: [],
+    ...fields
+  });
+  const calm = scenario === 'calm';
+  const battery = scenario === 'battery';
+  const checks = [
+    check('Core switch', 'tcp', 'Core', {
+      reason: 'Connected to 192.0.2.1:22 in 2 ms.',
+      latencyMs: 1.8,
+      samples: wave(2, 0.6),
+      details: [{ label: 'Connect', value: '2 ms' }]
+    }),
+    check('Resolvers', 'dnsdist', 'Core', {
+      ...(calm
+        ? {
+            reason: 'Cloudflare and Quad9 answering; 0.8% SERVFAIL.',
+            details: [
+              { label: 'Cloudflare', value: 'Up · 10 ms', tone: 'ok' },
+              { label: 'Quad9', value: 'Up · 11 ms', tone: 'ok' },
+              { label: 'SERVFAIL', value: '0.8%', tone: 'ok' },
+              { label: 'Cache hits', value: '41%', tone: 'ok' },
+              { label: 'Queries', value: '182/s' }
+            ]
+          }
+        : {
+            state: 'attention',
+            since: at(4 * 60),
+            headline: 'Quad9 is down; Cloudflare is answering for us.',
+            reason: 'dnsdist’s health checks mark Quad9 down; Cloudflare is answering for us.',
+            details: [
+              { label: 'Cloudflare', value: 'Up · 10 ms', tone: 'ok' },
+              { label: 'Quad9', value: 'Down', tone: 'problem' },
+              { label: 'SERVFAIL', value: '1.2%', tone: 'ok' },
+              { label: 'Cache hits', value: '41%', tone: 'ok' },
+              { label: 'Queries', value: '182/s' }
+            ],
+            recent: [
+              { at: at(4 * 60), state: 'attention', reason: 'dnsdist’s health checks mark Quad9 down.' }
+            ]
+          }),
+      latencyMs: 3.1,
+      samples: wave(180, 25),
+      sampleUnit: 'queries/s'
+    }),
+    check('Outside names', 'dns', 'Core', {
+      reason: 'www.example.org resolved (1 record) in 9 ms.',
+      dependsOn: 'Resolvers',
+      latencyMs: 9.4,
+      samples: wave(10, 3),
+      details: [
+        { label: 'Answer', value: 'NOERROR' },
+        { label: 'Time', value: '9 ms' }
+      ]
+    }),
+    check('Blocklist', 'dns', 'Core', {
+      reason: 'blocked.example.org is blocked as it should be (NXDOMAIN) in 4 ms.',
+      dependsOn: 'Resolvers',
+      latencyMs: 4.2,
+      samples: wave(4, 1),
+      details: [{ label: 'Answer', value: 'NXDOMAIN' }]
+    }),
+    check('DNSSEC validation', 'dns', 'Core', {
+      reason: 'Validation is on: the broken name dnssec-failed.example.org fails as it should.',
+      dependsOn: 'Resolvers',
+      latencyMs: 38,
+      samples: wave(36, 6),
+      details: [{ label: 'Answer', value: 'SERVFAIL' }]
+    }),
+    check('Bristol UPS', 'ups', 'Building', {
+      ...(battery
+        ? {
+            state: 'problem',
+            since: at(12),
+            headline: 'The Bristol building is on battery power.',
+            reason:
+              'Utility power is out at the Bristol building: 38 min of battery left (81%), on battery for 12 min.',
+            details: [
+              { label: 'Power', value: 'Battery', tone: 'problem' },
+              { label: 'Runtime', value: '38 min' },
+              { label: 'Charge', value: '81%' },
+              { label: 'Load', value: '34%' }
+            ],
+            recent: [
+              { at: at(12), state: 'problem', reason: 'Utility power is out at the Bristol building.' }
+            ]
+          }
+        : {
+            reason: 'On utility power; 1 h 35 min of battery left (100%).',
+            details: [
+              { label: 'Power', value: 'Utility power', tone: 'ok' },
+              { label: 'Runtime', value: '1 h 35 min' },
+              { label: 'Charge', value: '100%' },
+              { label: 'Load', value: '31%' }
+            ]
+          }),
+      dependsOn: 'Core switch',
+      latencyMs: 14,
+      samples: wave(14, 2)
+    }),
+    check('Warren UPS', 'ups', 'Building', {
+      reason: 'On utility power; 58 min of battery left (100%).',
+      dependsOn: 'Core switch',
+      latencyMs: 16,
+      samples: wave(16, 2),
+      details: [
+        { label: 'Power', value: 'Utility power', tone: 'ok' },
+        { label: 'Runtime', value: '58 min' },
+        { label: 'Charge', value: '100%' },
+        { label: 'Load', value: '52%' }
+      ]
+    }),
+    check('Bristol switch', 'tcp', 'Building', {
+      reason: 'Connected to 192.0.2.21:22 in 3 ms.',
+      dependsOn: 'Core switch',
+      latencyMs: 2.9,
+      samples: wave(3, 0.8)
+    }),
+    check('Aspen', 'http', 'Apps', {
+      ...(battery
+        ? {
+            state: 'problem',
+            since: at(5),
+            headline: 'Aspen is down from inside the district.',
+            reason: 'Answered HTTP 503 in 212 ms.',
+            details: [
+              { label: 'Answer', value: 'HTTP 503' },
+              { label: 'Time', value: '212 ms' },
+              { label: 'Certificate', value: '74 days left' }
+            ]
+          }
+        : {
+            reason: 'Answered HTTP 200 in 412 ms.',
+            details: [
+              { label: 'Answer', value: 'HTTP 200' },
+              { label: 'Time', value: '412 ms' },
+              { label: 'Certificate', value: '74 days left' }
+            ]
+          }),
+      latencyMs: battery ? 212 : 412,
+      certDaysLeft: 74,
+      samples: wave(400, 60)
+    }),
+    check('Staff portal', 'http', 'Apps', {
+      ...(calm
+        ? { reason: 'Answered HTTP 200 in 88 ms.', certDaysLeft: 212 }
+        : {
+            state: 'attention',
+            since: at(40),
+            headline: 'Staff portal’s certificate expires in 9 days.',
+            reason: 'Its certificate expires in 9 days. Renew it before then.',
+            certDaysLeft: 9
+          }),
+      dependsOn: 'Core switch',
+      latencyMs: 88,
+      samples: wave(90, 15),
+      details: [
+        { label: 'Answer', value: 'HTTP 200' },
+        { label: 'Time', value: '88 ms' },
+        { label: 'Certificate', value: calm ? '212 days left' : '9 days left' }
+      ]
+    }),
+    check('Library catalog', 'http', 'Apps', {
+      reason: 'Answered HTTP 302 in 140 ms.',
+      latencyMs: 140,
+      certDaysLeft: 51,
+      samples: wave(140, 20),
+      details: [
+        { label: 'Answer', value: 'HTTP 302' },
+        { label: 'Time', value: '140 ms' }
+      ]
+    })
+  ];
+  const rank = { problem: 0, attention: 1 };
+  const rootCauses = checks
+    .filter(c => c.state in rank)
+    .sort((a, b) => rank[a.state] - rank[b.state] || a.since.localeCompare(b.since))
+    .map(c => ({
+      name: c.name,
+      group: c.group,
+      kind: c.kind,
+      state: c.state,
+      headline: c.headline,
+      reason: c.reason,
+      since: c.since,
+      affects: []
+    }));
+  const count = state => checks.filter(c => c.state === state).length;
+  const groups = [];
+  for (const c of checks) {
+    const group = groups.find(g => g.name === c.group);
+    if (group) group.checks.push(c);
+    else groups.push({ name: c.group, checks: [c] });
+  }
+  return {
+    configured: true,
+    checkedAt: at(0.3),
+    summary: {
+      ok: count('ok'),
+      attention: count('attention'),
+      problem: count('problem'),
+      unknown: count('unknown')
+    },
+    rootCauses,
+    groups
+  };
+}
