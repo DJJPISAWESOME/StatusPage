@@ -5,7 +5,7 @@ import globals from 'globals';
 
 export default [
   // web/ (the Svelte UI) has its own ESLint config.
-  { ignores: ['node_modules/**', 'artifacts/**', '.claude/**', 'server/target/**', 'web/**'] },
+  { ignores: ['node_modules/**', 'artifacts/**', '.claude/**', 'web/**'] },
   js.configs.recommended,
   {
     files: ['shared/**/*.js'],

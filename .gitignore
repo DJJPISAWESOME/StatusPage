@@ -7,7 +7,3 @@ artifacts/
 # The built web app (npm run build:web).
 web/dist/
 .claude/
-# Rust server: build output, local data and the local config (it may name secrets' variables).
-server/target/
-server/data/
-server/signal.toml

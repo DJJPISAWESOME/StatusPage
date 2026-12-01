@@ -21,23 +21,6 @@ jobs:
       - run: npm run lint && npm run format:check
       - run: npm run build && npm test && npm run test:runtime
       - run: npm audit --omit=dev
-  rust:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: server
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
   # The UI in web/ (see README, "Testing"): static checks and unit tests once, then the browser
   # suite per engine against the built app under the deployed CSP.
   web:

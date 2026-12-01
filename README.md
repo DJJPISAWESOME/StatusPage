@@ -1,6 +1,6 @@
 # Signal
 
-Signal is a status dashboard and a full-screen display board for a Rhode Island school district's IT team. It follows 34 services, shows local weather and power outages, checks the network, and runs a vendor and security news front page. A radio plays in the background. It runs on Cloudflare (a Pages site and a Worker with SQLite Durable Objects) or on any machine as one Rust server.
+Signal is a status dashboard and a full-screen display board for a Rhode Island school district's IT team. It follows 34 services, shows local weather and power outages, checks the network, and runs a vendor and security news front page. A radio plays in the background. It runs on Cloudflare (a Pages site and a Worker with SQLite Durable Objects); an on-premises Rust version lives in a separate private repository.
 
 The UI is one app (`web/`, Svelte 5) with two views in the "Ambient" design: every view leads with one plain sentence ("Google Workspace is down.") on a field whose colour is the state (green: calm, amber: attention, red: problem; the weather pages paint the sky), with soft cards for the facts.
 
@@ -51,7 +51,7 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, the St
 
 The top band, in the colour of the current state, holds the navigation, the radio, the location, theme and settings buttons, and the sentence of the moment with the next useful actions. The sections below appear in the order you choose:
 
-- **On our network** (only on the Rust server, when it has [local checks](#local-monitoring)). Right after Today: one sentence for the root cause ("The Bristol building is on battery power."), then each group (Core, Building, Apps…) with every check's state, reason and one value. A check whose parent is down reads "Unreachable because <parent> is down."
+- **On our network** (only on the on-premises server, when it has local checks). Right after Today: one sentence for the root cause ("The Bristol building is on battery power."), then each group (Core, Building, Apps…) with every check's state, reason and one value. A check whose parent is down reads "Unreachable because <parent> is down."
 - **Today.** Notices (such as a network launch), the breaking-news banner, then cards for the rest of the day: services, schools (closings and delays), weather and air quality, the network, security and the news, and any NWS alerts. Breaking stories (Rhode Island, national or vendor/security) link to their source; a vendor story shows that vendor's status-page state beneath it. The dashboard never plays sound for news.
 - **Services.** Every followed service with its state. Search, filter, mark favorites, and open a service for its incidents (title, latest update, stage, affected components), scheduled maintenance, notices outside the US, a possible cause and whether coverage is tenant or public.
 - **Forecast.** The two AI models (ECMWF AIFS and NOAA AIGFS) side by side as a chart with exact values, the **AI model outlook** in plain words ("AI models agree: 1–3 in. of snow Thursday", "AI models split on Saturday rain") with each model's high, low, rain and snow for up to 15 days, the 7-day outlook, the next 12 hours, model run details, and **Sky & air** (sunrise, sunset, daylight, UV and rain). Location comes from the visitor's IP, a saved city or the device location. Coordinates are rounded to two decimals.
@@ -73,7 +73,7 @@ Channels rotate every three minutes. **Sound alerts**, **Test power**, **Test al
 
 | Channel      | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Services** | An overview sentence ("Google Workspace is down.") with cards for the rest of the day: schools, weather, the network and security, and the queue of open issues. On the Rust server with [local checks](#local-monitoring), **On our network** follows: the root cause in one sentence, then a card per group with each check's state and one value. Then one page per issue: what is wrong, the provider's latest update, since when, what it affects and a possible cause when its cloud is in trouble. Last, **Uptime · 7 days**: every service in layer order with one cell per day, coloured by the worst state seen and labelled with the operational share of confirmed time. Unknown time never counts as uptime.                                                                                                                                                                                                              |
+| **Services** | An overview sentence ("Google Workspace is down.") with cards for the rest of the day: schools, weather, the network and security, and the queue of open issues. On the on-premises server with local checks, **On our network** follows: the root cause in one sentence, then a card per group with each check's state and one value. Then one page per issue: what is wrong, the provider's latest update, since when, what it affects and a possible cause when its cloud is in trouble. Last, **Uptime · 7 days**: every service in layer order with one cell per day, coloured by the worst state seen and labelled with the operational share of confirmed time. Unknown time never counts as uptime.                                                                                                                                                                                                                            |
 | **Weather**  | Five pages for Warren, RI, each on the colour of the sky ("41° and snowing."). **Local conditions**, **Hour by hour**, **AI weather outlook** (what the AI models say in plain words, then up to 15 days from ECMWF AIFS and NOAA AIGFS: each model's daily high and low as lines, rain and snow as bars, and whether they agree), **The week ahead** and **Alerts & sky** (NWS alerts, air quality, UV, sunrise, sunset and daylight).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Power**    | Appears only while Rhode Island Energy reports outages in Warren or Bristol. It shows the official affected-customer count by town and a local map with outage markers. A town total is not proof that a particular address has lost power.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Network**  | **At a glance:** one verdict, then this display (latency, loss, reachability, DNS over HTTPS, Cloudflare edge), our networks (AS25710, AS32145, AS402280), upstreams and the region, and the version this display runs and how it last updated. It never says healthy while any source is still unknown. **The path:** this display → our network → upstreams in BGP (with each one's share of collector paths) → Cloudflare edge → the internet. **Routing timeline:** seven days of Cloudflare Radar outages, route leaks and possible hijacks as lanes, with the reports beneath. **Launch control:** a checklist for AS402280 that ticks itself from RIPE RIS data; it leaves the rotation once the network is announced. When the verdict stays bad for three minutes, the board plays the outage tone and says so once, and says once when it recovers. There is no speed test. Routing detections do not prove customer impact. |
@@ -195,7 +195,6 @@ The repository has five parts:
 - **`shared/`: plain logic modules** used by the app (through the `$shared` alias), by the Worker and by the unit tests in `test/`: board summaries, weather helpers, network reports and verdicts, sound and speech, closings, preferences and policy, radio recovery, stations, the update check and more.
 - **`src/`: the Cloudflare Worker** and its Durable Objects.
 - **`functions/`: the Pages Function** `api/[[path]].js`, which forwards `/api/*` to the Worker.
-- **`server/`: the Rust server**, which replaces all of Cloudflare on one machine (see [Running on a local server](#running-on-a-local-server)).
 
 On Cloudflare:
 
@@ -245,7 +244,7 @@ If you add a feature that fetches or parses something large, make it a job (see 
 
 ## Data sources
 
-Every upstream host Signal contacts, all from the server (the Worker or the Rust server), never from the browser, except the radio streams, the map tiles and the dashboard's own connection checks:
+Every upstream host Signal contacts, all from the server (the Worker), never from the browser, except the radio streams, the map tiles and the dashboard's own connection checks:
 
 | Host                                                                                                     | Why                                                                                                                                    |
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -269,23 +268,23 @@ No longer contacted: `feeds.megaphone.fm` (ABC newscast), `marine-api.open-meteo
 
 All routes are `GET` unless noted, and all are same-origin.
 
-| Route                                                             | Purpose                                                                                                                                                                                                                                  |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/status`, `/api/live` (WebSocket)                            | Current snapshot; live updates                                                                                                                                                                                                           |
-| `/api/history?days=1\|7\|30`                                      | Observation intervals                                                                                                                                                                                                                    |
-| `/api/ping`, `/api/network`, `/api/location`                      | Latency and server time; edge/ASN/IP version; visitor location                                                                                                                                                                           |
-| `/api/weather`, `/api/places`                                     | Forecasts, the AI models (up to 16 days, one request) and alerts; place search                                                                                                                                                           |
-| `/api/power`                                                      | Rhode Island Energy outage totals for Warren and Bristol (`region` may only be `RI`)                                                                                                                                                     |
-| `/api/kev`                                                        | CISA Known Exploited Vulnerabilities added in the last 30 days, `ours` marking the district's stack (cached an hour)                                                                                                                     |
-| `/api/cloud-health`                                               | Cloudflare Radar outages and traffic anomalies of the last 48 hours on the major clouds' networks, for possible causes                                                                                                                   |
-| `/api/closings`                                                   | School and organization closings and delays (Rhode Island Broadcasters Association), East Bay entries marked                                                                                                                             |
-| `/api/routing-security?asn=`                                      | For a watched network: registration, RPKI route authorizations, routing-registry (IRR) route objects and RPKI validity of announced prefixes (RIPEstat, cached an hour)                                                                  |
-| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations                                                                                                                                                      |
-| `/api/network-route`                                              | This browser's address block in BGP: origin AS, prefix and upstreams                                                                                                                                                                     |
-| `/api/news`                                                       | News: vendor & security front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major flags                                                                                                |
-| `/api/radio`                                                      | Now-playing metadata                                                                                                                                                                                                                     |
-| `/api/local`                                                      | Rust server only: [local checks](#local-monitoring) by group, with state, reason, latency, since, certificate days, cause and root causes; `{"configured": false}` without checks. The Worker answers 404, which the app treats the same |
-| `POST /api/webhooks/<service>`                                    | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                                                                                                                                      |
+| Route                                                             | Purpose                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/status`, `/api/live` (WebSocket)                            | Current snapshot; live updates                                                                                                                                                                                             |
+| `/api/history?days=1\|7\|30`                                      | Observation intervals                                                                                                                                                                                                      |
+| `/api/ping`, `/api/network`, `/api/location`                      | Latency and server time; edge/ASN/IP version; visitor location                                                                                                                                                             |
+| `/api/weather`, `/api/places`                                     | Forecasts, the AI models (up to 16 days, one request) and alerts; place search                                                                                                                                             |
+| `/api/power`                                                      | Rhode Island Energy outage totals for Warren and Bristol (`region` may only be `RI`)                                                                                                                                       |
+| `/api/kev`                                                        | CISA Known Exploited Vulnerabilities added in the last 30 days, `ours` marking the district's stack (cached an hour)                                                                                                       |
+| `/api/cloud-health`                                               | Cloudflare Radar outages and traffic anomalies of the last 48 hours on the major clouds' networks, for possible causes                                                                                                     |
+| `/api/closings`                                                   | School and organization closings and delays (Rhode Island Broadcasters Association), East Bay entries marked                                                                                                               |
+| `/api/routing-security?asn=`                                      | For a watched network: registration, RPKI route authorizations, routing-registry (IRR) route objects and RPKI validity of announced prefixes (RIPEstat, cached an hour)                                                    |
+| `/api/network-watch`, `/api/network-watch-page`, `/api/asn-names` | RIPE/Radar watch data (with BGP upstreams for a launched network) and continuations                                                                                                                                        |
+| `/api/network-route`                                              | This browser's address block in BGP: origin AS, prefix and upstreams                                                                                                                                                       |
+| `/api/news`                                                       | News: vendor & security front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major flags                                                                                  |
+| `/api/radio`                                                      | Now-playing metadata                                                                                                                                                                                                       |
+| `/api/local`                                                      | On-premises server only: local checks by group, with state, reason, latency, since, certificate days, cause and root causes; `{"configured": false}` without checks. The Worker answers 404, which the app treats the same |
+| `POST /api/webhooks/<service>`                                    | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                                                                                                                        |
 
 ## Run locally
 
@@ -348,131 +347,7 @@ To move off Cloudflare, see [Running on a local server](#running-on-a-local-serv
 
 ## Running on a local server
 
-`server/` is a standalone Rust server (`signal-server`) that replaces the Worker, the Durable Objects and Pages with one process and no Cloudflare dependency. It serves the built app (`web/dist`) unchanged, with the same API paths, parameters, status codes and JSON shapes.
-
-- **One process:** the API, `/api/live` WebSockets, the 5-minute status collection (aligned to the clock, like the cron), the webhook re-check queue and the static files.
-- **One cache:** an in-process cache with the same time-to-live values as the Worker, and one shared fetch for simultaneous requests. It replaces the Cache API and the Jobs object.
-- **SQLite:** history and the latest snapshot are kept in `signal.sqlite3` in the data directory, so a restart resumes where it left off.
-- **Code layout:** `server/src/` has a module per domain: `providers/` (catalog and status-page parsers), `news`, `weather`, `power`, `closings`, `radio`, `network/` (RIPE, BGP, Radar, report, routing security), `hub/` (collection and live updates), `history`, `jobs` and `cache`, `http/` (outbound client and request security), `config`, `routes` and `statics`. Each data source is a `Job` in `server/src/jobs.rs`, so a new source is a module plus a `Job`.
-
-### Build
-
-Install Rust (stable, edition 2024; `rustup` is the easiest way) and Node.js 24, then build the app and the server:
-
-```bash
-npm ci
-npm run build
-```
-
-```bash
-cd server
-cargo build --release
-```
-
-The binary is `server/target/release/signal-server`. The app it serves is `web/dist`.
-
-### Configure
-
-Copy `server/signal.example.toml` to `server/signal.toml` and edit it. Every setting is optional and documented in the example:
-
-- `[server]`: listen address, `public_dir` (the built app, default `../web/dist`), `data_dir`, `public_origin`, whether to trust reverse-proxy headers, the per-address rate limit and live-connection caps.
-- `[location]`: the place `/api/location` answers with (Cloudflare used each visitor's IP address).
-- `[status]`: refresh period, webhook-mode services, fetch concurrency.
-- `[network]`: watched networks (AS402280's launch entry included), the edge label and the site's public address.
-- `[radio]`: stations and the hosts their streams may redirect to. Keep them in step with `shared/stations.js`.
-- `[kev]`: the district's software stack for CISA KEV (`stack`, as `Vendor` or `Vendor:product`).
-- `[http]`: User-Agent and an optional extra CA bundle. `HTTPS_PROXY` and `NO_PROXY` are honored.
-- `[[checks]]`: [local monitoring](#local-monitoring), commented out in the example.
-
-Secrets are read only from the environment, never from the file (local checks name their own variables, such as `SIGNAL_SNMP_AUTH`): `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS`, `RADAR_API_TOKEN` (optional), `M365_TENANT_ID`, `M365_CLIENT_ID` and `M365_CLIENT_SECRET` (optional) and `OPEN_METEO_API_KEY` (only for commercial use). Their formats are the same as for the Worker.
-
-### Run
-
-```bash
-cd server
-WEBHOOK_SECRETS='{"cloudflare":"…"}' ./target/release/signal-server --config signal.toml
-```
-
-Then open `http://127.0.0.1:8787`. Without `--config`, `signal.toml` in the working directory is used if it exists, and the defaults otherwise. `RUST_LOG=debug` gives more detail.
-
-For a permanent install, `server/deploy/signal.service` is a hardened systemd unit. Its header lists the install steps: a `signal` system user, the binary in `/usr/local/bin`, the built app (`web/dist`) in `/opt/signal/web`, the config in `/etc/signal/signal.toml`, secrets in `/etc/signal/signal.env` (mode 0600) and the database in `/var/lib/signal`.
-
-### Reverse proxy and TLS
-
-The server speaks plain HTTP and should listen on `127.0.0.1`. Put a TLS-terminating reverse proxy (Caddy, nginx) in front of it and:
-
-- set `public_origin` to the address browsers use, for example `https://signal.example.org`, so same-origin checks and WebSockets match;
-- set `trust_proxy_headers = true` so rate limits and connection caps apply per visitor (from `X-Forwarded-For`), not to the proxy;
-- forward WebSocket upgrades for `/api/live`;
-- optionally pass `X-Forwarded-HTTP-Version` and `X-Forwarded-TLS-Version` (for nginx, `$server_protocol` and `$ssl_protocol`) to fill in the Connection panel.
-
-Caddy does all of this with `reverse_proxy 127.0.0.1:8787` plus `header_up` lines for the two optional headers.
-
-### Backups
-
-All state is in `signal.sqlite3` (WAL mode) in the data directory. Back it up while the server runs with `sqlite3 /var/lib/signal/signal.sqlite3 ".backup /backups/signal-$(date +%F).sqlite3"`, or stop the service and copy the file together with any `-wal` and `-shm` files. Losing it loses only history; the dashboard refills within one refresh.
-
-### Differences from the Cloudflare deployment
-
-- **Visitor location:** `/api/location` answers with the configured `[location]`, with `source: "configured"`, instead of each visitor's IP location.
-- **Connection panel (`/api/network`):** there is no Cloudflare edge, so `colo` is the optional `edge_label` (otherwise null) and `region` is null. ASN, organization and country come from RIPEstat for the visitor's /24 or /48 block. Browsers on the local network have private addresses, so the site's public address stands in (from `public_address`, or RIPEstat's `whats-my-ip`, cached an hour). `protocol` is the HTTP version of the connection to this server, and `tls` is filled in only when a trusted reverse proxy passes it on.
-- **This display's route (`/api/network-route`):** uses the same RIPEstat lookup instead of `request.cf`. As before, only the address block is ever sent to RIPE.
-- **Cloudflare Radar** stays optional through `RADAR_API_TOKEN`. Without it, Radar feeds and cloud health report "Radar feed not configured", as before.
-- **Caching:** one in-memory cache per server instead of one per Cloudflare location. It is empty after a restart. The status snapshot and history are persisted.
-- **Collection:** no free-plan subrequest budget, so a round never skips retries for budget reasons. Concurrency (default 4) and the single retry of transient failures are kept.
-- **Rate limit:** a fixed 60-second window per address (`rate_limit_per_minute`, default 60), counted in this process.
-- **Static files:** headers from `web/dist/_headers` are applied to every static response, and files starting with `_` or `.` are not served. Responses carry `Cache-Control: public, max-age=0, must-revalidate`. The app uses no client-side routes, so there is no single-page fallback.
-- **`/version.json`** is the one the web build wrote, so the server and Cloudflare report the same version for the same build. If `public_dir` has none, the server computes one from the served files and its own sources. Either way it is re-read at most every 10 seconds, so rebuilding the app in place reaches open pages.
-- **Radio stations** are read from the config file, not from `shared/stations.js`.
-
-### Local monitoring
-
-On the district's own server, Signal can also watch what is only reachable, or only meaningful, from inside the network. It is not a network management system: each check says what it found in a sentence, and the app leads with the one root cause. The Cloudflare Worker has none of this.
-
-Add `[[checks]]` to `signal.toml` (`server/signal.example.toml` has a commented example of every kind, with documentation names and addresses). Every check has a `name`, a `kind`, a `group` ("Building", "Core", "Apps"…), an optional `depends_on` (another check's name), an `interval` (default 60 seconds) and a `timeout` (default 10 seconds). Checks use no proxy.
-
-| Kind      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `http`    | Fetches `url` without following redirects. The status must be in `expect_status` (default any 2xx or 3xx) and the page must contain `body_contains` if set. Latency past `warn_ms`/`crit_ms` (1000/3000) is attention/problem. Over https it reads the certificate's end date: attention at `cert_warn_days` (14), problem at `cert_crit_days` (2); an untrusted, expired or mismatched certificate is a problem. `ca_file` adds an internal CA. For SaaS with no status page (a student information system's login page) and internal web apps.                                                                                                                                                                                                      |
-| `tcp`     | Connects to `address` (host:port) and closes again; connect time against `warn_ms`/`crit_ms` (200/1000).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `dns`     | Sends one real query for `query` (`record`, default A) to the resolver `server`, over UDP or DNS over TLS (`transport = "tls"`, port 853, `tls_name`, optional `ca_file`). `expect` decides what proves health: `answer` (records come back), `nxdomain` (a blocklisted name must not exist), `blocked` (NXDOMAIN, REFUSED or a 0.0.0.0 sinkhole) or `servfail` (a deliberately DNSSEC-broken canary must fail, so validation is on). Latency against `warn_ms`/`crit_ms` (150/1000).                                                                                                                                                                                                                                                                 |
-| `dnsdist` | Reads dnsdist's built-in web server (`url`, its Prometheus `/metrics`; the API key from the variable named in `api_key_env`, sent as `X-API-Key`). It says which upstreams are up (`dnsdist_server_status`), with latency and drops, and which are actually answering ("Quad9 is down; Cloudflare is answering for us"; `upstreams` maps dnsdist server names to the names people know), the SERVFAIL share of answers and its trend (`servfail_warn`/`servfail_crit`, 2%/10%), the cache hit ratio (attention below `cache_warn`, 30%), queries per second, and rule or rate-limit drops (1% of queries or more) and send errors. Counters become rates between polls; a counter that goes down means dnsdist restarted. Missing series are skipped. |
-| `ups`     | Reads the standard UPS-MIB (RFC 1628) over SNMPv3 authPriv: output source, battery status, charge, minutes left and output load. On battery is a problem: "The `place` is on battery power" (utility power is out there). Low battery (`low_minutes`, 10) or output off is a problem; bypass or a load at `load_warn` (80%) is attention. `user`, `auth_protocol` (SHA-1 to SHA-512), `priv_protocol` (AES-128/192/256); passphrases from the variables named in `auth_env` and `priv_env`.                                                                                                                                                                                                                                                           |
-
-**How a state is reached.** A check turns bad only after `fail_after` bad polls in a row (default 2) and good again after `recover_after` good polls (default 2); a first bad poll is shown as being confirmed. A check that can't run (its credentials are not set) is unknown at once. While a check's `depends_on` parent is down, a check that is failing reports "Unreachable because <parent> is down." and the parent is the one root cause, listing what it affects. Changes of state are kept for 30 days in the `local_events` table of `signal.sqlite3`; the last five show per check.
-
-**In the app.** The Board's Services channel gets an **On our network** page after the overview, the dashboard an **On our network** section after Today. Local root causes join the top sentence and field colour: a local problem leads over anything in the cloud ("The Bristol building is on battery power.", "Aspen is down from inside the district."); a local matter that needs attention leads over slow services but not over an outage, which then says "On our network, 2 things need a look." Without checks (or on Cloudflare, where `/api/local` is a 404) nothing changes and the app asks once per page load.
-
-**SNMP.** SNMPv3 is done by the [`async-snmp`](https://crates.io/crates/async-snmp) crate with its default pure-Rust (RustCrypto) SHA and AES; Signal does no SNMP cryptography of its own and needs no OpenSSL. Only authPriv is supported. There is no ICMP check: it needs raw sockets; use `tcp`.
-
-**Credentials.** Never in the config: `auth_env`, `priv_env` and `api_key_env` name environment variables (for systemd, in `/etc/signal/signal.env`).
-
-**A resolver removed from dnsdist** (a backend that leaves its metrics) is a deliberate change, not a fault: the dnsdist check notes "Resolver B was removed from the resolvers." once in its history, and its traceroute target and baseline are retired quietly. Only a backend that is still configured but failing is a problem.
-
-### Connectivity from inside
-
-Status pages say what a provider sees; these say what the district sees. Both are off by default and run only on the Rust server (`[reach]` and `[paths]` in `server/signal.example.toml`).
-
-**Reachability (`[reach]`).** For the services Signal follows, a few public hostnames each (a built-in list in `server/src/local/reach.rs`, such as `login.microsoftonline.com` and `outlook.office365.com` for Microsoft 365, or `hosts` in the config for a tenant's own) are timed step by step: DNS through the system resolver, TCP connect, the TLS handshake and the first byte of a `HEAD /`, on port 443. A step past its limit (DNS or connect 500 ms, TLS 1 s, first byte 2 s) is slow; a failed step fails. Each service is set beside its status page in a "From here" group: "Microsoft 365's status page is green, but it's slow from here (TLS 2.4 s).", "Cloudflare says it's down, but it works from here." It runs every `interval` (default 3 minutes, at least 2) with ±20% jitter, at most `concurrency` (2) services at a time and three hostnames per service, nothing else: it never looks like a scan.
-
-**Routes (`[paths]`).** Every `interval` (default 15 minutes, at least 5, jittered) the server traces the route, one target at a time, to the first hostname of each service in `services` (default Microsoft 365 and Google Workspace), to every upstream the dnsdist checks report (`resolvers = true`; taken from dnsdist, never hard-coded) and to any `[[paths.targets]]`.
-
-- **Without privileges.** Like `tracepath`, it sends UDP probes with a rising TTL (hop limit) and reads the routers' ICMP "time exceeded" answers from the socket's error queue (`IP_RECVERR` / `IPV6_RECVERR`, `recvmsg(MSG_ERRQUEUE)`), so it runs as the unprivileged `signal` user: no raw sockets, no capabilities, no external program. Linux only (elsewhere the page says it is not supported); IPv6 with `ipv6 = true`. Up to `max_hops` (24), two probes per hop, stopping after five silent hops.
-- **What each hop is.** The router's reverse-DNS name gives a city when it carries an airport or CLLI code (`jfk02`, `nwrknj03`, `chi-core1`; a small table in `server/src/local/path.rs`), else RIPEstat's public geolocation does. The network (ASN and holder) comes from RIPEstat `network-info` and `as-overview`. Lookups are cached a day and limited to 8 (networks) and 4 (geolocation) new addresses per trace; private addresses are never sent.
-- **The usual route.** Routes are compared by the ordered networks they cross (router addresses vary with ECMP) and by the first network outside ours (the ISP we leave by). After `min_samples` (3) traces of one route, the most common route over the last 7 days is the baseline, with its typical hop count, round trip and cities.
-- **What counts as a change.** Other networks ("changed route: now … instead of …"), a new first upstream ("now leaves our network through Cogent instead of …"), a hop count beyond `hop_tolerance` (±2), a detour through a city the usual route doesn't pass ("is taking the long way: through Chicago via … (+22 ms)") or a round trip that rose by `detour_ms` (15 ms) or `detour_ratio` (50%) with nothing else to explain it (fibre adds about 1 ms of round trip per 100 km, so "+22 ms" is "about 2,200 km out of the way"). A change must show in two traces in a row; two normal traces end it ("is back to the usual route through New York").
-- **Where it shows.** Samples and changes are kept 30 days in `signal.sqlite3` (`route_samples`, `route_events`). `/api/local` reports each target's latest route, usual route, ongoing change and history under `paths`. The Board's Network channel gets a **Routes from here** page (the usual way beside today's, new stops marked), an ongoing change is listed on the Routing timeline and noted on The path, and a confirmed change pops up once ("ROUTE CHANGE", no sound). The dashboard's On our network section lists every route. An ongoing change joins the top sentence like other local matters, with its time ("…, since 9:42 AM").
-
-### Checks
-
-```bash
-cd server
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-```
-
-The tests cover every parser with fixtures and start the router in-process against a mocked upstream server. They never use the network. The local-monitoring tests (`server/tests/local.rs`) run real local servers: HTTP, HTTPS with a CA and certificate made in the test, TCP, a DNS stub over UDP and TLS, an SNMPv3 UPS agent and a dnsdist metrics page (`server/tests/fixtures/dnsdist-metrics.txt`). Route tests parse captured error-queue messages for both address families, trace loopback for real without privileges, and check baseline learning, the hop tolerance, city tokens, the round-trip rule, persistence, recovery and the quiet retirement of a removed resolver. CI runs them in the `rust` job.
+The district's on-premises version (one Rust server with local monitoring, reachability from inside and traceroutes) moved to a separate private repository, carried over with its history. This repository is the Cloudflare version. The web app still knows the local-only views ("On our network", "Routes from here"): on Cloudflare `/api/local` is a 404, so they never show.
 
 ## Configuration and secrets
 
@@ -496,7 +371,7 @@ Without credentials, Microsoft 365 shows Microsoft's public enterprise status po
 1. In the Microsoft Entra admin center, go to **App registrations > New registration**. Name it "Signal service health", single tenant, no redirect URI.
 2. Under **API permissions**, add **Microsoft Graph > Application permissions > ServiceHealth.Read.All**, then **Grant admin consent**. Nothing else is needed; the app cannot read mail, files or users.
 3. Under **Certificates & secrets**, create a client secret and note its expiry (renew it before then).
-4. Store the three values as secrets: `npx wrangler secret put M365_TENANT_ID` (the Directory ID), `M365_CLIENT_ID` (the Application ID) and `M365_CLIENT_SECRET`. For the Rust server, put them in the environment (`/etc/signal/signal.env`).
+4. Store the three values as secrets: `npx wrangler secret put M365_TENANT_ID` (the Directory ID), `M365_CLIENT_ID` (the Application ID) and `M365_CLIENT_SECRET`.
 
 Signal then gets a token with the client-credentials flow and reads `GET https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/healthOverviews?$expand=issues` every 5 minutes: two requests per check. Open incidents set the state; advisories are notices. The service dialog says "Coverage: tenant" or "Coverage: public". Never commit these values.
 
@@ -554,35 +429,32 @@ CI (`.github/workflows/quality.yml`) runs three jobs: **backend** (lint, format,
 
 ## Source map
 
-| Path                                                                | Purpose                                                                                     |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `web/index.html`, `web/src/main.ts`, `App.svelte`                   | The app shell: the radio's `<audio>` element outside the app root, mount and handoff        |
-| `web/src/dashboard/`                                                | Dashboard: the band, sections and dialogs                                                   |
-| `web/src/board/`                                                    | Board: the frame and one component per channel                                              |
-| `web/src/components/`                                               | Cards, panels, charts (ECharts), the ticker, the radio bar, the train                       |
-| `web/src/lib/stores/`, `lib/signal.svelte.ts`                       | Live state: status, feeds, weather, history, diagnostics, network watch, radio              |
-| `web/src/lib/board/`, `lib/sentences/`                              | The Board's rotation engine and alerts; what each page says (`local.ts`: On our network)    |
-| `web/src/lib/hot-swap.ts`, `lifetime.ts`, `version.svelte.ts`       | In-place updates that keep the radio playing; the running version                           |
-| `web/src/styles/tokens.css`                                         | Design tokens for both themes and the state fields                                          |
-| `web/public/`                                                       | `_headers` (CSP and security headers), `_routes.json`, `icon.svg`, `sw.js`, `help.html`     |
-| `web/vite.config.ts`, `web/tests/`                                  | Build (hashed assets, `version.json`, the `$shared` alias); browser tests                   |
-| `shared/board-*.js`, `ai-outlook.js`, `weather-icons.js`            | Board data shaping, status tones, the breaking sounder and speech, schedule, weather words  |
-| `shared/network-*.js`, `diagnostics.js`, `dependencies.js`          | Network reports and verdicts, browser diagnostics, possible causes                          |
-| `shared/news-desk.js`, `closings.js`, `policy.js`, `preferences.js` | Vendors and KEV lines, closings, notification policy, settings                              |
-| `shared/radio-player.js`, `radio-control.js`, `stations.js`         | Stream recovery, volume and ducking, stations                                               |
-| `shared/update-check.js`, `status-snapshot.js`, `easter-train.js`   | The version check, snapshot ordering, the train                                             |
-| `src/worker.js`, `security.js`                                      | Routes, validation, rate limiting, upstream fetching, signatures                            |
-| `src/jobs.js`                                                       | The Jobs Durable Object: heavy fetching and parsing, with time-to-live caching              |
-| `src/hub.js`, `history.js`                                          | StatusHub collector, hold logic, WebSockets, SQL history                                    |
-| `src/catalog.js`, `providers.js`, `relevance.js`, `m365.js`         | Service list (with where vendors run), provider parsers, US relevance rules, Microsoft 365  |
-| `src/kev.js`, `cloud-health.js`                                     | CISA Known Exploited Vulnerabilities; Cloudflare Radar health of the clouds' networks       |
-| `src/news.js`                                                       | Vendor, security and news feeds, sections, breaking detection, Patch Tuesday                |
-| `src/bgp.js`                                                        | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                    |
-| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`        | Weather and AI models; Rhode Island Energy outages; radio metadata; RIPE and Radar          |
-| `functions/api/[[path]].js`                                         | Pages-to-Worker forwarding                                                                  |
-| `server/`                                                           | Standalone Rust server for running on a local server (see above)                            |
-| `server/src/local/`                                                 | Local monitoring: config, alert lifecycle, the http, tcp, dns, ups and dnsdist checks       |
-| `server/src/local/reach.rs`, `trace.rs`, `path.rs`, `routes.rs`     | Reachability from inside; unprivileged traceroute; usual routes and changes; their schedule |
-| `test/`, `scripts/`                                                 | Unit tests and fixtures; build checks, the fixture preview server, runtime and live checks  |
-| `eslint.config.js`, `.prettierrc.json`                              | Lint rules and code formatting (`web/` has its own)                                         |
-| `docs/WEBHOOKS.md`, `docs/network-relevance.md`                     | Webhook setup; which network reports the Board shows and why                                |
+| Path                                                                | Purpose                                                                                    |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `web/index.html`, `web/src/main.ts`, `App.svelte`                   | The app shell: the radio's `<audio>` element outside the app root, mount and handoff       |
+| `web/src/dashboard/`                                                | Dashboard: the band, sections and dialogs                                                  |
+| `web/src/board/`                                                    | Board: the frame and one component per channel                                             |
+| `web/src/components/`                                               | Cards, panels, charts (ECharts), the ticker, the radio bar, the train                      |
+| `web/src/lib/stores/`, `lib/signal.svelte.ts`                       | Live state: status, feeds, weather, history, diagnostics, network watch, radio             |
+| `web/src/lib/board/`, `lib/sentences/`                              | The Board's rotation engine and alerts; what each page says (`local.ts`: On our network)   |
+| `web/src/lib/hot-swap.ts`, `lifetime.ts`, `version.svelte.ts`       | In-place updates that keep the radio playing; the running version                          |
+| `web/src/styles/tokens.css`                                         | Design tokens for both themes and the state fields                                         |
+| `web/public/`                                                       | `_headers` (CSP and security headers), `_routes.json`, `icon.svg`, `sw.js`, `help.html`    |
+| `web/vite.config.ts`, `web/tests/`                                  | Build (hashed assets, `version.json`, the `$shared` alias); browser tests                  |
+| `shared/board-*.js`, `ai-outlook.js`, `weather-icons.js`            | Board data shaping, status tones, the breaking sounder and speech, schedule, weather words |
+| `shared/network-*.js`, `diagnostics.js`, `dependencies.js`          | Network reports and verdicts, browser diagnostics, possible causes                         |
+| `shared/news-desk.js`, `closings.js`, `policy.js`, `preferences.js` | Vendors and KEV lines, closings, notification policy, settings                             |
+| `shared/radio-player.js`, `radio-control.js`, `stations.js`         | Stream recovery, volume and ducking, stations                                              |
+| `shared/update-check.js`, `status-snapshot.js`, `easter-train.js`   | The version check, snapshot ordering, the train                                            |
+| `src/worker.js`, `security.js`                                      | Routes, validation, rate limiting, upstream fetching, signatures                           |
+| `src/jobs.js`                                                       | The Jobs Durable Object: heavy fetching and parsing, with time-to-live caching             |
+| `src/hub.js`, `history.js`                                          | StatusHub collector, hold logic, WebSockets, SQL history                                   |
+| `src/catalog.js`, `providers.js`, `relevance.js`, `m365.js`         | Service list (with where vendors run), provider parsers, US relevance rules, Microsoft 365 |
+| `src/kev.js`, `cloud-health.js`                                     | CISA Known Exploited Vulnerabilities; Cloudflare Radar health of the clouds' networks      |
+| `src/news.js`                                                       | Vendor, security and news feeds, sections, breaking detection, Patch Tuesday               |
+| `src/bgp.js`                                                        | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                   |
+| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`        | Weather and AI models; Rhode Island Energy outages; radio metadata; RIPE and Radar         |
+| `functions/api/[[path]].js`                                         | Pages-to-Worker forwarding                                                                 |
+| `test/`, `scripts/`                                                 | Unit tests and fixtures; build checks, the fixture preview server, runtime and live checks |
+| `eslint.config.js`, `.prettierrc.json`                              | Lint rules and code formatting (`web/` has its own)                                        |
+| `docs/WEBHOOKS.md`, `docs/network-relevance.md`                     | Webhook setup; which network reports the Board shows and why                               |
