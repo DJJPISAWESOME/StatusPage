@@ -607,7 +607,11 @@ export function fixtureKev() {
 // - default: two things to look at (an upstream resolver is down, a certificate expires soon),
 //   neither outranking the cloud outage in the status fixture;
 // - battery: the Bristol building is on battery power and Aspen is down from inside;
-// - calm: everything on our network is fine.
+// - calm: everything on our network is fine;
+// - routes: the route to an upstream resolver takes a detour through Chicago and Microsoft 365 is
+//   slow from here although its status page is green.
+// Reach results come as a "From here" group, traceroutes as `paths`. Upstream names are generic
+// ("Resolver B") and every hop uses documentation addresses and example.net router names.
 export function fixtureLocal(scenario = 'default') {
   const now = Date.now();
   const at = minutes => new Date(now - minutes * 60000).toISOString();
@@ -635,6 +639,7 @@ export function fixtureLocal(scenario = 'default') {
     ...fields
   });
   const calm = scenario === 'calm';
+  const routes = scenario === 'routes';
   const battery = scenario === 'battery';
   const checks = [
     check('Core switch', 'tcp', 'Core', {
@@ -801,8 +806,164 @@ export function fixtureLocal(scenario = 'default') {
         { label: 'Answer', value: 'HTTP 302' },
         { label: 'Time', value: '140 ms' }
       ]
+    }),
+    ...[
+      ['Microsoft 365', 'login.microsoftonline.com', routes ? 2400 : 61, 186],
+      ['Google Workspace', 'accounts.google.com', 48, 122],
+      ['Clever', 'clever.com', 55, 140],
+      ['Cloudflare', 'www.cloudflare.com', 22, 64]
+    ].map(([name, host, tls, firstByte]) => {
+      const slow = tls > 1000;
+      const says = name === 'Cloudflare' ? `${name} says it’s down, but it works from here.` : '';
+      const sentence = slow
+        ? `${name}’s status page is green, but it’s slow from here (TLS ${(tls / 1000).toFixed(1)} s).`
+        : says || `${name} works from here.`;
+      return check(name, 'reach', 'From here', {
+        state: slow ? 'attention' : 'ok',
+        since: slow ? at(20) : at(26 * 60),
+        reason: sentence,
+        headline: slow ? sentence : null,
+        latencyMs: 12 + 18 + tls + firstByte,
+        intervalSeconds: 180,
+        details: [
+          { label: 'Host', value: host },
+          { label: 'DNS', value: '12 ms' },
+          { label: 'Connect', value: '18 ms' },
+          { label: 'TLS', value: tls >= 1000 ? `${(tls / 1000).toFixed(1)} s` : `${tls} ms` },
+          { label: 'First byte', value: `${firstByte} ms` }
+        ]
+      });
     })
   ];
+  // Hops along documentation addresses with example.net router names.
+  const hop = (ttl, address, name, city, asn, holder, rttMs, reached = false) => ({
+    ttl,
+    address,
+    rttMs,
+    reached,
+    ...(name ? { name } : {}),
+    ...(city ? { city } : {}),
+    ...(asn ? { asn, holder } : {})
+  });
+  const usualHops = last => [
+    hop(1, '10.20.0.1', null, null, null, null, 0.6),
+    hop(2, '192.0.2.1', 'core1.prvdri.district.example.net', 'Providence', 64500, 'EXAMPLE-DISTRICT', 1.4),
+    hop(3, '198.51.100.1', 'ae1.bos01.regional.example.net', 'Boston', 64501, 'EXAMPLE-REGIONAL', 4.1),
+    hop(4, '198.51.100.9', 'ae2.bos02.regional.example.net', 'Boston', 64501, 'EXAMPLE-REGIONAL', 4.6),
+    hop(5, null, null, null, null, null, null),
+    hop(6, '203.0.113.5', 'xe-0-1.nyc03.backbone.example.net', 'New York', 64510, 'EXAMPLE-BACKBONE', 9.2),
+    hop(7, '203.0.113.6', 'xe-0-2.nyc03.backbone.example.net', 'New York', 64510, 'EXAMPLE-BACKBONE', 9.6),
+    hop(8, '203.0.113.40', null, null, 64511, last, 10.1),
+    hop(9, '203.0.113.53', null, null, 64511, last, 10.4, true)
+  ];
+  const detourHops = [
+    ...usualHops('EXAMPLE-RESOLVER').slice(0, 4),
+    hop(5, '198.51.100.77', 'ae5.chi01.backbone.example.net', 'Chicago', 64510, 'EXAMPLE-BACKBONE', 21.3),
+    hop(6, '198.51.100.78', 'ae6.ord02.backbone.example.net', 'Chicago', 64510, 'EXAMPLE-BACKBONE', 22.0),
+    hop(7, null, null, null, null, null, null),
+    hop(8, '198.51.100.90', 'et-1.chi01.regional.example.net', 'Chicago', 64501, 'EXAMPLE-REGIONAL', 25.4),
+    hop(9, '203.0.113.5', 'xe-0-1.nyc03.backbone.example.net', 'New York', 64510, 'EXAMPLE-BACKBONE', 30.1),
+    hop(10, '203.0.113.6', 'xe-0-2.nyc03.backbone.example.net', 'New York', 64510, 'EXAMPLE-BACKBONE', 30.8),
+    hop(11, '203.0.113.21', null, null, 64512, 'EXAMPLE-EXCHANGE', 31.2),
+    hop(12, '203.0.113.40', null, null, 64511, 'EXAMPLE-RESOLVER', 31.9),
+    hop(13, '203.0.113.53', null, null, 64511, 'EXAMPLE-RESOLVER', 32.4, true)
+  ];
+  const usual = {
+    cities: ['Providence', 'Boston', 'New York'],
+    networks: ['Example Regional', 'Example Backbone'],
+    hopCount: 9,
+    rttMs: 10.4,
+    samples: 96
+  };
+  const detourWhat = 'is taking the long way: through Chicago via Example Exchange (+22 ms)';
+  const target = (name, subject, host, address, resolver, fields) => ({
+    name,
+    subject,
+    host,
+    resolver,
+    address,
+    state: 'ok',
+    error: null,
+    checkedAt: at(6),
+    hops: usualHops(resolver ? 'EXAMPLE-RESOLVER' : 'EXAMPLE-SERVICE'),
+    cities: usual.cities,
+    networks: [...usual.networks, resolver ? 'Example Resolver' : 'Example Service'],
+    hopCount: usual.hopCount,
+    rttMs: usual.rttMs,
+    reached: true,
+    baseline: { ...usual, networks: [...usual.networks, resolver ? 'Example Resolver' : 'Example Service'] },
+    active: null,
+    events: [],
+    ...fields
+  });
+  const event = (minutes, since, what, recovered, subject = 'DNS to Resolver B') => ({
+    at: at(minutes),
+    since: at(since),
+    kind: 'detour',
+    what,
+    recovered,
+    text: `${subject} ${what}.`
+  });
+  const paths = {
+    supported: true,
+    intervalSeconds: 900,
+    retired: calm
+      ? []
+      : [{ name: 'Resolver C', at: at(5 * 60), text: 'Resolver C was removed from the resolvers.' }],
+    targets: [
+      target(
+        'Microsoft 365',
+        'Traffic to Microsoft 365',
+        'login.microsoftonline.com',
+        '203.0.113.120',
+        false
+      ),
+      target(
+        'Google Workspace',
+        'Traffic to Google Workspace',
+        'accounts.google.com',
+        '203.0.113.140',
+        false,
+        {
+          rttMs: 11.2
+        }
+      ),
+      target(
+        'Resolver B',
+        'DNS to Resolver B',
+        '198.51.100.53',
+        '198.51.100.53',
+        true,
+        routes
+          ? {
+              state: 'attention',
+              hops: detourHops,
+              cities: ['Providence', 'Boston', 'Chicago', 'New York'],
+              networks: ['Example Regional', 'Example Backbone', 'Example Exchange', 'Example Resolver'],
+              hopCount: 13,
+              rttMs: 32.4,
+              active: {
+                kind: 'detour',
+                what: detourWhat,
+                since: at(35),
+                text: `DNS to Resolver B ${detourWhat}.`
+              },
+              events: [
+                event(20, 35, detourWhat, false),
+                event(26 * 60, 26 * 60, 'is back to the usual route through New York', true)
+              ]
+            }
+          : calm
+            ? {}
+            : {
+                events: [
+                  event(3 * 60, 3 * 60, 'is back to the usual route through New York', true),
+                  event(4 * 60, 4 * 60 + 15, detourWhat, false)
+                ]
+              }
+      )
+    ]
+  };
   const rank = { problem: 0, attention: 1 };
   const rootCauses = checks
     .filter(c => c.state in rank)
@@ -816,7 +977,22 @@ export function fixtureLocal(scenario = 'default') {
       reason: c.reason,
       since: c.since,
       affects: []
-    }));
+    }))
+    .concat(
+      paths.targets
+        .filter(t => t.active)
+        .map(t => ({
+          name: t.name,
+          group: 'Routes',
+          kind: 'path',
+          state: 'attention',
+          headline: t.active.text,
+          reason: 'Usually 9 hops and 10 ms through Providence → Boston → New York.',
+          since: t.active.since,
+          affects: []
+        }))
+    )
+    .sort((a, b) => rank[a.state] - rank[b.state] || a.since.localeCompare(b.since));
   const count = state => checks.filter(c => c.state === state).length;
   const groups = [];
   for (const c of checks) {
@@ -834,6 +1010,7 @@ export function fixtureLocal(scenario = 'default') {
       unknown: count('unknown')
     },
     rootCauses,
-    groups
+    groups,
+    paths
   };
 }
