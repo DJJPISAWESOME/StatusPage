@@ -1,4 +1,4 @@
-import { test, expect, advance, fakeClock, openBoard, channel } from './fixtures';
+import { test, expect, fakeClock, openBoard, channel } from './fixtures';
 
 test.beforeEach(async ({ page }) => page.setViewportSize({ width: 1920, height: 1080 }));
 
@@ -66,10 +66,13 @@ test('the "now" card follows the clock into the next hour', async ({ page }) => 
   await channel(page, 'weather');
   await page.getByRole('button', { name: '02 Hour by hour', exact: true }).click();
   const start = Number(await page.locator('#tv-content .tv-hour').first().getAttribute('data-hour'));
-  await page.clock.setSystemTime((start + 3599) * 1000);
-  // Re-select the page so the channel timer starts from the new time.
+  // Jump to a second before the next hour and hold the clock there. The rotation has moved on
+  // meanwhile, so come back to the page.
+  await page.clock.pauseAt((start + 3599) * 1000);
+  await page.keyboard.press('Shift');
+  await page.getByRole('button', { name: 'Show weather channel', exact: true }).click();
   await page.getByRole('button', { name: '02 Hour by hour', exact: true }).click();
-  await advance(page, 2_000);
+  await page.clock.runFor(2_000);
   await expect(page.locator('#tv-content .tv-hour[aria-current=time]')).toHaveAttribute(
     'data-hour',
     String(start + 3600)

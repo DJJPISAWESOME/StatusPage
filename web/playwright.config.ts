@@ -52,7 +52,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'node scripts/preview.mjs',
+      command: 'node web/tests/api-server.mjs',
       cwd: '..',
       env: { PORT: String(API_PORT) },
       url: `http://127.0.0.1:${API_PORT}/api/ping`,
