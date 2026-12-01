@@ -91,8 +91,9 @@ impl Server {
     }
 }
 
+/// A tiny stand-in for the built web app (index.html, an asset, _headers and version.json).
 pub fn public_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../public")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web")
 }
 
 pub fn config() -> Config {

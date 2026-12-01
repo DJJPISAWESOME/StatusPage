@@ -13,8 +13,9 @@
 
 [server]
 listen = "127.0.0.1:8787"
-# The browser app: the repository's public/ directory (default "public").
-public_dir = "../public"
+# The browser app: the built web app, web/dist (npm run build). Default "../web/dist", which is
+# relative to the working directory when no config file is given.
+public_dir = "../web/dist"
 # Where signal.sqlite3 (history and the latest snapshot) is kept.
 data_dir = "data"
 # The address browsers use. Same-origin checks compare the Origin header with it.
@@ -72,7 +73,7 @@ launch = { upstreams = [], replaces = [25710, 32145] }
 # Hosts a stream may redirect to (and their subdomains).
 redirect_hosts = ["aiir.com", "streamtheworld.com", "revma.ihrhls.com", "nebcoradio.com"]
 
-# Stations whose now-playing text /api/radio reads. Keep in step with public/stations.js.
+# Stations whose now-playing text /api/radio reads. Keep in step with shared/stations.js.
 [[radio.stations]]
 id = "river"
 stream = "https://stream.aiir.com/zldowpltglhtv"

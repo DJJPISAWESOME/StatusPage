@@ -53,17 +53,18 @@ async fn main() -> Result<(), String> {
         Some(path) => Config::load(&path)?,
         None => {
             let mut config = Config::default();
-            // Run from server/ without a config file, the browser app is one level up.
-            let sibling = std::path::Path::new("../public");
-            if !config.server.public_dir.exists() && sibling.join("index.html").exists() {
-                config.server.public_dir = sibling.to_path_buf();
+            // The default (../web/dist) suits a run from server/; from the repository root
+            // the built app is web/dist.
+            let root = std::path::Path::new("web/dist");
+            if !config.server.public_dir.exists() && root.join("index.html").exists() {
+                config.server.public_dir = root.to_path_buf();
             }
             config
         }
     };
     let listen = config.server.listen;
     if !config.server.public_dir.join("index.html").exists() {
-        tracing::warn!(dir = %config.server.public_dir.display(), "public_dir has no index.html");
+        tracing::warn!(dir = %config.server.public_dir.display(), "public_dir has no index.html: build the app with npm run build");
     }
     let app = App::open(config, Secrets::from_env())?;
     app.start();

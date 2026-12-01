@@ -118,7 +118,7 @@ async fn static_files_carry_the_security_headers() {
 
     let module = s
         .client
-        .head(s.url("/v/abc123/app.js"))
+        .head(s.url("/assets/index-test.js"))
         .send()
         .await
         .unwrap();
@@ -129,13 +129,16 @@ async fn static_files_carry_the_security_headers() {
             .unwrap()
             .contains("javascript")
     );
-    assert_eq!(s.get("/v/abc123/missing-module.js").await.status(), 404);
+    // The earlier UI's hot-swap route is gone: old pages get a 404 and reload.
+    assert_eq!(s.get("/v/abc123/app.js").await.status(), 404);
     assert_eq!(s.get("/_headers").await.status(), 404);
+    assert_eq!(s.get("/_routes.json").await.status(), 404);
     assert_eq!(s.get("/no-such-file.js").await.status(), 404);
 
+    // The version the web build wrote, as Cloudflare serves it.
     let (status, version) = s.get_json("/version.json").await;
     assert_eq!(status, 200);
-    assert_eq!(version["version"].as_str().unwrap().len(), 16);
+    assert_eq!(version["version"], "0123456789abcdef");
 }
 
 #[tokio::test]

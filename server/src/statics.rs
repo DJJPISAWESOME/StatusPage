@@ -1,22 +1,16 @@
-//! The browser app: files from `public/` with the security headers in `public/_headers`,
-//! the hot-swap route `/v/<version>/<module>.js`, and `/version.json`.
+//! The browser app: the built web app (`web/dist`) with the security headers in its `_headers`
+//! file, and `/version.json`.
 
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{HeaderName, HeaderValue, StatusCode, Uri, header};
+use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tower::Service;
 use tower_http::services::ServeDir;
-
-/// Hot swap (public/hot-swap.js): `/v/<version>/<module>.js` is the current `/<module>.js`,
-/// so a page updating in place loads every module afresh.
-static VERSIONED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^/v/[0-9A-Za-z_.-]{1,40}/([a-z0-9-]+\.js)$").unwrap());
 
 /// A hash of the server's own sources, computed at build time (see build.rs).
 pub const SOURCE_HASH: &str = env!("SIGNAL_SOURCE_HASH");
@@ -75,8 +69,10 @@ impl HeaderRules {
     }
 }
 
-/// `/version.json`: a hash of every browser file plus the server's sources. Connected pages
-/// fetch it every few minutes and reload themselves when it changes.
+/// `/version.json`: the version the web build wrote (`web/dist/version.json`, a hash of the built
+/// files), so the server and Cloudflare report the same version for the same build. Without that
+/// file, a hash of every served file plus the server's sources. Open pages poll it and update
+/// themselves in place when it changes.
 pub struct Version {
     public_dir: PathBuf,
     memo: Mutex<Option<(Instant, String)>>,
@@ -90,7 +86,7 @@ impl Version {
         }
     }
 
-    /// Recomputed at most every 10 seconds, so editing public/ in place is picked up too.
+    /// Re-read at most every 10 seconds, so a rebuild of the app in place is picked up too.
     pub fn current(&self) -> String {
         let mut memo = self.memo.lock().unwrap_or_else(|p| p.into_inner());
         if let Some((at, version)) = memo.as_ref()
@@ -98,7 +94,8 @@ impl Version {
         {
             return version.clone();
         }
-        let version = app_version(&self.public_dir);
+        let version =
+            built_version(&self.public_dir).unwrap_or_else(|| app_version(&self.public_dir));
         *memo = Some((Instant::now(), version.clone()));
         version
     }
@@ -118,6 +115,20 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The version the web build wrote, if there is one.
+pub fn built_version(public_dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(public_dir.join("version.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let version = value.get("version")?.as_str()?;
+    let valid = !version.is_empty()
+        && version.len() <= 64
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    valid.then(|| version.to_string())
+}
+
+/// A hash of every served file plus the server's sources, for a directory without a build version.
 pub fn app_version(public_dir: &Path) -> String {
     let mut all = Vec::new();
     files(public_dir, &mut all);
@@ -125,7 +136,7 @@ pub fn app_version(public_dir: &Path) -> String {
     let mut hash = Sha256::new();
     for file in all {
         let relative = file.strip_prefix(public_dir).unwrap_or(&file);
-        // The Worker build writes its own version.json; it is not part of the content.
+        // A build's own version.json is not part of the content.
         if relative == Path::new("version.json") {
             continue;
         }
@@ -174,10 +185,6 @@ pub async fn serve(State(statics): State<Arc<Statics>>, request: Request) -> Res
         // Configuration files (_headers, _routes.json) and dotfiles are not served.
         StatusCode::NOT_FOUND.into_response()
     } else {
-        let request = match VERSIONED.captures(&path) {
-            Some(caps) => rewrite(request, &format!("/{}", &caps[1])),
-            None => request,
-        };
         let mut files = ServeDir::new(&statics.dir);
         match files.call(request).await {
             Ok(r) => {
@@ -198,14 +205,6 @@ pub async fn serve(State(statics): State<Arc<Statics>>, request: Request) -> Res
     response
 }
 
-fn rewrite(request: Request, path: &str) -> Request {
-    let (mut parts, body) = request.into_parts();
-    parts.uri = path
-        .parse::<Uri>()
-        .unwrap_or_else(|_| Uri::from_static("/"));
-    Request::from_parts(parts, body)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,14 +223,6 @@ mod tests {
     }
 
     #[test]
-    fn versioned_paths_map_to_modules() {
-        let caps = VERSIONED.captures("/v/abc123/app.js").unwrap();
-        assert_eq!(&caps[1], "app.js");
-        assert!(VERSIONED.captures("/v/abc/../secret.js").is_none());
-        assert!(VERSIONED.captures("/v/abc/App.js").is_none());
-    }
-
-    #[test]
     fn the_version_changes_with_the_files() {
         let dir = std::env::temp_dir().join(format!("signal-version-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -239,9 +230,36 @@ mod tests {
         let first = app_version(&dir);
         std::fs::write(dir.join("version.json"), "{}").unwrap();
         assert_eq!(app_version(&dir), first, "version.json is not content");
+        assert_eq!(
+            built_version(&dir),
+            None,
+            "a version file without a version"
+        );
         std::fs::write(dir.join("app.js"), "two").unwrap();
         assert_ne!(app_version(&dir), first);
         assert_eq!(first.len(), 16);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_build_version_wins_when_the_web_build_wrote_one() {
+        let dir = std::env::temp_dir().join(format!("signal-built-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), "<html>").unwrap();
+        let version = Version::new(dir.clone());
+        assert_eq!(
+            version.current(),
+            app_version(&dir),
+            "computed without a build"
+        );
+        std::fs::write(
+            dir.join("version.json"),
+            r#"{ "version": "0123456789abcdef" }"#,
+        )
+        .unwrap();
+        assert_eq!(built_version(&dir).as_deref(), Some("0123456789abcdef"));
+        std::fs::write(dir.join("version.json"), r#"{ "version": "<script>" }"#).unwrap();
+        assert_eq!(built_version(&dir), None, "only a plain token is served");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
