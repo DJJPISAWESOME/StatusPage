@@ -307,7 +307,7 @@
     cards={pathNotes.map(n => ({ label: n.title, value: '', note: n.detail, tone: n.tone }))}
   />
 {:else if page === 2}
-  <div use:fit>
+  <div use:fit={'page'}>
     <Sentence
       size="board-compact"
       kicker="Routing · the last 7 days"

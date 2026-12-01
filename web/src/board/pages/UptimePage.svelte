@@ -65,7 +65,7 @@
   });
 </script>
 
-<div use:fit>
+<div use:fit={'page'}>
   <Sentence
     size="board-compact"
     kicker={`The last 7 days · ${summary.total} services`}

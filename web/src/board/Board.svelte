@@ -446,6 +446,11 @@
     gap: calc(var(--u) * 28);
     min-height: 0;
   }
+  /* Parts of a page keep their height; only the parts a page marks flexible (the sentence's
+     box, a chart) give way. Zero specificity, so any page rule wins. */
+  :global(:where(.board .page) > *) {
+    flex-shrink: 0;
+  }
   /* While a notice shows, sentences stop short of it (it sits top right, over the page). */
   .has-notice :global(.page .sentence) {
     max-width: calc(100cqw - var(--u) * 184 - var(--notice-w));

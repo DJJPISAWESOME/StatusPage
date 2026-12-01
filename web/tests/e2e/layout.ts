@@ -29,6 +29,15 @@ export function boardOverflow(page: Page): Promise<string[]> {
       if (el.closest('.sr-only, .ticker, .sky')) continue;
       const box = el.getBoundingClientRect();
       if (!box.width || !box.height || getComputedStyle(el).visibility === 'hidden') continue;
+      // A text box squeezed shorter than its one line (clipped, not clamped on purpose).
+      const style = getComputedStyle(el);
+      if (
+        /hidden|clip/.test(style.overflowY) &&
+        ['', 'none'].includes(style.getPropertyValue('-webkit-line-clamp')) &&
+        !el.children.length &&
+        el.scrollHeight > el.clientHeight + 4
+      )
+        problems.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')} is clipped`);
       if (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1)
         problems.push(
           `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} at ${Math.round(box.left)},${Math.round(box.top)}–${Math.round(box.right)},${Math.round(box.bottom)}`

@@ -26,6 +26,8 @@
     const font = big ? t.px(18, 12) : 12;
     const colours = [t.ink, t.b, t.c, t.d];
     const days = rows.map(r => r.weekday);
+    // Fewer gridlines when the chart is short, so the axis labels never crowd.
+    const ticks = big && t.height && t.height < t.px(260) ? 3 : 5;
     const rain = rows.map(r => mean(r.models.map(m => m?.precipitation)));
     const snow = rows.map(r => mean(r.models.map(m => m?.snowfall)));
     return {
@@ -50,12 +52,14 @@
       yAxis: [
         {
           type: 'value',
+          splitNumber: ticks,
           scale: true,
           axisLabel: { color: t.muted, fontSize: font, formatter: '{value}°' },
           splitLine: { lineStyle: { color: t.grid } }
         },
         {
           type: 'value',
+          splitNumber: ticks,
           min: 0,
           max: (v: { max: number }) => Math.max(0.5, Math.ceil(v.max * 4) / 4),
           axisLabel: { color: t.muted, fontSize: font, formatter: '{value} in' },

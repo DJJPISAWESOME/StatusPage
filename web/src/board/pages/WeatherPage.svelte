@@ -210,7 +210,7 @@
     </ol>
   {/if}
 {:else if page === 2}
-  <div use:fit>
+  <div use:fit={'page'}>
     <Sentence
       size="board-compact"
       kicker={`AI weather outlook · ${series.map(m => m.name).join(' and ')}`}
@@ -367,7 +367,7 @@
   }
   .chart {
     flex: 1;
-    min-height: calc(var(--u) * 200);
+    min-height: calc(var(--u) * 190);
     display: flex;
     background: rgb(255 255 255 / 0.45);
     border-radius: var(--radius-xl);

@@ -22,13 +22,15 @@
     level?: 1 | 2;
     children?: Snippet;
   } = $props();
+  // A range like "2–3 in." stays on one line (a word joiner after the dash).
+  const keep = (text: string) => text.replace(/(\d)–(?=\d)/g, '$1–⁠');
 </script>
 
 <div class="sentence size-{size}">
   {#if pill}<span class="pill">{pill}</span>{/if}
   {#if kicker}<p class="kicker">{kicker}</p>{/if}
-  <svelte:element this={`h${level}`} class="headline">{headline}</svelte:element>
-  {#if detail}<p class="detail">{detail}</p>{/if}
+  <svelte:element this={`h${level}`} class="headline">{keep(headline)}</svelte:element>
+  {#if detail}<p class="detail">{keep(detail)}</p>{/if}
   {@render children?.()}
 </div>
 
