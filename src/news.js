@@ -64,13 +64,6 @@ export const FEEDS = [
     only: /\b(?:Meraki|Duo|Webex|Secure Client|AnyConnect|Umbrella|Catalyst|IOS XE)\b/i
   },
   {
-    id: 'cloudflare',
-    name: 'Cloudflare One changelog',
-    url: 'https://developers.cloudflare.com/changelog/rss/cloudflare-one.xml',
-    category: 'updates',
-    vendor: 'Cloudflare'
-  },
-  {
     // Cloudflare's own write-ups of incidents, outages and new threats, as well as products.
     id: 'cloudflare-blog',
     name: 'Cloudflare Blog',

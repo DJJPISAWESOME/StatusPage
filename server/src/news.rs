@@ -148,14 +148,6 @@ pub static FEEDS: &[NewsFeed] = &[
         "Cisco",
         Some(r"\b(?:Meraki|Duo|Webex|Secure Client|AnyConnect|Umbrella|Catalyst|IOS XE)\b"),
     ),
-    official(
-        "cloudflare",
-        "Cloudflare One changelog",
-        "https://developers.cloudflare.com/changelog/rss/cloudflare-one.xml",
-        "updates",
-        "Cloudflare",
-        None,
-    ),
     // Cloudflare's own write-ups of incidents, outages and new threats, as well as products.
     official(
         "cloudflare-blog",
