@@ -65,8 +65,8 @@
           aria-label={radio.active ? 'Stop radio' : `Play ${radio.station.name}`}
           onclick={() => radio.toggle()}
         >
-          {radio.active ? 'Ⅱ' : '▶'}
-          {radio.station.name}
+          <span aria-hidden="true">{radio.active ? 'Ⅱ' : '▶'}</span>
+          <span class="station">{radio.station.name}</span><span class="short" aria-hidden="true">Radio</span>
         </button>
         <button id="location-button" class="soft" type="button" onclick={onlocation}>
           <span id="location-name">{weather.place?.label || 'Locating…'}</span>
@@ -78,7 +78,12 @@
           aria-label="Switch theme"
           onclick={() => signal.toggleTheme()}
         >
-          ◐
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" /><path
+              d="M10 2a8 8 0 0 1 0 16z"
+              fill="currentColor"
+            />
+          </svg>
         </button>
         <button
           id="settings-button"
@@ -232,7 +237,7 @@
     min-width: 0;
   }
   .actions {
-    flex: 1 1 300px;
+    flex: 0 1 auto;
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
@@ -241,6 +246,27 @@
     margin: 0;
     font-size: 13px;
     opacity: 0.75;
+  }
+  .short {
+    display: none;
+  }
+  #theme,
+  #settings-button {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+    font-size: 18px;
+  }
+  .nav a:not(.current):hover,
+  .soft:hover {
+    background: rgb(255 255 255 / 0.9);
+  }
+  :global([data-theme='dark']) .nav a:not(.current):hover,
+  :global([data-theme='dark']) .soft:hover {
+    background: rgb(255 255 255 / 0.2);
+  }
+  .ink:hover {
+    opacity: 0.88;
   }
   @media (max-width: 700px) {
     .band {
@@ -251,6 +277,111 @@
     }
     .say {
       gap: 14px;
+    }
+  }
+  /*
+    Phones (concept C-Phone): the band holds the brand, the radio and the sentence; the sections
+    move to a bar along the bottom of the screen. Every control is at least 44px.
+  */
+  @media (max-width: 600px) {
+    .band {
+      padding: 12px 16px 20px;
+    }
+    .inner {
+      gap: 14px;
+    }
+    .bar {
+      gap: 8px;
+    }
+    .brand {
+      font-size: 20px;
+      min-height: 44px;
+      margin-right: auto;
+    }
+    .brand img {
+      width: 24px;
+      height: 24px;
+    }
+    /* The tools join the bar: radio, theme and settings beside the brand, then a second row
+       with the place and the Board button. */
+    .tools {
+      display: contents;
+    }
+    #radio-quick {
+      order: 1;
+    }
+    #theme {
+      order: 2;
+    }
+    #settings-button {
+      order: 3;
+    }
+    #location-button {
+      order: 4;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    #location-button span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #board {
+      order: 5;
+    }
+    .station {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
+    .soft,
+    .ink {
+      padding: 10px 14px;
+      font-size: 14px;
+    }
+    .nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+      background: var(--bg);
+      box-shadow: 0 -1px 0 var(--border);
+    }
+    .nav a {
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 4px;
+      font-size: 13px;
+      gap: 3px;
+    }
+    .nav a:not(.current) {
+      color: var(--text);
+    }
+    .count:not(.hot) {
+      display: none;
+    }
+    .say {
+      gap: 12px;
+    }
+    .say :global(.size-band .kicker) {
+      font-size: 15px;
+    }
+    .say :global(.size-band .headline) {
+      font-size: 36px;
+      line-height: 1.04;
+      text-wrap: balance;
+    }
+    .say :global(.size-band .detail) {
+      font-size: 16px;
+    }
+    .actions {
+      gap: 8px;
     }
   }
 </style>

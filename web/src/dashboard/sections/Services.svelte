@@ -235,4 +235,36 @@
   .more {
     align-self: center;
   }
+  .service-card {
+    transition: border-color var(--duration-fast);
+  }
+  .service-card:hover,
+  .service-card:focus-within {
+    border-color: var(--border-strong);
+  }
+  .segmented button:hover {
+    color: var(--text);
+  }
+  .star:hover {
+    color: var(--text);
+  }
+  /* Touch: every control is at least 44px. */
+  @media (max-width: 600px), (pointer: coarse) {
+    .segmented button,
+    .service-open,
+    .more {
+      min-height: 44px;
+    }
+    .star {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .search :global(input) {
+      min-height: 44px;
+      flex: 1;
+    }
+    .search {
+      flex: 1 1 100%;
+    }
+  }
 </style>

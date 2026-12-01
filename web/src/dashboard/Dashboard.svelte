@@ -157,4 +157,18 @@
       padding: var(--space-4) var(--space-4) 180px;
     }
   }
+  /* Phones: the section bar is fixed along the bottom (Band.svelte); keep the end clear of it. */
+  @media (max-width: 600px) {
+    main {
+      padding-bottom: var(--space-6);
+      gap: var(--space-6);
+    }
+    .content {
+      padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    }
+    .page-footer {
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+  }
 </style>

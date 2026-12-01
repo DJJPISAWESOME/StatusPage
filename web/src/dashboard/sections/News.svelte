@@ -63,7 +63,9 @@
         {/each}
       </ul>
       {#if safeUrl(signal.closings.data?.url)}
-        <a href={safeUrl(signal.closings.data.url)} target="_blank" rel="noopener noreferrer">Full list ↗</a>
+        <a class="full" href={safeUrl(signal.closings.data.url)} target="_blank" rel="noopener noreferrer">
+          Full list ↗
+        </a>
       {/if}
     </div>
   {/if}
@@ -210,6 +212,17 @@
   .watch-item {
     display: flex;
     flex-direction: column;
+  }
+  .full {
+    align-self: flex-start;
+    font-weight: var(--weight-medium);
+  }
+  @media (max-width: 600px) {
+    .full {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
   @media (max-width: 800px) {
     .top {

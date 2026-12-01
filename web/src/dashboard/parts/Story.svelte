@@ -18,7 +18,16 @@
     text-decoration-color: var(--border-strong);
   }
   a.story:hover {
-    color: var(--accent);
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
+  }
+  /* Touch: the whole line is the target, at least 44px. */
+  @media (max-width: 600px), (pointer: coarse) {
+    a.story {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
   .big {
     font-size: var(--text-lg);
