@@ -572,11 +572,10 @@ try {
   const hourStart = Number(await page.locator('#tv-content .tv-hour').first().getAttribute('data-hour'));
   await page.clock.setSystemTime((hourStart + 3599) * 1000);
   await page.getByRole('button', { name: '02 Hour by hour' }).click();
-  await page.clock.fastForward(2000);
-  assert.equal(
-    await page.locator('#tv-content .tv-hour[aria-current=time]').getAttribute('data-hour'),
-    String(hourStart + 3600)
-  );
+  // Drive every clock tick across the boundary; a skipped interval can run
+  // before the new hour when a browser coalesces a fast-forward.
+  await page.clock.runFor(2500);
+  await page.locator(`#tv-content .tv-hour[aria-current=time][data-hour="${hourStart + 3600}"]`).waitFor();
   await page.locator('#tv-skip').press('Enter');
   await page.waitForFunction(
     expected => document.getElementById('tv-board').dataset.scene === expected,
