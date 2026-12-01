@@ -77,13 +77,19 @@
   const world = $derived.by((): StoryCard[] => {
     const local: Json[] = news?.local || [],
       national: Json[] = news?.national || [];
+    // The story in the headline is not repeated in a card.
+    const fresh = (item: Json) => item.title !== worldLead?.title;
     return [
-      ...local.slice(0, 2).map(item => ({
-        desk: item.home ? 'Rhode Island · East Bay' : 'Rhode Island',
-        title: item.title,
-        meta: worldMeta(item, true)
-      })),
+      ...local
+        .filter(fresh)
+        .slice(0, 2)
+        .map(item => ({
+          desk: item.home ? 'Rhode Island · East Bay' : 'Rhode Island',
+          title: item.title,
+          meta: worldMeta(item, true)
+        })),
       ...national
+        .filter(fresh)
         .slice(0, 2)
         .map(item => ({ desk: 'National', title: item.title, meta: worldMeta(item, true) }))
     ];
@@ -142,7 +148,11 @@
       detail={worldLead?.summary || ''}
     />
   </div>
-  <ul class="stories four mc-world-columns" aria-label="National and Rhode Island stories">
+  <ul
+    class="stories mc-world-columns"
+    class:four={world.length >= 4}
+    aria-label="National and Rhode Island stories"
+  >
     {#each world as card, i (i)}
       <li class="story">
         <span class="desk">{card.desk}</span><strong>{card.title}</strong><small>{card.meta}</small>

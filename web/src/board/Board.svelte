@@ -624,6 +624,15 @@
       min-height: 44px;
       font-size: 15px;
     }
+    /* In the flow here, so hidden controls give their room back; a tap brings them back. */
+    .idle .actions {
+      display: none;
+    }
+    /* The page scrolls instead of fitting: sentences keep their natural height. */
+    .page :global(.say) {
+      flex: none;
+      overflow: visible;
+    }
     .notices {
       top: auto;
       bottom: 16px;

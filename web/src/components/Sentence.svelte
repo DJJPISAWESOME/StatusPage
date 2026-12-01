@@ -132,6 +132,8 @@
     .size-board-compact .headline,
     .size-board-large .headline {
       font-size: 48px;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
     }
     .detail,
     .size-board-compact .detail {

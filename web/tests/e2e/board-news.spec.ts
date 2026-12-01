@@ -32,9 +32,11 @@ test('National & Rhode Island, East Bay first', async ({ page }) => {
   await openBoard(page);
   await channel(page, 'news');
   await page.getByRole('button', { name: '02 National & Rhode Island', exact: true }).click();
-  await expect(page.locator('#tv-content .mc-world-columns')).toContainText(
-    /Rhode Island · East Bay[\s\S]*Warren harbor[\s\S]*National[\s\S]*winter storm/i
-  );
+  // The East Bay story leads; the cards carry the rest without repeating it.
+  await expect(page.locator('#tv-content h1')).toContainText('Warren harbor');
+  const columns = page.locator('#tv-content .mc-world-columns');
+  await expect(columns).toContainText(/Rhode Island[\s\S]*Providence[\s\S]*National[\s\S]*winter storm/i);
+  await expect(columns).not.toContainText('Warren harbor');
 });
 
 test('the ticker carries breaking, vendor, national and Rhode Island headlines', async ({ page }) => {
