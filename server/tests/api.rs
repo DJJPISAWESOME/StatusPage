@@ -194,7 +194,7 @@ async fn status_snapshot_and_history_after_a_collection() {
     assert_eq!(snapshot["type"], "snapshot");
     assert!(snapshot["updatedAt"].is_string());
     let services = snapshot["services"].as_array().unwrap();
-    assert_eq!(services.len(), 32);
+    assert_eq!(services.len(), 34);
     let find = |id: &str| services.iter().find(|x| x["id"] == id).unwrap().clone();
     let cloudflare = find("cloudflare");
     assert_eq!(cloudflare["status"], "operational");
@@ -260,7 +260,7 @@ async fn live_connections_get_snapshots_and_pongs() {
     let first = socket.next().await.unwrap().unwrap();
     let snapshot: Value = serde_json::from_str(first.to_text().unwrap()).unwrap();
     assert_eq!(snapshot["type"], "snapshot");
-    assert_eq!(snapshot["services"].as_array().unwrap().len(), 32);
+    assert_eq!(snapshot["services"].as_array().unwrap().len(), 34);
 
     socket.send(Message::Text("ping".into())).await.unwrap();
     // A collection may publish a snapshot first; skip to the pong.
@@ -552,8 +552,8 @@ async fn the_snapshot_survives_a_restart() {
         .await
         .unwrap();
     let before = first.snapshot();
-    assert_eq!(before["services"][15]["id"], "openai");
-    assert!(before["services"][15]["error"].is_string());
+    assert_eq!(before["services"][17]["id"], "openai");
+    assert!(before["services"][17]["error"].is_string());
     let restarted = Hub::new(store, http, cfg, secrets);
     let after = restarted.snapshot();
     assert_eq!(before["updatedAt"], after["updatedAt"]);

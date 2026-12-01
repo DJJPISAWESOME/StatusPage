@@ -14,7 +14,10 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://status.hmhco.com/api/v2/summary.json',
     homepage: 'https://status.hmhco.com',
-    parser: 'statuspage'
+    parser: 'statuspage',
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['aws'],
+    runsOnSource: 'HMH AWS cost-monitoring case study (InfluxData)'
   },
   {
     id: 'follett',
@@ -38,7 +41,10 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://status.clever.com/api/v2/summary.json',
     homepage: 'https://status.clever.com',
-    parser: 'statuspage'
+    parser: 'statuspage',
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['aws'],
+    runsOnSource: 'Clever AWS customer case study and engineering blog'
   },
   {
     id: 'seesaw',
@@ -46,7 +52,10 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://status.seesaw.me/api/v2/summary.json',
     homepage: 'https://status.seesaw.me',
-    parser: 'statuspage'
+    parser: 'statuspage',
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['aws'],
+    runsOnSource: 'Seesaw AWS Partner Network listing (platform powered by AWS)'
   },
   {
     id: 'jamf',
@@ -54,7 +63,10 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://status.jamf.com/api/v2/summary.json',
     homepage: 'https://status.jamf.com',
-    parser: 'statuspage'
+    parser: 'statuspage',
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['aws'],
+    runsOnSource: 'Jamf white paper: Jamf Cloud powered by AWS'
   },
   {
     id: 'duo',
@@ -63,7 +75,10 @@ export const SERVICES = [
     url: 'https://status.duo.com/api/v2/summary.json',
     homepage: 'https://status.duo.com',
     parser: 'statuspage',
-    limit: 4194304
+    limit: 4194304,
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['aws'],
+    runsOnSource: 'Duo Service Reliability paper (AWS regions and availability zones)'
   },
   {
     id: 'imagine-learning',
@@ -79,7 +94,10 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://status.finalsite.com/api/v2/summary.json',
     homepage: 'https://status.finalsite.com',
-    parser: 'statuspage'
+    parser: 'statuspage',
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['cloudflare'],
+    runsOnSource: 'finalsite.net is served through Cloudflare; Finalsite logged a Cloudflare incident'
   },
   {
     id: 'dexcom',
@@ -87,7 +105,10 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://status.dexcom.com/api/v2/summary.json',
     homepage: 'https://status.dexcom.com',
-    parser: 'statuspage'
+    parser: 'statuspage',
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['google-cloud'],
+    runsOnSource: 'Dexcom Google Cloud case studies (Contino, JFrog)'
   },
   {
     id: 'adobe-cc',
@@ -105,6 +126,26 @@ export const SERVICES = [
     homepage: 'https://workspace.google.com/dashboard/',
     parser: 'google',
     linkBase: 'https://www.google.com/appsstatus/dashboard/'
+  },
+  {
+    id: 'microsoft-365',
+    name: 'Microsoft 365',
+    category: 'applications',
+    // Without Graph credentials: Microsoft's public enterprise status post.
+    url: 'https://status.cloud.microsoft/api/posts/mac',
+    homepage: 'https://status.cloud.microsoft/',
+    parser: 'm365',
+    runsOn: ['azure'],
+    runsOnSource: 'Microsoft 365 runs in the Microsoft cloud'
+  },
+  {
+    id: 'webex',
+    name: 'Webex',
+    category: 'applications',
+    // Open incidents and maintenance only; empty when all is well. Webex Calling is the key part.
+    url: 'https://status.webex.com/incidents.rss',
+    homepage: 'https://status.webex.com/',
+    parser: 'webex-rss'
   },
   {
     id: 'apple-services',
@@ -143,7 +184,10 @@ export const SERVICES = [
     category: 'applications',
     url: 'https://status.openai.com/api/v2/summary.json',
     homepage: 'https://status.openai.com',
-    parser: 'statuspage'
+    parser: 'statuspage',
+    // Where it runs, from public sources; used to suggest a possible cause.
+    runsOn: ['azure'],
+    runsOnSource: 'Microsoft and OpenAI: Azure is the OpenAI cloud provider'
   },
   {
     id: 'cloudflare',

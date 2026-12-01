@@ -5,6 +5,7 @@ import { parseProvider, collectService, describeFailure, text } from '../src/pro
 import { foreignOnly, componentRelevant, awsRegionRelevant } from '../src/relevance.js';
 import { mergeResult, HOLD_MS } from '../src/hub.js';
 import { readLimited } from '../src/security.js';
+import { parseGraphHealth, parsePublicHealth, m365State } from '../src/m365.js';
 const svc = id => SERVICES.find(s => s.id === id);
 const now = Date.parse('2026-11-29T16:00:00Z');
 
@@ -376,4 +377,97 @@ test('a brief failure holds the confirmed status; a long one becomes unknown', (
     t0 + 300000
   );
   assert.equal(stale.status, 'unknown');
+});
+
+test('Microsoft 365: tenant health from Graph, else the public enterprise post', async () => {
+  const m365 = svc('microsoft-365');
+  const graph = parseGraphHealth(m365, {
+    value: [
+      {
+        id: 'Exchange',
+        service: 'Exchange Online',
+        status: 'serviceDegradation',
+        issues: [
+          {
+            id: 'EX1',
+            title: 'Delayed mail',
+            impactDescription: 'Users may see delays',
+            classification: 'incident',
+            status: 'serviceDegradation',
+            isResolved: false
+          },
+          { id: 'EX0', title: 'Old', classification: 'incident', isResolved: true }
+        ]
+      },
+      {
+        id: 'Intune',
+        service: 'Microsoft Intune',
+        status: 'serviceOperational',
+        issues: [{ id: 'IT1', title: 'Report lag', classification: 'advisory', isResolved: false }]
+      },
+      { id: 'Dyn', service: 'Dynamics 365 Apps', status: 'serviceInterruption', issues: [] }
+    ]
+  });
+  assert.equal(graph.status, 'degraded');
+  assert.deepEqual(
+    graph.components.map(c => c.name),
+    ['Exchange Online', 'Microsoft Intune']
+  );
+  assert.equal(graph.incidents[0].title, 'Exchange Online: Delayed mail');
+  assert.equal(graph.notices[0].kind, 'advisory');
+  assert.equal(m365State('serviceInterruption'), 'outage');
+  assert.throws(() => parseGraphHealth(m365, {}));
+  // Without credentials one public request; with them a token request and one Graph request.
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([url, init.method]);
+    if (url.includes('status.cloud.microsoft')) return Response.json({ Status: 'Available', Title: '' });
+    if (url.includes('login.microsoftonline.com')) return Response.json({ access_token: 'token' });
+    return Response.json({
+      value: [{ id: 'Teams', service: 'Microsoft Teams', status: 'serviceOperational' }]
+    });
+  };
+  assert.equal((await collectService(m365, fetcher)).scope, 'public');
+  const env = { M365_TENANT_ID: 'contoso-tenant', M365_CLIENT_ID: 'id', M365_CLIENT_SECRET: 'secret' };
+  const tenant = await collectService(m365, fetcher, env);
+  assert.equal(tenant.scope, 'tenant');
+  assert.equal(tenant.status, 'operational');
+  assert.deepEqual(
+    calls.slice(1).map(([url, method]) => [new URL(url).host, method]),
+    [
+      ['login.microsoftonline.com', 'POST'],
+      ['graph.microsoft.com', 'GET']
+    ]
+  );
+  const outage = parsePublicHealth(m365, {
+    Status: 'Degraded',
+    Title: 'Sign-in fails',
+    Message: '<p>Looking</p>'
+  });
+  assert.equal(outage.status, 'degraded');
+  assert.equal(outage.incidents[0].body, 'Looking');
+});
+
+test('Webex lists open US incidents, Calling first; other regions are notices', () => {
+  const item = (title, body) =>
+    `<item><title>${title}</title><description>${body}</description><pubDate>Sun, 29 Nov 2026 15:30:00 +0000</pubDate></item>`;
+  const feed = items => `<rss version="2.0"><channel>${items}</channel></rss>`;
+  const result = parseProvider(
+    svc('webex'),
+    feed(
+      item(
+        'Meetings join delays',
+        '&lt;strong&gt;Regions:&lt;/strong&gt; AMER &lt;br /&gt;Change #: X &lt;strong&gt;investigating&lt;/strong&gt; - Looking'
+      ) +
+        item('Webex Calling outage', 'Regions: AMER, EMEA Change #: Y identified - Calls fail') +
+        item('Calling maintenance', 'Regions: APAC Change #: Z scheduled - Planned work') +
+        item('Old issue', 'Regions: AMER Change #: W resolved - Fixed')
+    )
+  );
+  assert.equal(result.status, 'degraded');
+  assert.equal(result.incidents.length, 2);
+  assert.deepEqual(result.incidents[0].components, ['Webex Calling']);
+  assert.equal(result.incidents[0].status, 'identified');
+  assert.equal(result.notices.length, 1);
+  assert.equal(parseProvider(svc('webex'), feed('')).status, 'operational');
 });

@@ -4,7 +4,8 @@
 use super::catalog::{Parser, Service};
 use super::failure::describe;
 use super::model::{ServiceState, Status};
-use super::{adobe, parse_provider};
+use super::{adobe, m365, parse_provider};
+use crate::config::Secrets;
 use crate::http::{FEED_ACCEPT, Fetch, Upstream};
 use crate::time::{now_iso, now_ms, parse_date};
 use futures_util::StreamExt;
@@ -12,10 +13,16 @@ use futures_util::stream;
 use std::time::Duration;
 
 /// Checks one service. Never fails: a failed check is an `unknown` result that says why.
-pub async fn collect_service(service: &Service, http: &Upstream) -> ServiceState {
+pub async fn collect_service(
+    service: &Service,
+    http: &Upstream,
+    secrets: &Secrets,
+) -> ServiceState {
     let checked_at = now_iso();
     let parsed = if service.parser == Parser::Adobe {
         adobe::fetch(service, http).await
+    } else if service.parser == Parser::M365 {
+        m365::fetch(service, http, secrets).await
     } else {
         let fetch = Fetch::default()
             .limit(service.limit())
@@ -97,6 +104,7 @@ async fn pass(
     services: &[&'static Service],
     http: &Upstream,
     concurrency: usize,
+    secrets: &Secrets,
     attempt: u8,
 ) -> Vec<ServiceState> {
     let checks: Vec<_> = services
@@ -105,7 +113,7 @@ async fn pass(
         .map(|service: &'static Service| {
             let http = http.clone();
             async move {
-                let mut result = collect_service(service, &http).await;
+                let mut result = collect_service(service, &http, secrets).await;
                 result.attempts = Some(attempt);
                 result
             }
@@ -122,8 +130,9 @@ pub async fn collect_services(
     services: &[&'static Service],
     http: &Upstream,
     concurrency: usize,
+    secrets: &Secrets,
 ) -> Vec<ServiceState> {
-    let mut results = pass(services, http, concurrency, 1).await;
+    let mut results = pass(services, http, concurrency, secrets, 1).await;
     let retry: Vec<&'static Service> = services
         .iter()
         .zip(&results)
@@ -132,7 +141,7 @@ pub async fn collect_services(
         .collect();
     if !retry.is_empty() {
         tokio::time::sleep(Duration::from_millis(250)).await;
-        let second = pass(&retry, http, concurrency, 2).await;
+        let second = pass(&retry, http, concurrency, secrets, 2).await;
         for result in second {
             if let Some(slot) = results.iter_mut().find(|r| r.id == result.id) {
                 *slot = result;

@@ -126,6 +126,6 @@ async fn aws_health_in_utf16_decides_status_by_region() {
         ..service("aws").unwrap().clone()
     };
     let aws: &'static _ = Box::leak(Box::new(aws));
-    let result = collect_service(aws, &http).await;
+    let result = collect_service(aws, &http, &signal_server::config::Secrets::default()).await;
     assert_eq!(result.status, Status::Outage, "{result:?}");
 }

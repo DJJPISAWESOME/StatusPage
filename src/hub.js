@@ -118,7 +118,7 @@ export class StatusHub {
           now - Date.parse(this.state.services[s.id].lastSuccessAt) >= 3600000 ||
           this.state.services[s.id]?.error
     );
-    const results = await collectServices(selected);
+    const results = await collectServices(selected, fetch, this.env);
     for (const result of results) {
       // One provider's bad data must never stop the others from being saved and broadcast.
       try {
