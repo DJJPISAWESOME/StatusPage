@@ -10,6 +10,7 @@
   import { useSignal } from '$lib/signal.svelte';
   import { LABELS, STATUS_ICON, sentence } from '$lib/format';
   import { weekBar, resolvedThisWeek, roughDuration } from '$lib/uptime';
+  import { causesOf, causeText } from '$lib/causes';
   import type { BoardEngine } from '$lib/board/engine.svelte';
   import type { Json } from '$lib/api';
   import PageHeader from '../../components/PageHeader.svelte';
@@ -85,7 +86,8 @@
           : affected.length
             ? `The provider marks ${affected.join(', ')} as ${LABELS[state].toLowerCase()} but has not posted an incident.`
             : 'The provider has not posted details yet.'),
-      facts
+      facts,
+      causes: causesOf(service)
     };
   });
   const more = (count: number, shown: number) => (count > shown ? `+${count - shown} more` : '');
@@ -199,6 +201,7 @@
           <span class="state">{LABELS[spot.state]}</span>
         </header>
         <p class="layer-name">{spot.layer} layer</p>
+        {#each spot.causes as cause, i (i)}<p class="cause">{causeText(cause)}</p>{/each}
         <h3>{spot.title}</h3>
         {#if spot.body}<blockquote>{spot.body}</blockquote>{/if}
         <dl>
@@ -409,6 +412,15 @@
     border-radius: var(--radius-pill);
     background: var(--surface-3);
     font-size: var(--text-sm);
+  }
+  /* A possible cause is the most useful line on the card when there is one. */
+  .cause {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-medium);
+    color: var(--status-degraded);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--tint-degraded);
   }
   .layer-name {
     color: var(--text-muted);

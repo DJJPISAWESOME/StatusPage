@@ -25,7 +25,7 @@ export const WEATHER_PAGES = [
   'Hour by hour',
   'AI temperature outlook',
   'The week ahead',
-  'Alerts, coast & sky'
+  'Alerts & sky'
 ];
 export const NEWS_PAGES = ['Tech front page', 'National & Rhode Island'];
 export const NETWORK_STEP = 45_000;

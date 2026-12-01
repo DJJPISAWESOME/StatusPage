@@ -1,6 +1,6 @@
 <!--
   Weather for Warren, RI in five pages: local conditions, hour by hour, the AI temperature
-  outlook, the week ahead, and alerts, coast & sky. Each page notes when the forecast was updated.
+  outlook, the week ahead, and alerts & sky (NWS alerts, air quality, UV and sun times). Each page notes when the forecast was updated.
 -->
 <script lang="ts">
   import {
@@ -88,27 +88,6 @@
         uv_index_max: pick('uv_index_max')
       })
     };
-  });
-  const coast = $derived(boardWeather.coast);
-  const tides = $derived(
-    ((coast?.tides?.predictions || []) as Json[]).filter(p => Date.parse(p.at) > now).slice(0, 4)
-  );
-  const waves = $derived.by(() => {
-    const marine = coast?.marine?.hourly,
-      s = Math.floor(now / 1000);
-    const index = ((marine?.time || []) as number[]).findIndex(t => t + 3600 > s);
-    if (index < 0) return null;
-    const next = ((marine.time || []) as number[])
-      .map((t, i) => ({ t, i }))
-      .filter(({ t }) => t >= s && t < s + 86400)
-      .map(({ i }) => marine.wave_height?.[i])
-      .filter(Number.isFinite);
-    const max = Math.max(...next);
-    return [
-      ['Now', round(marine.wave_height?.[index], ' ft')],
-      ['Period', round(marine.wave_period?.[index], ' s')],
-      ['Next 24 h max', Number.isFinite(max) ? `${max.toFixed(1)} ft` : '—']
-    ];
   });
   const alerts = $derived((forecast?.alerts?.items || []) as Json[]);
   const effect = $derived(Number.isFinite(current.temperature_2m) ? weatherEffect(current.weather_code, current.is_day) : null);
@@ -257,7 +236,7 @@
     </div>
   {/if}
 {:else}
-  <div class="coast">
+  <div class="sky">
     <section class="box">
       <h3>National Weather Service</h3>
       {#each alerts.slice(0, 3) as alert, i (i)}
@@ -280,29 +259,9 @@
       {/each}
     </section>
     <section class="box">
-      <h3>Tides · {coast?.tides?.station?.name || 'Providence'} station</h3>
-      {#if tides.length}
-        <div class="cells">
-          {#each tides as p (p.at)}
-            <div class="cell tide-{p.type}">
-              <small>{p.type === 'high' ? 'High tide' : 'Low tide'}</small>
-              <b>{new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })}</b>
-              <span>{p.height.toFixed(1)} ft · {new Date(p.at).toLocaleDateString([], { weekday: 'short', timeZone: tz })}</span>
-            </div>
-          {/each}
-        </div>
-      {:else}<p class="muted">Tide predictions are unavailable right now.</p>{/if}
-    </section>
-    <section class="box">
-      <h3>Narragansett Bay · waves</h3>
-      {#if waves}
-        <div class="cells">{#each waves as [name, value] (name)}<div class="cell"><small>{name}</small><b>{value}</b></div>{/each}</div>
-      {:else}<p class="muted">Coastal forecast is unavailable right now.</p>{/if}
-    </section>
-    <section class="box">
       <h3>Sky & air</h3>
       <div class="cells">
-        {#each [['Air quality', forecast?.air?.available ? `${Math.round(forecast.air.aqi)} AQI` : '—'], ['UV max today', round(daily?.uv_index_max?.[day])], ['Sunrise', at(daily?.sunrise?.[day])], ['Sunset', at(daily?.sunset?.[day])]] as [name, value] (name)}
+        {#each [['Air quality', boardAqi(forecast?.air)], ['UV max today', uvLabel(daily?.uv_index_max?.[day])], ['Sunrise', at(daily?.sunrise?.[day])], ['Sunset', at(daily?.sunset?.[day])], ['Daylight', daylight(daily?.daylight_duration?.[day])], ['Today’s rain chance', round(daily?.precipitation_probability_max?.[day], '%')]] as [name, value] (name)}
           <div class="cell"><small>{name}</small><b>{value}</b></div>
         {/each}
       </div>
@@ -495,7 +454,7 @@
     padding: var(--space-2) 0;
     border-bottom: 1px solid var(--border);
   }
-  .coast {
+  .sky {
     flex: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -513,8 +472,7 @@
     border-radius: var(--radius-md);
     padding: var(--space-3);
   }
-  .cell small,
-  .cell span {
+  .cell small {
     color: var(--text-muted);
   }
   .cell b {
@@ -577,7 +535,7 @@
   @media (max-width: 1100px) {
     .current,
     .week,
-    .coast {
+    .sky {
       grid-template-columns: 1fr;
     }
     .hours {

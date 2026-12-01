@@ -70,10 +70,9 @@ export class PowerStore {
   }
 }
 
-/** The Board's own weather for Warren, RI, with optional coastal context. */
+/** The Board's own weather for Warren, RI. */
 export class BoardWeatherStore {
   forecast = $state.raw<Json | null>(null);
-  coast = $state.raw<{ marine: Json; tides: Json } | null>(null);
   #version = 0;
   async refresh(valid: (data: Json) => boolean): Promise<void> {
     const version = ++this.#version;
@@ -86,17 +85,21 @@ export class BoardWeatherStore {
       if (version !== this.#version) return;
       if (this.forecast) this.forecast = { ...this.forecast, refreshFailed: true };
     }
-    const [marine, tides] = await Promise.allSettled([
-      api(`/api/marine?lat=${WARREN.latitude}&lon=${WARREN.longitude}`),
-      api('/api/tides')
-    ]);
-    if (version !== this.#version) return;
-    this.coast = {
-      marine: marine.status === 'fulfilled' ? marine.value : this.coast?.marine || null,
-      tides: tides.status === 'fulfilled' ? tides.value : this.coast?.tides || null
-    };
   }
   cancel(): void {
     this.#version++;
+  }
+}
+
+/** CISA Known Exploited Vulnerabilities, matched to the vendors Signal watches (/api/kev). */
+export class KevStore {
+  /** null while loading; { available: false } when the catalog could not be read. */
+  data = $state.raw<Json | null>(null);
+  async refresh(): Promise<void> {
+    try {
+      this.data = await api('/api/kev');
+    } catch {
+      this.data = this.data?.available ? { ...this.data, refreshFailed: true } : { available: false };
+    }
   }
 }

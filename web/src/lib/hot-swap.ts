@@ -98,6 +98,7 @@ export async function hotSwap({
     globalThis.__signalApp = start(handoff);
   } catch (error) {
     globalThis.__signalSwapping = false;
+    console.warn('Hot swap failed after the old copy was retired; reloading.', error);
     location.reload();
     throw error;
   }

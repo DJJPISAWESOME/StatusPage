@@ -1,22 +1,33 @@
 <!--
-  The Signal Desk: closings and delays first, then the lead story, the watch list (vendors you
-  depend on and the next Patch Tuesday), four tech sections, and national and Rhode Island news.
+  The Signal Desk: closings and delays first, then what your vendors announced (grouped by vendor
+  with each vendor's live status), exploited flaws in software you run (CISA KEV) and the next
+  Patch Tuesday, then security, national and Rhode Island news. Every headline links to its source.
 -->
 <script lang="ts">
-  import { DESK, daysUntil } from '$legacy/news-desk.js';
+  import { daysUntil } from '$legacy/news-desk.js';
   import { closingsSummary, kindLabel, updatedLabel } from '$legacy/closings.js';
   import { useSignal } from '$lib/signal.svelte';
-  import { storyMeta, worldMeta, deskItems, sourcesLine } from '$lib/news';
+  import { storyMeta, worldMeta, sourcesLine } from '$lib/news';
   import { safeUrl, storyAge } from '$lib/format';
   import Badge from '../../components/Badge.svelte';
+  import VendorNews from '../../components/VendorNews.svelte';
+  import KevPanel from '../../components/KevPanel.svelte';
   import Story from '../parts/Story.svelte';
 
   const signal = useSignal();
   const news = $derived(signal.news.ok);
   const shut = $derived(closingsSummary(signal.closings.data));
-  const watched = $derived(news ? deskItems(news).filter(i => i !== news.lead && i.vendors?.length).slice(0, 3) : []);
   const patch = $derived(news ? daysUntil(news.patchTuesday) : null);
   const sources = $derived(sourcesLine(news));
+  const columns = $derived(
+    news
+      ? ([
+          ['security', 'Security', news.sections?.security || [], storyMeta],
+          ['national', 'National', news.national || [], worldMeta],
+          ['local', 'Rhode Island', news.local || [], worldMeta]
+        ] as const)
+      : []
+  );
 </script>
 
 <section id="news" class="section" aria-labelledby="news-title">
@@ -49,21 +60,16 @@
     </div>
   {/if}
   <div id="news-desk" class="desk">
-    {#if !news || !news.lead}
+    {#if !news}
       <p class="muted">{signal.news.data ? 'News is unavailable right now. Feeds are retried every few minutes.' : 'Loading headlines…'}</p>
     {:else}
       <div class="top">
-        <article class="card lead news-lead">
-          <span class="kicker">{DESK[news.lead.category] || 'News'} · Lead story</span>
-          <Story item={news.lead} big />
-          {#if news.lead.summary}<p class="muted">{news.lead.summary}</p>{/if}
-          <small class="meta">{storyMeta(news.lead)}</small>
-        </article>
+        <section class="vendor-news" aria-labelledby="vendor-news-title">
+          <h3 id="vendor-news-title" class="kicker">WHAT YOUR VENDORS ANNOUNCED</h3>
+          <VendorNews {news} services={signal.status.services} limit={6} meta={item => storyMeta(item)} />
+        </section>
         <aside class="card news-watch" aria-label="Watch list">
-          <span class="kicker">WATCH LIST</span>
-          {#each watched as item, i (i)}
-            <div class="watch-item"><b>{item.vendors.join(', ')}</b> <Story {item} /></div>
-          {/each}
+          <KevPanel kev={signal.kev.data} />
           {#if patch !== null}
             <div class="watch-item">
               <b>Patch Tuesday</b>
@@ -75,22 +81,12 @@
           {/if}
         </aside>
       </div>
-      <div class="columns news-sections">
-        {#each Object.entries(DESK) as [key, label] (key)}
-          <section class="card news-column" aria-label={label}>
+      <div class="columns news-world">
+        {#each columns as [key, label, list, meta] (key)}
+          <section class="card news-column news-{key}" aria-label={label}>
             <h3>{label}</h3>
-            {#each (news.sections?.[key] || []).slice(0, 4) as item, i (i)}
-              <div class="story"><Story {item} /><small class="meta">{storyMeta(item)}</small></div>
-            {:else}<p class="muted">No new stories.</p>{/each}
-          </section>
-        {/each}
-      </div>
-      <div class="columns two news-world">
-        {#each [['national', 'National', news.national || []], ['local', 'Rhode Island', news.local || []]] as [key, label, list] (key)}
-          <section class="card news-column" aria-label={label as string}>
-            <h3>{label}</h3>
-            {#each (list as never[]).slice(0, 5) as item, i (i)}
-              <div class="story"><Story {item} /><small class="meta">{worldMeta(item)}</small></div>
+            {#each list.slice(0, 5) as item, i (i)}
+              <div class="story"><Story {item} /><small class="meta">{meta(item)}</small></div>
             {:else}<p class="muted">No stories right now.</p>{/each}
           </section>
         {/each}

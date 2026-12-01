@@ -1,11 +1,12 @@
 // What the Board's ticker carries: breaking news (with the status page of a named vendor),
-// closings (East Bay first, then a statewide count), tech headlines, then national and Rhode
-// Island top stories. Service status never becomes breaking news.
-import { DESK, relatedServices } from '$legacy/news-desk.js';
+// closings (East Bay first, then a statewide count), exploited flaws in software you run (CISA
+// KEV), vendor announcements, then national (NPR) and Rhode Island (WPRI 12) top stories.
+// Service status never becomes breaking news.
+import { relatedServices } from '$legacy/news-desk.js';
 import { closingsSummary, closingText } from '$legacy/closings.js';
 import { boardStatus } from '$legacy/board-status.js';
 import { LABELS } from '../format';
-import { deskItems } from '../news';
+import { kevItems, vendorGroups } from '../news';
 import type { Json } from '../api';
 
 export interface TickerItem {
@@ -14,7 +15,7 @@ export interface TickerItem {
   text: string;
 }
 
-export function tickerItems(news: Json, closings: Json, services: Json[]): TickerItem[] {
+export function tickerItems(news: Json, closings: Json, services: Json[], kev: Json = null): TickerItem[] {
   const items: TickerItem[] = [];
   const ok = news && !news.error ? news : null;
   const urgent = ok?.breaking?.[0] || null;
@@ -34,13 +35,18 @@ export function tickerItems(news: Json, closings: Json, services: Json[]): Ticke
         text: `${rest} ${shut.home.length ? 'more ' : ''}${rest === 1 ? 'closing or delay' : 'closings and delays'} statewide`
       });
   }
-  const tech = deskItems(ok).filter(item => item.url !== urgent?.url);
-  items.push({ label: true, text: 'TECH NEWS' });
-  if (!tech.length && !urgent) {
+  const exploited = kevItems(kev, 3).filter(item => item.ours);
+  if (exploited.length) {
+    items.push({ label: true, urgent: true, text: 'EXPLOITED · SOFTWARE YOU RUN' });
+    for (const item of exploited) items.push({ text: `${item.vendor} ${item.product} · ${item.cveID}${item.dueDate ? ` · patch by ${item.dueDate}` : ''}` });
+  }
+  const vendors = vendorGroups(ok, 1).filter(group => group.items[0].url !== urgent?.url);
+  items.push({ label: true, text: 'VENDOR NEWS' });
+  if (!vendors.length && !urgent) {
     items.push({ text: news?.error ? 'headlines unavailable right now' : 'loading headlines…' });
     return items;
   }
-  for (const item of tech.slice(0, 6)) items.push({ text: `${DESK[item.category]} · ${item.title}` });
+  for (const group of vendors.slice(0, 6)) items.push({ text: `${group.vendor} · ${group.items[0].title}` });
   for (const [label, list] of [
     ['NATIONAL', ok?.national],
     ['RHODE ISLAND', ok?.local]

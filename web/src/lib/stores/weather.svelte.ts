@@ -42,7 +42,6 @@ export class WeatherStore {
   forecast = $state.raw<Json | null>(null);
   /** 'loading' while a forecast is on its way, 'error' when the last attempt failed. */
   phase = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  tides = $state.raw<Json | null>(null);
   sourceLabel = $derived(this.place ? SOURCES[this.place.source || ''] || 'Selected location' : 'Determining approximate location');
   timezone = $derived<string | undefined>(this.forecast?.conditions?.timezone || this.place?.timezone || undefined);
   #version = 0;
@@ -113,26 +112,4 @@ export class WeatherStore {
       this.phase = 'error';
     }
   }
-
-  /** NOAA tides (Providence station), loaded once on request. */
-  async loadTides(): Promise<void> {
-    if (this.tides) return;
-    try {
-      this.tides = await api('/api/tides');
-    } catch {
-      this.tides = { predictions: [] };
-    }
-  }
-}
-
-const PROVIDENCE = { latitude: 41.807, longitude: -71.401 };
-/** Great-circle distance in km; tides are shown only within 60 km of the Providence station. */
-export function kmFromProvidence(place: { latitude: number; longitude: number }): number {
-  const rad = (x: number) => (x * Math.PI) / 180;
-  const dLat = rad(PROVIDENCE.latitude - place.latitude),
-    dLon = rad(PROVIDENCE.longitude - place.longitude);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(place.latitude)) * Math.cos(rad(PROVIDENCE.latitude)) * Math.sin(dLon / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(h));
 }

@@ -41,13 +41,14 @@
   </aside>
   <section class="map-panel" aria-label="Warren and Bristol outage map">
     <div class="toolbar">WARREN / BRISTOL · RHODE ISLAND ENERGY</div>
-    <div
-      class="map tv-local-map"
-      role="img"
-      aria-label={report.locationsAvailable
-        ? `${report.locations?.length || 0} reported outage locations in Warren and Bristol`
-        : 'Outage locations unavailable; map is for geographic reference'}
-    >
+    <div class="map tv-local-map">
+      <div
+        class="picture"
+        role="img"
+        aria-label={report.locationsAvailable
+          ? `${report.locations?.length || 0} reported outage locations in Warren and Bristol`
+          : 'Outage locations unavailable; map is for geographic reference'}
+      >
       {#each tiles() as tile (tile.src)}
         <img
           alt=""
@@ -66,6 +67,7 @@
           >{pin.count}</span
         >
       {/each}
+      </div>
       <p class="status">
         {!report.locationsAvailable
           ? 'Outage locations unavailable'
@@ -129,6 +131,10 @@
     aspect-ratio: 3 / 2;
     max-height: 100%;
   }
+  .picture {
+    position: absolute;
+    inset: 0;
+  }
   .map img {
     position: absolute;
     filter: grayscale(0.4) brightness(0.85);
@@ -140,7 +146,7 @@
     padding: 2px var(--space-2);
     border-radius: var(--radius-pill);
     background: var(--status-outage);
-    color: #fff;
+    color: #0b0e14;
     font-weight: var(--weight-bold);
     text-align: center;
     box-shadow: 0 0 0 4px rgb(248 113 113 / 0.35);

@@ -43,3 +43,33 @@ export function sourcesLine(news: Json): { ok: number; total: number; failed: st
     failed: [...new Set(sources.filter(s => !s.ok).map(s => s.name as string))]
   };
 }
+
+/**
+ * Vendor news: what the vendors behind your services announced, grouped by vendor (newest
+ * first). Reads `news.vendorNews` when the server provides it, else the desk's stories that name
+ * a vendor. Stories naming no vendor are left out.
+ */
+export function vendorGroups(news: Json, limit = 3): { vendor: string; items: Json[] }[] {
+  const items: Json[] = Array.isArray(news?.vendorNews) ? news.vendorNews : deskItems(news);
+  const groups = new Map<string, Json[]>();
+  const sorted = [...items].sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  for (const item of sorted) {
+    const vendor: string | undefined = item.vendor || item.vendors?.[0];
+    if (!vendor) continue;
+    const list = groups.get(vendor) || [];
+    if (!list.some(x => x.url === item.url && x.title === item.title)) list.push(item);
+    groups.set(vendor, list);
+  }
+  return [...groups].map(([vendor, list]) => ({ vendor, items: list.slice(0, limit) }));
+}
+
+/**
+ * CISA Known Exploited Vulnerabilities (/api/kev): entries for software you run first, then the
+ * newest. `ours` marks a vendor or product Signal watches.
+ */
+export function kevItems(kev: Json, limit = 5): Json[] {
+  if (!kev?.available) return [];
+  return [...(kev.items || [])]
+    .sort((a, b) => Number(!!b.ours) - Number(!!a.ours) || String(b.dateAdded).localeCompare(String(a.dateAdded)))
+    .slice(0, limit);
+}

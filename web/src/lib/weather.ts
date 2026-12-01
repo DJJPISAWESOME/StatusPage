@@ -7,9 +7,21 @@ export interface ModelSeries {
   available: boolean;
   fetchedAt?: string;
   points: [number, number | null][];
+  /** Hourly precipitation (in) over the same hours, when the model provides it. */
+  precipitation: [number, number | null][];
 }
 
-/** Each AI model's hourly temperatures from `start` for `hours` (Unix seconds). */
+const pick = (m: Json, field: string, start: number, end: number): [number, number | null][] =>
+  m.available && Array.isArray(m.hourly?.[field])
+    ? (m.hourly?.time || [])
+        .map((t: number, i: number) => [t, m.hourly[field][i] ?? null] as [number, number | null])
+        .filter(([t]: [number, number | null]) => t >= start && t <= end)
+    : [];
+
+/**
+ * Each AI model's hourly temperatures (and precipitation, when given) from `start` for `hours`
+ * (Unix seconds). Works for any number of models: the Worker decides which ones cover the area.
+ */
 export function modelSeries(models: Json[] = [], start: number, hours = 48): ModelSeries[] {
   const end = start + hours * 3600;
   return models.map(m => ({
@@ -17,11 +29,8 @@ export function modelSeries(models: Json[] = [], start: number, hours = 48): Mod
     kind: m.kind,
     available: !!m.available,
     fetchedAt: m.fetchedAt,
-    points: m.available
-      ? (m.hourly?.time || [])
-          .map((t: number, i: number) => [t, m.hourly.temperature_2m?.[i] ?? null] as [number, number | null])
-          .filter(([t]: [number, number | null]) => t >= start && t <= end)
-      : []
+    points: pick(m, 'temperature_2m', start, end),
+    precipitation: pick(m, 'precipitation', start, end)
   }));
 }
 

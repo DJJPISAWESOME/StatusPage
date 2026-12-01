@@ -1,15 +1,13 @@
 <!--
   A look ahead: the two AI models side by side (chart plus exact values), the 7-day outlook, the
-  next 12 hours, model run details, coastal data on request, and sky, air and tides.
+  next 12 hours, model run details, and sky and air.
 -->
 <script lang="ts">
   import { disagreement } from '$legacy/policy.js';
   import { weatherInfo } from '$legacy/weather-icons.js';
   import { useSignal } from '$lib/signal.svelte';
-  import { kmFromProvidence } from '$lib/stores/weather.svelte';
   import { modelSeries, hasValues, daylight } from '$lib/weather';
   import { age, num, stamp } from '$lib/format';
-  import { api } from '$lib/api';
   import Panel from '../../components/Panel.svelte';
   import Badge from '../../components/Badge.svelte';
   import Metric from '../../components/Metric.svelte';
@@ -37,36 +35,11 @@
       .slice(0, 12)
   );
   const delta = $derived(forecast ? disagreement(forecast.models) : null);
-  const near = $derived(weather.place ? kmFromProvidence(weather.place) < 60 : false);
-  $effect(() => {
-    if (near) void weather.loadTides();
-  });
-  const tides = $derived(
-    ((weather.tides?.predictions || []) as { at: string; type: string; height: number }[])
-      .filter(p => Date.parse(p.at) > Date.now())
-      .slice(0, 4)
-  );
   const time = (s: unknown) =>
     Number.isFinite(s)
       ? new Date((s as number) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })
       : '—';
 
-  let coastal = $state('');
-  let coastalBusy = $state(false);
-  async function loadCoastal() {
-    if (!weather.place) return;
-    coastalBusy = true;
-    coastal = 'Loading coastal forecast…';
-    try {
-      const data = await api(`/api/marine?lat=${weather.place.latitude}&lon=${weather.place.longitude}`);
-      const i = data.hourly.time.findIndex((t: number) => t >= Date.now() / 1000);
-      coastal = `Sea grid ${data.latitude.toFixed(2)}, ${data.longitude.toFixed(2)} · waves ${num(data.hourly.wave_height[i], ' ft', 1)} · period ${num(data.hourly.wave_period[i], ' s', 1)}. Not a tide or navigation forecast.`;
-    } catch (error) {
-      coastal = (error as Error).message;
-    } finally {
-      coastalBusy = false;
-    }
-  }
   function runInfo(model: { name: string; available: boolean; fetchedAt?: string; metadata?: Record<string, unknown> }) {
     const m = model.metadata;
     const initialized = Number(m?.last_run_initialisation_time),
@@ -181,14 +154,8 @@
           Run metadata is eventually consistent and does not identify every point in a seamless forecast. Hourly values may be
           interpolated.
         </p>
-        <div class="coastal">
-          <button id="coastal-button" class="button" type="button" disabled={coastalBusy} onclick={loadCoastal}
-            >Load coastal outlook</button
-          >
-          <p id="coastal-result" class="fine" role="status">{coastal}</p>
-        </div>
       </Panel>
-      <Panel id="sky-panel" eyebrow="SKY, AIR & COAST" title="Sky and tides" level={3}>
+      <Panel id="sky-panel" eyebrow="SKY & AIR" title="Sun, UV and rain" level={3}>
         <div class="metrics">
           <Metric label="Sunrise" value={time(daily?.sunrise?.[0])} />
           <Metric label="Sunset" value={time(daily?.sunset?.[0])} />
@@ -196,23 +163,6 @@
           <Metric label="UV max today" value={num(daily?.uv_index_max?.[0], '', 1)} />
           <Metric label="Rain today" value={num(daily?.precipitation_sum?.[0], ' in', 2)} />
           <Metric label="Gusts up to" value={num(daily?.wind_gusts_10m_max?.[0], ' mph')} />
-        </div>
-        <div class="tides">
-          {#if !near}
-            <p class="fine">Tide predictions cover Narragansett Bay (NOAA Providence station) and appear for nearby locations.</p>
-          {:else}
-            <h4>Tides · NOAA {weather.tides?.station?.name || 'Providence'} station</h4>
-            {#if tides.length}
-              <div class="metrics tide-row">
-                {#each tides as p (p.at)}
-                  <Metric
-                    label={p.type === 'high' ? 'High tide' : 'Low tide'}
-                    value={`${new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })}${Number.isFinite(p.height) ? ` · ${num(p.height, ' ft', 1)}` : ''}`}
-                  />
-                {/each}
-              </div>
-            {:else}<p class="fine">{weather.tides ? 'Tide predictions unavailable.' : 'Loading tides…'}</p>{/if}
-          {/if}
         </div>
       </Panel>
     </div>
@@ -239,10 +189,6 @@
   }
   h2 {
     font-size: var(--text-xl);
-  }
-  h4 {
-    margin: 0 0 var(--space-2);
-    font-size: var(--text-sm);
   }
   .grid {
     display: grid;

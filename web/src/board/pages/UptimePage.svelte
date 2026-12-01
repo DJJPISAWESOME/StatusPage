@@ -89,7 +89,7 @@
     gap: var(--space-5);
   }
   .column {
-    min-height: 420px;
+    min-height: 0;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);

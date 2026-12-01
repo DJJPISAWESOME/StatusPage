@@ -93,12 +93,12 @@
   --border-strong: #b5c0cf;
   --text: #121823;
   --text-muted: #4b5768;
-  --text-faint: #5f6b7d;
-  --accent: #0a7f8f;
-  --accent-strong: #06606c;
+  --text-faint: #566173;
+  --accent: #066a77;
+  --accent-strong: #04545e;
   --on-accent: #ffffff;
   --focus: #0a7f8f;
-  --status-operational: #067a52;
+  --status-operational: #04663f;
   --status-degraded: #8a5a00;
   --status-outage: #b42318;
   --status-maintenance: #1d5fc4;

@@ -66,7 +66,7 @@
     const now = engine.now;
     alerts.network(verdict, now);
   });
-  // A new news report can sound the breaking sounder or start ABC's newscast.
+  // A new news report can sound the breaking sounder and speak the headline.
   let seenNews: Json = null;
   $effect(() => {
     const data = news.data;
@@ -115,11 +115,13 @@
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => (idle = true), 4000);
   }
-  // The Board is designed at 1920×1080; larger screens scale it up uniformly.
-  let zoom = $state('');
+  // The Board is designed at 1920×1080; larger screens scale it up uniformly. A transform (not
+  // CSS zoom) works the same in every engine: the frame is laid out at 1/scale of the screen and
+  // scaled up from the top-left corner.
+  let scale = $state(1);
   function fit() {
-    const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
-    zoom = scale > 1.05 ? String(Math.round(scale * 100) / 100) : '';
+    const ratio = Math.min(innerWidth / 1920, innerHeight / 1080);
+    scale = ratio > 1.05 ? Math.round(ratio * 100) / 100 : 1;
     reportSize = innerWidth < 700 || innerHeight < 850 ? 1 : 2;
   }
 
@@ -133,10 +135,12 @@
     void boardWeather.refresh(validWeather);
     void refreshWatch();
     void news.refresh();
+    void signal.kev.refresh();
     void refreshClosings();
     void week.refresh();
     const timers = [
       setInterval(() => void news.refresh(), 2 * 60_000),
+      setInterval(() => void signal.kev.refresh(), 30 * 60_000),
       setInterval(() => void week.refresh(), 30 * 60_000),
       setInterval(() => void refreshWatch(), 5 * 60_000),
       setInterval(() => void boardWeather.refresh(validWeather), 15 * 60_000),
@@ -214,7 +218,10 @@
   data-network-page={engine.networkPage}
   data-news-page={engine.newsPage}
   data-conditions={conditions}
-  style:zoom
+  data-scale={scale}
+  style:transform={scale === 1 ? undefined : `scale(${scale})`}
+  style:width={scale === 1 ? undefined : `${100 / scale}%`}
+  style:height={scale === 1 ? undefined : `${100 / scale}%`}
 >
   <header class="header">
     <a
@@ -299,22 +306,15 @@
   </div>
 
   <div id="tv-notifications" class="notices" role="status" aria-live="polite" aria-atomic="true">
+    {#if signal.updateNotice}<p class="update">{signal.updateNotice}</p>{/if}
     {#if alerts.notice}
       {#key alerts.notice.id}<Notice notice={alerts.notice} ondismiss={() => alerts.dismiss()} />{/key}
-    {/if}
-    {#if alerts.newscast}
-      <article class="newscast tv-notice">
-        <span class="kicker">ON AIR · RADIO MUTED</span>
-        <strong>{alerts.newscast.source}</strong>
-        <p><b>{alerts.newscast.title}</b> · ABC News is covering: {alerts.newscast.story?.title}</p>
-        <button type="button" class="button" onclick={() => alerts.stopNewscast()}>Stop newscast</button>
-      </article>
     {/if}
   </div>
 
   <footer id="tv-radio-dock" class="dock">
     <RadioBar board />
-    <Ticker items={tickerItems(news.data, closings.data, services)} />
+    <Ticker items={tickerItems(news.data, closings.data, services, signal.kev.data)} />
     <span id="tv-countdown" class="countdown">{engine.countdown}</span>
   </footer>
 </section>
@@ -322,7 +322,12 @@
 <style>
   .board {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    /* Percentages of the viewport (not vw/vh, which some engines resolve against the screen). */
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 0;
     z-index: 20;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -440,18 +445,25 @@
     font-size: var(--text-sm);
     margin-right: var(--space-2);
   }
-  .idle .actions {
-    opacity: 0;
-    pointer-events: none;
-  }
+  /* Idle: controls fade out but stay where they are, so a click or key brings them back. */
+  .idle .actions,
   .idle :global(.paging) {
-    display: none;
+    opacity: 0;
+  }
+  :global(.paging) {
+    transition: opacity var(--duration-fast);
   }
   .content {
     position: relative;
     min-height: 0;
     overflow: hidden;
     padding: var(--space-5) var(--space-6);
+  }
+  /* Shorter screens than the 1080p design scroll the page rather than clip it. */
+  @media (max-height: 900px) {
+    .content {
+      overflow-y: auto;
+    }
   }
   .page {
     height: 100%;
@@ -462,7 +474,7 @@
   }
   .notices {
     position: fixed;
-    top: 120px;
+    top: 196px;
     right: var(--space-6);
     z-index: 40;
     display: flex;
@@ -474,20 +486,12 @@
   .notices > :global(*) {
     pointer-events: auto;
   }
-  .newscast {
+  .update {
     background: var(--surface-2);
-    border: 1px solid var(--status-outage);
-    border-radius: var(--radius-lg);
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    max-width: 620px;
-  }
-  .kicker {
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    color: var(--status-outage);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-sm);
   }
   .dock {
     display: flex;

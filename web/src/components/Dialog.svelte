@@ -19,7 +19,9 @@
   }
 </script>
 
-<dialog {id} bind:this={dialog} aria-labelledby="{id}-title" onclose={() => ((opened = false), onclose?.())}>
+<!-- Labelled by aria-label rather than aria-labelledby: Firefox can crash when assistive
+     technology reads the labelledby element list of a closed modal dialog. -->
+<dialog {id} bind:this={dialog} aria-label={title} onclose={() => ((opened = false), onclose?.())}>
   <div class="head">
     <h2 id="{id}-title">{title}</h2>
     <button type="button" class="close" aria-label={closeLabel} onclick={close}>×</button>

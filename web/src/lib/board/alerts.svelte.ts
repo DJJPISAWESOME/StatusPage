@@ -1,11 +1,10 @@
 // Everything the Board says out loud and pops up: service changes, the network alarm, a network
-// launch, East Bay closings, breaking news and ABC's newscast. Sound, speech and radio ducking
+// launch, East Bay closings and breaking news. Sound, speech and radio ducking
 // come from public/board-alerts.js unchanged; this module decides what to announce and holds the
 // on-screen notice as plain data for the Notice component.
 import { createBoardAlerts, type BoardAlerts } from '$legacy/board-alerts.js';
 import { boardChanges } from '$legacy/board-status.js';
 import { breakingMode, createBreakingGate } from '$legacy/board-sound.js';
-import { newscastDue, createNewscastLog } from '$legacy/board-newscast.js';
 import { kindLabel, spokenClosing } from '$legacy/closings.js';
 import { asnLabel } from '$legacy/network-report.js';
 import { LABELS } from '../format';
@@ -44,7 +43,6 @@ const TEST_STATES = ['outage', 'degraded', 'maintenance', 'operational', 'unknow
 export class BoardAlertsController {
   soundOn = $state(true);
   notice = $state<Notice | null>(null);
-  newscast = $state.raw<Json | null>(null);
   active = $state(false);
   readonly sound: BoardAlerts;
   #button: { onclick: (() => void) | null; textContent: string; setAttribute(name: string, value: string): void };
@@ -53,7 +51,6 @@ export class BoardAlertsController {
   #ids = 0;
   #tests = 0;
   #gate = createBreakingGate();
-  #casts = createNewscastLog();
   #alarm = createNetworkAlarm();
 
   constructor(setDuckGain: (value: number) => void) {
@@ -69,8 +66,7 @@ export class BoardAlertsController {
     };
     this.sound = createBoardAlerts({
       setDuckGain,
-      button: this.#button,
-      onNewscast: cast => (this.newscast = cast)
+      button: this.#button
     });
   }
 
@@ -86,9 +82,8 @@ export class BoardAlertsController {
     this.sound.stop();
     this.#alarm.reset();
     this.dismiss();
-    this.newscast = null;
   }
-  /** True while an alert, the breaking sounder or a newscast plays (an update waits for it). */
+  /** True while an alert or the breaking sounder plays (an update waits for it). */
   get busy(): boolean {
     return this.active && this.sound.busy;
   }
@@ -192,17 +187,12 @@ export class BoardAlertsController {
     });
   }
 
-  /** New news: the sounder for a major breaking story, and ABC's newscast on the hour. */
+  /** New news: the sounder and spoken headline for a major breaking story. */
   news(news: Json, now = Date.now()): void {
     if (!this.active || !news || news.error) return;
     const story = this.#gate.pick((news.breaking || []).filter((item: Json) => item.major), now),
       mode = breakingMode(now);
     if (story && mode !== 'silent') this.sound.breaking(story, mode);
-    const cast = newscastDue(news, { now, played: this.#casts.played });
-    if (cast && mode === 'full' && this.sound.newscast(cast)) this.#casts.remember(cast.audio);
-  }
-  stopNewscast(): void {
-    this.sound.stopNewscast();
   }
 
   /**

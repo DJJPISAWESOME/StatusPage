@@ -32,7 +32,7 @@
           ? 'Quiet, with a few unknowns.'
           : 'Everything is looking good.'
   );
-  const badge = $derived(
+  const badgeText = $derived(
     !loaded ? 'Awaiting data' : counts.issues ? 'Attention needed' : counts.unknown ? 'Partial visibility' : 'All operational'
   );
   const tone = $derived(!loaded ? 'neutral' : counts.issues ? 'degraded' : counts.unknown ? 'unknown' : 'operational');
@@ -53,7 +53,7 @@
   <Breaking />
   <div class="grid">
     <Panel id="health" eyebrow="SERVICE PULSE" title={title}>
-      {#snippet badge()}<Badge {tone} id="health-badge">{badge}</Badge>{/snippet}
+      {#snippet badge()}<Badge {tone} id="health-badge">{badgeText}</Badge>{/snippet}
       <p class="muted">
         {counts.healthy} operational · {counts.issues} reporting issues or maintenance · {counts.unknown} unconfirmed. Open
         a service for context.

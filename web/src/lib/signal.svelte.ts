@@ -5,7 +5,7 @@ import { createUpdateCheck } from '$legacy/update-check.js';
 import { StatusStore, effective } from './stores/status.svelte';
 import { RadioStore } from './stores/radio.svelte';
 import { WeatherStore } from './stores/weather.svelte';
-import { NewsStore, ClosingsStore, ConnectionStore, PowerStore, BoardWeatherStore } from './stores/feeds.svelte';
+import { NewsStore, ClosingsStore, ConnectionStore, PowerStore, BoardWeatherStore, KevStore } from './stores/feeds.svelte';
 import { WatchStore } from './stores/watch.svelte';
 import { WeekHistoryStore } from './stores/history.svelte';
 import { DiagnosticsStore } from './stores/diagnostics.svelte';
@@ -22,6 +22,7 @@ export class Signal {
   radio: RadioStore;
   weather = new WeatherStore();
   news = new NewsStore();
+  kev = new KevStore();
   closings = new ClosingsStore();
   connection = new ConnectionStore();
   watch = new WatchStore();
@@ -88,7 +89,7 @@ export class Signal {
 
   /**
    * After a deploy: a hidden page updates at once; a visible one says so and waits 30 seconds,
-   * longer while the Board plays a sounder or newscast (never more than five minutes). With the
+   * longer while the Board plays an alert or the breaking sounder (never more than five minutes). With the
    * radio on, the page is hot-swapped so the music never stops; otherwise it reloads. Either way a
    * Board comes back as a Board.
    */
@@ -101,8 +102,9 @@ export class Signal {
             retire: () => globalThis.__signalApp?.stop()
           });
           return;
-        } catch {
+        } catch (error) {
           // Fall through to a reload; the radio resumes after it.
+          console.warn('Hot swap unavailable; reloading instead.', error);
         }
       }
       if (this.board) session.set('resume-board');

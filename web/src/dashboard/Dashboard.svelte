@@ -58,10 +58,12 @@
       timers = [];
       if (document.hidden) return;
       void signal.news.refresh();
+      void signal.kev.refresh();
       void refreshWatch();
       void signal.closings.refresh();
       timers = [
         setInterval(() => void signal.news.refresh(), 2 * 60000),
+        setInterval(() => void signal.kev.refresh(), 30 * 60000),
         setInterval(() => {
           void refreshWatch();
           void signal.closings.refresh();

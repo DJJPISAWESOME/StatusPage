@@ -1,17 +1,20 @@
 <!--
-  News, two pages. The Signal Desk (tech front page): breaking strip with the vendor's own status
-  page, the lead story, the watch list with the next Patch Tuesday, and four sections. Then
-  National & Rhode Island, East Bay first. Breaking news never comes from service status.
+  News, two pages. The Signal Desk: breaking strip with the vendor's own status page, what your
+  vendors announced (grouped by vendor, status beside each), exploited flaws in software you run
+  (CISA KEV), security news and the next Patch Tuesday. Then National & Rhode Island, East Bay
+  first. Breaking news never comes from service status.
 -->
 <script lang="ts">
-  import { DESK, relatedServices } from '$legacy/news-desk.js';
+  import { relatedServices } from '$legacy/news-desk.js';
   import { WARREN } from '$legacy/board-weather.js';
   import { boardStatus } from '$legacy/board-status.js';
   import { useSignal } from '$lib/signal.svelte';
   import { LABELS } from '$lib/format';
-  import { storyMeta, worldMeta, deskItems, sourcesLine } from '$lib/news';
+  import { storyMeta, worldMeta, sourcesLine } from '$lib/news';
   import type { Json } from '$lib/api';
   import PageHeader from '../../components/PageHeader.svelte';
+  import VendorNews from '../../components/VendorNews.svelte';
+  import KevPanel from '../../components/KevPanel.svelte';
 
   let { page }: { page: number } = $props();
   const signal = useSignal();
@@ -22,7 +25,6 @@
   const related = $derived(
     page === 0 && breaking ? relatedServices(breaking, signal.status.boardServices, s => boardStatus(s), LABELS) : []
   );
-  const watched = $derived(news ? deskItems(news).filter(i => i !== news.lead && i.vendors?.length).slice(0, 3) : []);
   const patch = $derived.by(() => {
     if (!news?.patchTuesday) return null;
     const day = Date.parse(`${news.patchTuesday}T12:00:00`),
@@ -36,12 +38,10 @@
   {#if page === 0}
     <PageHeader
       title="The Signal Desk"
-      subtitle={`Tech briefing for IT · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}`}
-    >
-      <div class="chips" aria-hidden="true">{#each Object.values(DESK) as label (label)}<span>{label}</span>{/each}</div>
-    </PageHeader>
+      subtitle={`What your vendors announced · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}`}
+    />
   {:else}
-    <PageHeader title="National & Rhode Island" subtitle="NPR · ABC · CBS · NBC · PBS · WPRI 12 · Rhode Island Current" />
+    <PageHeader title="National & Rhode Island" subtitle="National outlets · WPRI 12 and Rhode Island stations" />
   {/if}
 
   {#if breaking}
@@ -58,32 +58,23 @@
     {/if}
   {/if}
 
-  {#if !news || (page === 0 && !news.lead)}
+  {#if !news}
     <p class="empty">{!data ? 'Loading the news…' : 'News is unavailable right now. Feeds are retried every few minutes.'}</p>
   {:else if page === 0}
     <div class="front">
-      <article class="lead mc-lead">
-        <span class="kicker">{DESK[news.lead.category]} · Lead story</span>
-        <h2>{news.lead.title}</h2>
-        {#if news.lead.summary}<p>{news.lead.summary}</p>{/if}
-        <small>{storyMeta(news.lead, true)}</small>
-      </article>
-      <aside class="watch">
-        <h3>Watch list</h3>
-        {#each watched as item, i (i)}<div class="watch-item"><b>{item.vendors.join(', ')}</b><span>{item.title}</span></div>{/each}
-        {#if patch}<div class="watch-item"><b>Patch Tuesday</b><span>{patch}</span></div>{/if}
-        {#if !watched.length && !patch}<p class="muted">No stories mention your vendors right now.</p>{/if}
-      </aside>
-    </div>
-    <div class="sections">
-      {#each Object.entries(DESK) as [key, label] (key)}
-        <section class="section mc-section">
-          <h3>{label}</h3>
-          {#each (news.sections?.[key] || []).slice(0, 3) as item, i (i)}
+      <section class="vendors" aria-label="What your vendors announced">
+        <VendorNews {news} services={signal.status.boardServices} limit={6} links={false} meta={item => storyMeta(item, true)} />
+      </section>
+      <aside class="side">
+        <div class="box"><KevPanel kev={signal.kev.data} limit={3} /></div>
+        <section class="box mc-section">
+          <h3>Security</h3>
+          {#each (news.sections?.security || []).slice(0, 3) as item, i (i)}
             <div class="story"><strong>{item.title}</strong><small>{storyMeta(item, true)}</small></div>
           {:else}<p class="muted">No new stories.</p>{/each}
         </section>
-      {/each}
+        {#if patch}<p class="patch"><b>Patch Tuesday</b> · {patch}</p>{/if}
+      </aside>
     </div>
     <p class="foot">
       {news.refreshFailed ? 'Refresh failed · showing earlier headlines · ' : ''}{sources.ok} of {sources.total} sources{sources.failed.length
@@ -117,16 +108,6 @@
     flex-direction: column;
     gap: var(--space-4);
     min-height: 0;
-  }
-  .chips {
-    display: flex;
-    gap: var(--space-2);
-  }
-  .chips span {
-    padding: 2px var(--space-3);
-    border-radius: var(--radius-pill);
-    background: var(--surface-3);
-    font-size: var(--text-sm);
   }
   .breaking {
     display: flex;
@@ -173,9 +154,30 @@
     color: var(--text-muted);
   }
   .front {
+    flex: 1;
+    min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     gap: var(--space-4);
+    overflow: hidden;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 0;
+  }
+  .box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .patch {
+    font-size: var(--text-md);
   }
   .lead,
   .watch,
@@ -188,11 +190,6 @@
     flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
-  }
-  .lead h2 {
-    font-size: var(--text-2xl);
-    line-height: 1.15;
-    font-family: Georgia, 'Times New Roman', serif;
   }
   .kicker,
   h3 {
@@ -210,6 +207,7 @@
   .sections {
     flex: 1;
     min-height: 0;
+    overflow: hidden;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-4);
