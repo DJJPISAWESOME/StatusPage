@@ -1,18 +1,54 @@
 import { coordinates, upstream, json, HttpError } from './security.js';
+// The AI (machine-learning) models Open-Meteo's forecast API serves for Rhode Island, as of
+// December 2026. Open-Meteo also lists NOAA's GraphCast (gfs_graphcast025), but it returns no
+// values; the AIFS and AIGEFS ensembles are only on the separate ensemble API.
 export const MODELS = [
   {
     id: 'ecmwf_aifs025_single',
     name: 'ECMWF AIFS',
     kind: 'AI',
-    description: 'Global AI model · native 6-hour steps; hourly values interpolated'
+    description: 'ECMWF global AI model · native 6-hour steps (hourly values interpolated) · about 15 days'
   },
   {
     id: 'ncep_aigfs025',
     name: 'NOAA AIGFS',
     kind: 'AI',
-    description: 'NOAA global AI forecast; hourly values may be interpolated'
+    description: 'NOAA global AI forecast · about 16 days; hourly values may be interpolated'
   }
 ];
+// Per-model hourly variables. Open-Meteo has no gusts from either AI model yet; they stay
+// requested so they appear when it does.
+export const MODEL_VARIABLES = [
+  'temperature_2m',
+  'precipitation',
+  'snowfall',
+  'wind_speed_10m',
+  'wind_gusts_10m',
+  'cloud_cover'
+];
+
+/**
+ * Splits a multi-model answer (hourly keys suffixed with the model id, e.g.
+ * "temperature_2m_ncep_aigfs025") into one hourly block per model. A model with no
+ * temperature at all is unavailable: no substitute is ever shown.
+ */
+export function splitModels(data, models = MODELS) {
+  if (!Array.isArray(data?.hourly?.time)) throw new Error('Model data unavailable');
+  return models.map(model => {
+    const hourly = { time: data.hourly.time };
+    const units = {};
+    for (const variable of MODEL_VARIABLES) {
+      const key = `${variable}_${model.id}`;
+      const values = data.hourly[key] ?? (models.length === 1 ? data.hourly[variable] : undefined);
+      if (Array.isArray(values)) hourly[variable] = values;
+      const unit = data.hourly_units?.[key] ?? data.hourly_units?.[variable];
+      if (unit) units[variable] = unit;
+    }
+    return hourly.temperature_2m?.some(Number.isFinite)
+      ? { ...model, available: true, timezone: data.timezone, hourly, units }
+      : { ...model, available: false, error: 'Model unavailable. No substitute model is shown.' };
+  });
+}
 export function visitorLocation(cf = {}) {
   try {
     const point = coordinates(cf.latitude, cf.longitude);
@@ -59,48 +95,58 @@ export async function weather(point, env = {}, fetcher = fetch, cache = globalTh
     forecast_days: '7'
   });
   if (env.OPEN_METEO_API_KEY) base.set('apikey', env.OPEN_METEO_API_KEY);
-  const tasks = MODELS.map(model =>
-    cachedJSON(
-      `model-v3/${model.id}/${latitude}/${longitude}`,
-      1800,
-      async () => {
-        const query = new URLSearchParams(base);
-        query.set('models', model.id);
-        query.set('hourly', 'temperature_2m,wind_speed_10m');
-        const data = JSON.parse(await upstream(`https://${host}/v1/forecast?${query}`, { fetcher }));
-        if (!Array.isArray(data.hourly?.time) || !data.hourly.temperature_2m?.some(Number.isFinite))
-          throw new Error('Model data unavailable');
-        const metadata = await cachedJSON(
-          `metadata/${model.id}`,
-          600,
-          async () => {
-            const meta = JSON.parse(
-              await upstream(
-                `https://${host}/data/${model.id}/static/meta.json${env.OPEN_METEO_API_KEY ? '?apikey=' + encodeURIComponent(env.OPEN_METEO_API_KEY) : ''}`,
-                { fetcher, limit: 10000 }
-              )
-            );
-            if (
-              !Number.isFinite(meta.last_run_initialisation_time) ||
-              !Number.isFinite(meta.last_run_availability_time)
-            )
-              throw new Error('Model metadata unavailable');
-            return meta;
-          },
-          cache
-        ).catch(() => null);
-        return {
+  // One request for every AI model (up to 16 days); run metadata is per model and shared.
+  const modelsTask = cachedJSON(
+    `models-v4/${latitude}/${longitude}`,
+    1800,
+    async () => {
+      const query = new URLSearchParams(base);
+      query.set('forecast_days', '16');
+      query.set('models', MODELS.map(m => m.id).join(','));
+      query.set('hourly', MODEL_VARIABLES.join(','));
+      const data = JSON.parse(
+        await upstream(`https://${host}/v1/forecast?${query}`, { fetcher, limit: 2 * 1024 * 1024 })
+      );
+      return { models: splitModels(data) };
+    },
+    cache
+  )
+    .then(({ models, fetchedAt }) =>
+      Promise.all(
+        models.map(async model => ({
           ...model,
-          metadata,
-          available: true,
-          timezone: data.timezone,
-          hourly: data.hourly,
-          units: data.hourly_units
-        };
-      },
-      cache
-    ).catch(() => ({ ...model, available: false, error: 'Model unavailable. No substitute model is shown.' }))
-  );
+          fetchedAt,
+          metadata: model.available
+            ? await cachedJSON(
+                `metadata/${model.id}`,
+                600,
+                async () => {
+                  const meta = JSON.parse(
+                    await upstream(
+                      `https://${host}/data/${model.id}/static/meta.json${env.OPEN_METEO_API_KEY ? '?apikey=' + encodeURIComponent(env.OPEN_METEO_API_KEY) : ''}`,
+                      { fetcher, limit: 10000 }
+                    )
+                  );
+                  if (
+                    !Number.isFinite(meta.last_run_initialisation_time) ||
+                    !Number.isFinite(meta.last_run_availability_time)
+                  )
+                    throw new Error('Model metadata unavailable');
+                  return meta;
+                },
+                cache
+              ).catch(() => null)
+            : null
+        }))
+      )
+    )
+    .catch(() =>
+      MODELS.map(model => ({
+        ...model,
+        available: false,
+        error: 'Model unavailable. No substitute model is shown.'
+      }))
+    );
   const currentTask = cachedJSON(
     `current-v6/${latitude}/${longitude}`,
     900,
@@ -189,12 +235,7 @@ export async function weather(point, env = {}, fetcher = fetch, cache = globalTh
     },
     cache
   ).catch(() => ({ available: false }));
-  const [models, conditions, alerts, air] = await Promise.all([
-    Promise.all(tasks),
-    currentTask,
-    alertsTask,
-    airTask
-  ]);
+  const [models, conditions, alerts, air] = await Promise.all([modelsTask, currentTask, alertsTask, airTask]);
   return { latitude, longitude, models, conditions, alerts, air, servedAt: new Date().toISOString() };
 }
 export async function geocode(name, fetcher = fetch) {

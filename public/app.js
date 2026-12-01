@@ -10,6 +10,7 @@ import { installTrain } from './easter-train.js';
 import { acceptsSnapshot } from './status-snapshot.js';
 import { createUpdateCheck } from './update-check.js';
 import { possibleCause, causeText } from './dependencies.js';
+import { modelDays, outlookSummary } from './ai-outlook.js';
 
 // Board styles were loaded without blocking the first paint (media="print" in index.html).
 for (const sheet of document.querySelectorAll('link[data-board-css]')) sheet.media = 'all';
@@ -486,6 +487,46 @@ function svgElement(tag, attrs, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
+// The AI models' days ahead: plain-language lines and a compact day-by-day comparison.
+function renderOutlook(models) {
+  const rows = modelDays(models, state.forecast?.conditions?.timezone || undefined);
+  const box = $('ai-outlook');
+  if (!box) return;
+  if (!rows.length) return box.replaceChildren();
+  const lines = el('ul', 'outlook-lines');
+  for (const line of outlookSummary(rows)) lines.append(el('li', `outlook-${line.tone}`, line.text));
+  const table = el('table', 'outlook-table');
+  const head = el('tr');
+  head.append(
+    el('th', '', 'Day'),
+    ...models.map(m => el('th', '', `${m.name} high / low · rain · snow`)),
+    el('th', '', 'Agreement')
+  );
+  const thead = el('thead');
+  thead.append(head);
+  const body = el('tbody');
+  for (const row of rows) {
+    const tr = el('tr');
+    tr.append(
+      el('th', '', `${row.weekday} ${Number(row.date.slice(8))}`),
+      ...row.models.map(d =>
+        el(
+          'td',
+          '',
+          d
+            ? `${Math.round(d.high)}° / ${Math.round(d.low)}° · ${(d.precipitation ?? 0).toFixed(2)} in${(d.snowfall ?? 0) >= 0.1 ? ` · ${d.snowfall.toFixed(1)} in snow` : ''}`
+            : '—'
+        )
+      ),
+      el('td', `outlook-agree outlook-${row.agreement.toLowerCase().replace(/\s+/g, '-')}`, row.agreement)
+    );
+    body.append(tr);
+  }
+  table.append(thead, body);
+  const details = el('details', 'forecast-table');
+  details.append(el('summary', '', `Day by day, next ${rows.length} days`), table);
+  box.replaceChildren(el('h4', '', 'AI model outlook'), lines, details);
+}
 function renderChart() {
   const models = state.forecast.models;
   const start = Math.floor(Date.now() / 3600000) * 3600;
@@ -566,6 +607,7 @@ function renderChart() {
       return p;
     })
   );
+  renderOutlook(models);
   const table = el('table');
   const tr = el('tr');
   tr.append(el('th', '', 'Local time'), ...models.map(m => el('th', '', m.name)));

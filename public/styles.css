@@ -683,6 +683,31 @@ input::placeholder {
   stroke: var(--line);
   stroke-dasharray: 3 5;
 }
+.ai-outlook h4 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+.outlook-lines {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.outlook-split {
+  color: var(--warm, #d97706);
+}
+.outlook-table {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.outlook-table th,
+.outlook-table td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line, #8883);
+}
 .model-notes {
   font-size: 10px;
   color: var(--muted);

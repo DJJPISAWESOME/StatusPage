@@ -1144,6 +1144,19 @@
   }
   .mc-lead h2 {
     font-size: 36px;
+    -webkit-line-clamp: 2;
+  }
+  .mc-lead p {
+    -webkit-line-clamp: 1;
+  }
+  .mc-watch .mc-watch-item:nth-of-type(n + 3) {
+    display: none;
+  }
+  .tv-board .mc-masthead .tv-title {
+    white-space: nowrap;
+  }
+  .mc-masthead .tv-subtitle {
+    font-size: 13px;
   }
   .mc-story strong {
     font-size: 17px;
@@ -1163,7 +1176,7 @@
     grid-template-columns: minmax(0, 1fr) 340px;
   }
   .mc-sections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
 }
 @media (max-width: 1100px) {
@@ -1440,6 +1453,30 @@
 .tv-board .tv-model-chart {
   max-height: 52vh;
 }
+.mc-outlook {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  flex: none;
+}
+.mc-outlook li {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--mc-line);
+  background: var(--mc-panel);
+  font-size: 19px;
+  font-weight: 600;
+}
+.mc-outlook-agree {
+  border-color: #2f6b4f;
+}
+.mc-outlook-split {
+  border-color: #6b5418;
+  color: var(--warn);
+}
 .mc-model-table {
   display: grid;
   gap: 2px;
@@ -1475,7 +1512,8 @@
 .mc-agree-some-spread:before {
   background: var(--warn);
 }
-.mc-agree-uncertain:before {
+.mc-agree-uncertain:before,
+.mc-agree-models-split:before {
   background: var(--bad);
 }
 .mc-agree-one-model:before {
@@ -1609,11 +1647,37 @@
   align-self: center;
 }
 .mc-alerts-sky {
-  grid-template-rows: auto;
-  align-content: start;
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+}
+/* Eight sky readings fill the right half in a 2 × 4 grid. */
+.mc-alerts-sky .mc-tides {
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+.mc-alerts-sky .mc-tide {
+  justify-content: center;
+  padding: 14px 20px;
+}
+.mc-alerts-sky .mc-tide small {
+  font-size: 16px;
 }
 .mc-alerts-sky .mc-tide b {
-  font-size: 32px;
+  font-size: 40px;
+}
+.mc-alerts-sky.mc-alerts-quiet {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+.mc-alerts-sky.mc-alerts-quiet .mc-tides {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mc-alerts-sky .mc-alert b {
+  font-size: 24px;
+}
+.mc-alerts-sky .mc-alert span {
+  font-size: 18px;
+  -webkit-line-clamp: 4;
 }
 
 /* Network diagnostics on the Your connection page. */

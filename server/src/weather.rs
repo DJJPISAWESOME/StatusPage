@@ -19,20 +19,90 @@ pub struct Model {
     pub description: &'static str,
 }
 
+/// The AI (machine-learning) models Open-Meteo's forecast API serves for Rhode Island, as of
+/// December 2026. Open-Meteo also lists NOAA's GraphCast (`gfs_graphcast025`), but it returns
+/// no values; the AIFS and AIGEFS ensembles are only on the separate ensemble API.
 pub const MODELS: [Model; 2] = [
     Model {
         id: "ecmwf_aifs025_single",
         name: "ECMWF AIFS",
         kind: "AI",
-        description: "Global AI model · native 6-hour steps; hourly values interpolated",
+        description: "ECMWF global AI model · native 6-hour steps (hourly values interpolated) · about 15 days",
     },
     Model {
         id: "ncep_aigfs025",
         name: "NOAA AIGFS",
         kind: "AI",
-        description: "NOAA global AI forecast; hourly values may be interpolated",
+        description: "NOAA global AI forecast · about 16 days; hourly values may be interpolated",
     },
 ];
+
+/// Per-model hourly variables. Neither AI model has gusts yet; they stay requested so they
+/// appear when Open-Meteo adds them.
+pub const MODEL_VARIABLES: [&str; 6] = [
+    "temperature_2m",
+    "precipitation",
+    "snowfall",
+    "wind_speed_10m",
+    "wind_gusts_10m",
+    "cloud_cover",
+];
+
+fn unavailable(model: Model) -> Value {
+    let mut value = serde_json::to_value(model).unwrap_or_default();
+    value["available"] = json!(false);
+    value["error"] = json!("Model unavailable. No substitute model is shown.");
+    value
+}
+
+/// Splits a multi-model answer (hourly keys suffixed with the model id, e.g.
+/// "temperature_2m_ncep_aigfs025") into one hourly block per model. A model with no
+/// temperature at all is unavailable: no substitute is ever shown.
+pub fn split_models(data: &Value, models: &[Model]) -> Result<Vec<Value>> {
+    if !data["hourly"]["time"].is_array() {
+        return Err(Error::invalid("Model data unavailable"));
+    }
+    Ok(models
+        .iter()
+        .map(|model| {
+            let mut hourly = serde_json::Map::new();
+            let mut units = serde_json::Map::new();
+            hourly.insert("time".into(), data["hourly"]["time"].clone());
+            for variable in MODEL_VARIABLES {
+                let key = format!("{variable}_{}", model.id);
+                let values = match &data["hourly"][&key] {
+                    Value::Array(_) => Some(&data["hourly"][&key]),
+                    _ if models.len() == 1 && data["hourly"][variable].is_array() => {
+                        Some(&data["hourly"][variable])
+                    }
+                    _ => None,
+                };
+                if let Some(values) = values {
+                    hourly.insert(variable.into(), values.clone());
+                }
+                let unit = &data["hourly_units"][&key];
+                let unit = if unit.is_string() {
+                    unit
+                } else {
+                    &data["hourly_units"][variable]
+                };
+                if unit.is_string() {
+                    units.insert(variable.into(), unit.clone());
+                }
+            }
+            let hourly = Value::Object(hourly);
+            if !any_finite(&hourly["temperature_2m"]) {
+                return unavailable(*model);
+            }
+            let mut value = serde_json::to_value(model).unwrap_or_default();
+            value["available"] = json!(true);
+            value["timezone"] = data["timezone"].clone();
+            value["hourly"] = hourly;
+            value["units"] = Value::Object(units);
+            value
+        })
+        .collect())
+}
 
 /// What the weather sources need besides the network.
 #[derive(Clone)]
@@ -97,12 +167,9 @@ fn any_finite(values: &Value) -> bool {
         .is_some_and(|v| v.iter().any(|x| x.as_f64().is_some_and(f64::is_finite)))
 }
 
-async fn model(ctx: &WeatherContext, model: Model, p: Point) -> Value {
+/// Run metadata for one model, shared across coordinates and optional.
+async fn metadata(ctx: &WeatherContext, model: Model) -> Value {
     let host = ctx.host("api.open-meteo.com", "customer-api.open-meteo.com");
-    let mut pairs = base_pairs(p);
-    pairs.push(("models", model.id.into()));
-    pairs.push(("hourly", "temperature_2m,wind_speed_10m".into()));
-    let url = format!("https://{host}/v1/forecast?{}", ctx.query(&pairs));
     let meta_url = format!(
         "https://{host}/data/{}/static/meta.json{}",
         model.id,
@@ -114,49 +181,56 @@ async fn model(ctx: &WeatherContext, model: Model, p: Point) -> Value {
             ))
             .unwrap_or_default()
     );
-    let inner = ctx.clone();
-    let result = ctx
-        .cached(
-            format!("model-v3/{}/{}", model.id, p.key()),
-            1800,
-            async move {
-                let data = inner.http.json(&url, Fetch::default()).await?;
-                if !data["hourly"]["time"].is_array()
-                    || !any_finite(&data["hourly"]["temperature_2m"])
-                {
-                    return Err(Error::invalid("Model data unavailable"));
-                }
-                // Model metadata (run times) is shared across coordinates and optional.
-                let http = inner.http.clone();
-                let metadata = inner
-                    .cached(format!("metadata/{}", model.id), 600, async move {
-                        let meta = http.json(&meta_url, Fetch::default().limit(10_000)).await?;
-                        let finite = |k: &str| meta[k].as_f64().is_some_and(f64::is_finite);
-                        if !finite("last_run_initialisation_time")
-                            || !finite("last_run_availability_time")
-                        {
-                            return Err(Error::invalid("Model metadata unavailable"));
-                        }
-                        Ok(meta)
-                    })
-                    .await
-                    .unwrap_or(Value::Null);
-                let mut value = serde_json::to_value(model)?;
-                value["metadata"] = metadata;
-                value["available"] = json!(true);
-                value["timezone"] = data["timezone"].clone();
-                value["hourly"] = data["hourly"].clone();
-                value["units"] = data["hourly_units"].clone();
-                Ok(value)
-            },
-        )
-        .await;
-    result.unwrap_or_else(|_| {
-        let mut value = serde_json::to_value(model).unwrap_or_default();
-        value["available"] = json!(false);
-        value["error"] = json!("Model unavailable. No substitute model is shown.");
-        value
+    let http = ctx.http.clone();
+    ctx.cached(format!("metadata/{}", model.id), 600, async move {
+        let meta = http.json(&meta_url, Fetch::default().limit(10_000)).await?;
+        let finite = |k: &str| meta[k].as_f64().is_some_and(f64::is_finite);
+        if !finite("last_run_initialisation_time") || !finite("last_run_availability_time") {
+            return Err(Error::invalid("Model metadata unavailable"));
+        }
+        Ok(meta)
     })
+    .await
+    .unwrap_or(Value::Null)
+}
+
+/// Every AI model in one request (up to 16 days), each with its run metadata.
+async fn models(ctx: &WeatherContext, p: Point) -> Vec<Value> {
+    let host = ctx.host("api.open-meteo.com", "customer-api.open-meteo.com");
+    let mut pairs = base_pairs(p);
+    pairs.retain(|(k, _)| *k != "forecast_days");
+    pairs.push(("forecast_days", "16".into()));
+    pairs.push((
+        "models",
+        MODELS.iter().map(|m| m.id).collect::<Vec<_>>().join(","),
+    ));
+    pairs.push(("hourly", MODEL_VARIABLES.join(",")));
+    let url = format!("https://{host}/v1/forecast?{}", ctx.query(&pairs));
+    let http = ctx.http.clone();
+    let answer = ctx
+        .cached(format!("models-v4/{}", p.key()), 1800, async move {
+            let data = http
+                .json(&url, Fetch::default().limit(2 * 1024 * 1024))
+                .await?;
+            Ok(json!({ "models": split_models(&data, &MODELS)? }))
+        })
+        .await;
+    let Ok(answer) = answer else {
+        return MODELS.iter().map(|m| unavailable(*m)).collect();
+    };
+    let mut out = Vec::new();
+    for (model, value) in MODELS
+        .iter()
+        .zip(answer["models"].as_array().into_iter().flatten())
+    {
+        let mut value = value.clone();
+        if value["available"] == true {
+            value["fetchedAt"] = answer["fetchedAt"].clone();
+            value["metadata"] = metadata(ctx, *model).await;
+        }
+        out.push(value);
+    }
+    out
 }
 
 async fn conditions(ctx: &WeatherContext, p: Point) -> Value {
@@ -275,9 +349,8 @@ pub struct Forecast {
 }
 
 pub async fn weather(ctx: &WeatherContext, p: Point) -> Forecast {
-    let (a, b, conditions, alerts, air) = tokio::join!(
-        model(ctx, MODELS[0], p),
-        model(ctx, MODELS[1], p),
+    let (models, conditions, alerts, air) = tokio::join!(
+        models(ctx, p),
         conditions(ctx, p),
         alerts(ctx, p),
         air(ctx, p)
@@ -285,7 +358,7 @@ pub async fn weather(ctx: &WeatherContext, p: Point) -> Forecast {
     Forecast {
         latitude: p.latitude,
         longitude: p.longitude,
-        models: vec![a, b],
+        models,
         conditions,
         alerts,
         air,
@@ -348,4 +421,32 @@ pub async fn geocode(http: &Upstream, name: Option<&str>) -> Result<Vec<Value>> 
             Ok(place)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_multi_model_answer_splits_per_model() {
+        let data = json!({
+            "timezone": "America/New_York",
+            "hourly": {
+                "time": [1, 2],
+                "temperature_2m_ecmwf_aifs025_single": [40.0, 41.0],
+                "snowfall_ecmwf_aifs025_single": [0.1, 0.0],
+                "temperature_2m_ncep_aigfs025": [null, null]
+            },
+            "hourly_units": {"snowfall_ecmwf_aifs025_single": "inch"}
+        });
+        let models = split_models(&data, &MODELS).unwrap();
+        assert_eq!(models[0]["available"], true);
+        assert_eq!(
+            models[0]["hourly"],
+            json!({"time": [1, 2], "temperature_2m": [40.0, 41.0], "snowfall": [0.1, 0.0]})
+        );
+        assert_eq!(models[0]["units"]["snowfall"], "inch");
+        assert_eq!(models[1]["available"], false);
+        assert!(split_models(&json!({}), &MODELS).is_err());
+    }
 }

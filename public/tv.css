@@ -458,6 +458,37 @@
 .tv-model-line.tv-model-1 {
   stroke-width: 3;
 }
+.tv-model-line.tv-model-low {
+  stroke-width: 2;
+  opacity: 0.75;
+  stroke-dasharray: 0.012 0.012;
+  animation: none;
+}
+.tv-outlook-rain {
+  fill: currentColor;
+  stroke: none;
+  opacity: 0.55;
+}
+.tv-outlook-snow {
+  fill: #f8fafc;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.tv-outlook-chart .tv-outlook-axis {
+  font-size: 15px;
+}
+.tv-agree {
+  fill: #4ade80;
+}
+.tv-agree-some-spread {
+  fill: #fbbf24;
+}
+.tv-agree-models-split {
+  fill: #f87171;
+}
+.tv-agree-one-model {
+  fill: #94a3b8;
+}
 .tv-network {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

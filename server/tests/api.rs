@@ -28,8 +28,13 @@ fn healthy(host: &str, path: &str, query: &str) -> Option<Answer> {
     match (host, path) {
         (_, "/api/v2/summary.json") => json(statuspage("none")),
         ("api.open-meteo.com", "/v1/forecast") if query.contains("models=") => json(json!({
-            "hourly": {"time": [1_800_000_000], "temperature_2m": [61.0], "wind_speed_10m": [8.0]},
-            "hourly_units": {"temperature_2m": "°F"},
+            "hourly": {
+                "time": [1_800_000_000],
+                "temperature_2m_ecmwf_aifs025_single": [61.0],
+                "precipitation_ecmwf_aifs025_single": [0.1],
+                "temperature_2m_ncep_aigfs025": [62.0]
+            },
+            "hourly_units": {"temperature_2m_ecmwf_aifs025_single": "°F"},
             "timezone": "America/New_York"
         })),
         ("api.open-meteo.com", "/v1/forecast") => json(json!({
@@ -403,6 +408,9 @@ async fn weather_and_places() {
         (Some(41.82), Some(-71.41))
     );
     assert_eq!(w["models"][0]["available"], true);
+    assert_eq!(w["models"][1]["available"], true);
+    assert_eq!(w["models"][0]["hourly"]["precipitation"][0], 0.1);
+    assert_eq!(w["models"][0]["units"]["temperature_2m"], "°F");
     assert_eq!(
         w["models"][0]["metadata"]["last_run_availability_time"],
         1_800_000_500

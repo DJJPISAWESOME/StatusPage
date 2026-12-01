@@ -21,9 +21,9 @@ export function fixtureStatus() {
       sourceType: parser,
       nextCheckAt: new Date(Date.now() + 300000).toISOString(),
       consecutiveFailures: 0,
-      status: i === 15 ? 'degraded' : 'operational',
+      status: s.id === 'openai' ? 'degraded' : 'operational',
       incidents:
-        i === 15
+        s.id === 'openai'
           ? [
               {
                 title: 'Example incident — synthetic preview',
@@ -185,32 +185,27 @@ export function fixtureWeather() {
     },
     alerts: { available: true, items: [] },
     air: { available: true, aqi: 32, pm2_5: 6, ozone: 40 },
-    models: [
-      {
-        id: 'ecmwf_aifs025_single',
-        name: 'ECMWF AIFS',
+    // Synthetic 15-day AI model runs: they agree on snow on day 3, split on rain on day 6.
+    models: [0, 1].map(m => {
+      const hours = Array.from({ length: 15 * 24 }, (_, i) => start + i * 3600);
+      const day = i => Math.floor(i / 24);
+      return {
+        id: ['ecmwf_aifs025_single', 'ncep_aigfs025'][m],
+        name: ['ECMWF AIFS', 'NOAA AIGFS'][m],
         kind: 'AI',
         available: true,
         fetchedAt: new Date().toISOString(),
         hourly: {
-          time: times,
-          temperature_2m: times.map((_, i) => 62 + 8 * Math.sin(i / 4)),
-          wind_speed_10m: times.map(() => 6)
+          time: hours,
+          temperature_2m: hours.map((_, i) => 40 + m - day(i) * 0.6 + 8 * Math.sin(i / 4)),
+          precipitation: hours.map((_, i) => (day(i) === 3 ? 0.03 : day(i) === 6 && m === 0 ? 0.02 : 0)),
+          snowfall: hours.map((_, i) => (day(i) === 3 ? 0.08 + m * 0.03 : 0)),
+          wind_speed_10m: hours.map(() => 6 + m),
+          wind_gusts_10m: hours.map(() => null),
+          cloud_cover: hours.map((_, i) => (day(i) === 3 ? 100 : 40))
         }
-      },
-      {
-        id: 'ncep_aigfs025',
-        name: 'NOAA AIGFS',
-        kind: 'AI',
-        available: true,
-        fetchedAt: new Date().toISOString(),
-        hourly: {
-          time: times,
-          temperature_2m: times.map((_, i) => 63 + 7 * Math.sin((i + 1) / 4)),
-          wind_speed_10m: times.map(() => 7)
-        }
-      }
-    ]
+      };
+    })
   };
 }
 
@@ -288,7 +283,7 @@ export function fixtureNews() {
   const at = hours => new Date(Date.now() - hours * 3600000).toISOString();
   const story = (title, category, source, hours, vendors = [], summary = '') => ({
     title,
-    url: 'https://example.com/preview',
+    url: `https://example.com/preview/${encodeURIComponent(title.slice(0, 40))}`,
     source,
     category,
     publishedAt: at(hours),

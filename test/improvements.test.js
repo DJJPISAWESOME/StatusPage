@@ -162,9 +162,10 @@ test('forecast metadata failure preserves usable model data and null-only models
   const fetcher = async url => {
     if (url.includes('/data/')) return new Response('Unavailable', { status: 503 });
     if (url.includes('weather.gov')) return Response.json({ features: [] });
-    if (url.includes('ncep_aigfs025'))
-      return Response.json({ hourly: { time: [1], temperature_2m: [null] } });
-    if (url.includes('models=')) return Response.json({ hourly: { time: [1], temperature_2m: [65] } });
+    if (url.includes('models='))
+      return Response.json({
+        hourly: { time: [1], temperature_2m_ecmwf_aifs025_single: [65], temperature_2m_ncep_aigfs025: [null] }
+      });
     return Response.json({ current: { temperature_2m: 65 }, hourly: { time: [1], wind_gusts_10m: [15] } });
   };
   const result = await weather({ latitude: 41.82, longitude: -71.41 }, {}, fetcher, null);

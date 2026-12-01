@@ -276,12 +276,21 @@ test('weather models fail independently; official alerts failure is explicit', a
   const mock = async url => {
     const u = new URL(url);
     if (u.hostname === 'api.weather.gov') return new Response('down', { status: 503 });
-    if (u.searchParams.get('models') === 'ncep_aigfs025') return new Response('down', { status: 503 });
-    if (u.searchParams.has('models'))
+    // One request for both models; AIGFS has no values this run.
+    if (u.searchParams.has('models')) {
+      assert.equal(u.searchParams.get('models'), 'ecmwf_aifs025_single,ncep_aigfs025');
+      assert.equal(u.searchParams.get('forecast_days'), '16');
       return Response.json({
-        hourly: { time: [1800000000], temperature_2m: [63], wind_speed_10m: [8] },
+        hourly: {
+          time: [1800000000],
+          temperature_2m_ecmwf_aifs025_single: [63],
+          snowfall_ecmwf_aifs025_single: [0.4],
+          temperature_2m_ncep_aigfs025: [null]
+        },
+        hourly_units: { snowfall_ecmwf_aifs025_single: 'inch' },
         timezone: 'America/New_York'
       });
+    }
     return Response.json({
       current: { temperature_2m: 64 },
       daily: { time: [] },
@@ -290,6 +299,8 @@ test('weather models fail independently; official alerts failure is explicit', a
   };
   const d = await weather({ latitude: 41.82, longitude: -71.41 }, {}, mock, null);
   assert.equal(d.models[0].available, true);
+  assert.deepEqual(d.models[0].hourly.snowfall, [0.4]);
+  assert.equal(d.models[0].units.snowfall, 'inch');
   assert.equal(d.models[1].available, false);
   assert.equal(d.alerts.available, false);
   assert.equal(d.conditions.current.temperature_2m, 64);
@@ -315,7 +326,14 @@ test('shared weather cache keys separate coordinates and preserve fetch time', a
           : url.includes('air-quality')
             ? { current: { us_aqi: 30 } }
             : url.includes('models=')
-              ? { hourly: { time: [1800000000], temperature_2m: [60] }, timezone: 'America/New_York' }
+              ? {
+                  hourly: {
+                    time: [1800000000],
+                    temperature_2m_ecmwf_aifs025_single: [60],
+                    temperature_2m_ncep_aigfs025: [61]
+                  },
+                  timezone: 'America/New_York'
+                }
               : { current: { temperature_2m: 61 } }
     );
   };
@@ -325,7 +343,7 @@ test('shared weather cache keys separate coordinates and preserve fetch time', a
   assert.equal(calls, first);
   assert.equal(a.models[0].fetchedAt, b.models[0].fetchedAt);
   await weather({ latitude: 40.71, longitude: -74 }, {}, mock, cache);
-  assert.equal(calls, first + 5); // Model metadata is shared across coordinates.
+  assert.equal(calls, first + 4); // One models request; metadata is shared across coordinates.
 });
 test('replay receipts persist and invalidate only known service after authenticated ingress', async () => {
   const calls = [];
