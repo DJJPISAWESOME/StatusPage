@@ -3,8 +3,12 @@ import { expect, type Page } from '@playwright/test';
 
 /** Dismisses any Board pop-ups so they don't sit over the page being checked. */
 export async function dismissNotices(page: Page): Promise<void> {
-  for (const close of await page.locator('.tv-notice .close').all()) await close.click().catch(() => {});
-  await expect(page.locator('.tv-notice')).toHaveCount(0);
+  // Pop-ups queue (closings, then a network alarm…), so keep closing until none is left.
+  await expect(async () => {
+    for (const close of await page.locator('.tv-notice .close').all())
+      await close.click({ timeout: 1000 }).catch(() => {});
+    await expect(page.locator('.tv-notice')).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
 }
 
 /**

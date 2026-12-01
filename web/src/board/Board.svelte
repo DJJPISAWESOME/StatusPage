@@ -500,11 +500,13 @@
     opacity: 0.8;
     white-space: nowrap;
   }
-  /* Controls float above the rail and fade when nobody is using them. */
+  /* Controls float over the header's clock, clear of the page and the notice slot, and fade
+     when nobody is using them. */
   .actions {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + var(--u) * 12);
+    position: fixed;
+    z-index: 45;
+    top: calc(var(--u) * 36);
+    right: calc(var(--u) * 60);
     display: flex;
     gap: calc(var(--u) * 8);
     align-items: center;

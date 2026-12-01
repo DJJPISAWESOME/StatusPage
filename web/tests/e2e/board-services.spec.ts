@@ -49,7 +49,7 @@ test('the Uptime page shows seven days per service from history', async ({ page 
   await expect(content).toContainText('Lowest:');
   await expect(content.locator('.uptime-chart')).toHaveCount(2);
   await expect(content.locator('.uptime-chart svg').first()).toBeAttached();
-  const rows = content.locator('table.sr-only tbody tr');
+  const rows = content.locator('.sr-only table tbody tr');
   await expect(rows).toHaveCount(34);
   await expect(rows.filter({ hasText: 'Cloudflare' })).toContainText(/\d+(\.\d)?%/);
 });
