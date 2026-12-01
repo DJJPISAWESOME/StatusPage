@@ -498,6 +498,33 @@ pub fn judge(
     (outcome, servfail_share.or(last_servfail))
 }
 
+/// Upstreams that left or joined dnsdist's configuration between two polls. A backend that
+/// disappears from the metrics was removed on purpose: it is noted once, never reported down.
+pub fn membership(probe: &DnsdistProbe, before: &Snapshot, now: &Snapshot) -> Vec<String> {
+    let names = |s: &Snapshot| -> Vec<String> {
+        let mut list: Vec<String> = s
+            .servers
+            .iter()
+            .map(|(id, server)| display(probe, id, server))
+            .collect();
+        list.sort();
+        list.dedup();
+        list
+    };
+    let (was, is) = (names(before), names(now));
+    let mut notes: Vec<String> = was
+        .iter()
+        .filter(|n| !is.contains(n))
+        .map(|n| format!("{n} was removed from the resolvers."))
+        .collect();
+    notes.extend(
+        is.iter()
+            .filter(|n| !was.contains(n))
+            .map(|n| format!("{n} was added to the resolvers.")),
+    );
+    notes
+}
+
 /// A dnsdist check's client and memory of the last poll.
 pub struct Dnsdist {
     client: reqwest::Client,
@@ -505,6 +532,30 @@ pub struct Dnsdist {
 }
 
 impl Dnsdist {
+    /// The upstreams dnsdist reported last time, by the name people know them by, with the
+    /// address of the first server of each (for traceroutes).
+    pub fn upstreams(&self, probe: &DnsdistProbe) -> Vec<(String, std::net::IpAddr)> {
+        let previous = self
+            .previous
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut out: Vec<(String, std::net::IpAddr)> = Vec::new();
+        for (id, server) in previous.0.iter().flat_map(|s| s.servers.iter()) {
+            let address = server.address.as_deref().unwrap_or(id);
+            let ip = address
+                .parse::<std::net::SocketAddr>()
+                .map(|a| a.ip())
+                .or_else(|_| address.parse::<std::net::IpAddr>());
+            let name = display(probe, id, server);
+            if let Ok(ip) = ip
+                && !out.iter().any(|(n, _)| *n == name)
+            {
+                out.push((name, ip));
+            }
+        }
+        out
+    }
+
     pub fn new(timeout: Duration) -> Result<Dnsdist, String> {
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
@@ -591,6 +642,9 @@ impl Dnsdist {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let (mut outcome, servfail) =
             judge(name, probe, &snapshot, previous.0.as_ref(), previous.1);
+        if let Some(before) = &previous.0 {
+            outcome.notes = membership(probe, before, &snapshot);
+        }
         *previous = (Some(snapshot), servfail);
         outcome.latency_ms = Some(ms);
         outcome
@@ -657,6 +711,24 @@ mod tests {
         assert_eq!(snap.servers.len(), 3);
         assert!(snap.queries.unwrap() > 0.0);
         assert_eq!(snap.servers["quad9-a"].up, Some(true));
+    }
+
+    #[test]
+    fn a_removed_backend_is_a_note_not_an_outage() {
+        let before = scaled(1.0, true);
+        let mut after = scaled(2.0, true);
+        after.servers.remove("quad9-a");
+        after.servers.remove("quad9-b");
+        assert_eq!(
+            membership(&probe(), &before, &after),
+            ["Quad9 was removed from the resolvers."]
+        );
+        let (o, _) = judge("Resolvers", &probe(), &after, Some(&before), None);
+        assert_eq!(o.health, Health::Ok, "{}", o.reason);
+        assert_eq!(
+            membership(&probe(), &after, &before),
+            ["Quad9 was added to the resolvers."]
+        );
     }
 
     #[test]

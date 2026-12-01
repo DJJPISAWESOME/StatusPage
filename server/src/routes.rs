@@ -258,9 +258,33 @@ pub async fn kev(State(app): State<AppState>) -> ApiResult {
 /// Local monitoring (`[[checks]]`): `{"configured": false}` when nothing is configured.
 pub async fn local(State(app): State<AppState>) -> ApiResult {
     let monitor = app.local.clone();
-    let report = tokio::task::spawn_blocking(move || monitor.report())
-        .await
-        .map_err(|_| ApiError::new(503, "Service temporarily unavailable"))?;
+    let routes = app.routes.clone();
+    // Each service's status-page state, to set reachability against it.
+    let statuses: HashMap<String, String> = app.hub.snapshot()["services"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|s| {
+                    Some((
+                        s["id"].as_str()?.to_string(),
+                        s["status"].as_str()?.to_string(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let report = tokio::task::spawn_blocking(move || {
+        let mut extra = crate::local::Extra::default();
+        if let Some(routes) = routes {
+            extra.checks = routes.reach_checks(&statuses);
+            let (paths, causes) = routes.paths_report();
+            extra.paths = Some(paths);
+            extra.causes = causes;
+        }
+        monitor.report_with(extra)
+    })
+    .await
+    .map_err(|_| ApiError::new(503, "Service temporarily unavailable"))?;
     ok(&report)
 }
 

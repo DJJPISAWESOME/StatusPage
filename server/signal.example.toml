@@ -224,3 +224,42 @@ user_agent = "SignalStatus/3.0"
 # low_minutes = 10           # problem at this many minutes of battery left (default 10)
 # load_warn = 80             # attention at this output load % (default 80)
 # depends_on = "Core switch"
+
+# Connectivity from inside, beyond status pages (this server only; both off by default).
+#
+# [reach] times how the services Signal follows are reached from here: DNS, TCP connect, TLS
+# handshake and the first byte of a HEAD / on port 443, for each service's public hostnames
+# (a built-in list per service, or `hosts`). The result is set beside the status page:
+# "Microsoft 365's status page is green, but it's slow from here (TLS 2.4 s)." Gentle: every
+# few minutes with jitter, at most `concurrency` services at a time, nothing but those names.
+[reach]
+enabled = false
+interval = "3m"              # 2 minutes at least; jittered by ±20%
+concurrency = 2              # 1 to 4
+services = []                # catalog ids; empty: every service with public hostnames
+# Replace a service's hostnames (e.g. your own tenant's):
+# hosts = { "microsoft-365" = ["login.microsoftonline.com", "outlook.office365.com"] }
+
+# [paths] traces the route to a few targets every quarter hour, without privileges (UDP probes
+# and the kernel's error queue, as tracepath does; Linux only), looks up each hop's network
+# (RIPEstat, cached a day) and city (router names, else geolocation), learns each target's
+# usual route over 7 days, and notes when it changes: other networks, a new first upstream,
+# more or fewer hops, a detour through another city or a round trip that rose with no other
+# explanation. A change must last two traces to count, and two normal traces end it.
+[paths]
+enabled = false
+interval = "15m"             # 5 minutes at least; jittered by ±20%
+services = ["microsoft-365", "google-workspace"]   # traced to their first public hostname
+resolvers = true             # also every upstream the dnsdist checks report; a backend that
+                             # leaves dnsdist is retired quietly, never reported as down
+ipv6 = false                 # trace over IPv6 where the target has an address
+max_hops = 24
+hop_tolerance = 2            # hops more or fewer than usual before it counts
+detour_ms = 15.0             # a round trip this much longer than usual…
+detour_ratio = 0.5           # …or this much longer in proportion, counts as a detour
+min_samples = 3              # traces of one route before it is the usual one
+# Targets by hand (an IP address or hostname; resolver = true words it "DNS to …"):
+# [[paths.targets]]
+# name = "Resolver B"
+# host = "198.51.100.53"
+# resolver = true

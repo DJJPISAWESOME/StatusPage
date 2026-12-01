@@ -68,6 +68,9 @@ pub struct Outcome {
     pub details: Vec<Detail>,
     /// A number for the sparkline (latency, or queries per second for dnsdist).
     pub sample: Option<f64>,
+    /// Deliberate changes worth one line in the history, not a state ("Resolver B was removed
+    /// from the resolvers.").
+    pub notes: Vec<String>,
 }
 
 impl Outcome {

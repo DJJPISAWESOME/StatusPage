@@ -21,6 +21,8 @@ pub struct App {
     pub hub: Arc<Hub>,
     /// Local monitoring (`[[checks]]`, `/api/local`).
     pub local: Arc<Monitor>,
+    /// Reachability and routes from inside (`[reach]`, `[paths]`), when enabled.
+    pub routes: Option<Arc<crate::local::routes::Routes>>,
     pub limiter: RateLimiter,
     pub statics: Arc<Statics>,
 }
@@ -46,6 +48,15 @@ impl App {
             Vec::new()
         });
         let local = Arc::new(Monitor::new(checks, store.clone(), env));
+        let routes = crate::local::routes::Routes::new(
+            config.reach.clone(),
+            config.paths.clone(),
+            config.network.watch.iter().map(|n| n.asn).collect(),
+            http.clone(),
+            store.clone(),
+            local.clone(),
+        );
+        let routes = routes.enabled().then(|| Arc::new(routes));
         let config = Arc::new(config);
         let secrets = Arc::new(secrets);
         let hub = Arc::new(Hub::new(
@@ -65,6 +76,7 @@ impl App {
             },
             hub,
             local,
+            routes,
             config,
             secrets,
         })
@@ -86,6 +98,9 @@ impl App {
         self.hub.start();
         if self.local.configured() {
             self.local.start();
+        }
+        if let Some(routes) = &self.routes {
+            routes.start();
         }
     }
 }

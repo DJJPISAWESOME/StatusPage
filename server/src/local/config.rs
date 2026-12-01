@@ -680,6 +680,146 @@ pub fn build_checks(raw: &[CheckConfig]) -> Result<Vec<Check>, String> {
     Ok(checks)
 }
 
+/// `[reach]`: how the services Signal follows are reached from inside (DNS, connect, TLS,
+/// first byte), side by side with their status pages. Off unless enabled.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReachConfig {
+    pub enabled: bool,
+    /// How often each service is timed (jittered by ±20%). At least 2 minutes.
+    pub interval: Span,
+    /// Services timed at the same time.
+    pub concurrency: usize,
+    /// Which services (catalog ids). Empty: every service with public hostnames.
+    pub services: Vec<String>,
+    /// Hostnames per service, replacing the catalog's (e.g. a tenant's own Jamf address).
+    pub hosts: BTreeMap<String, Vec<String>>,
+}
+
+impl Default for ReachConfig {
+    fn default() -> Self {
+        ReachConfig {
+            enabled: false,
+            interval: Span::Text("3m".into()),
+            concurrency: 2,
+            services: Vec::new(),
+            hosts: BTreeMap::new(),
+        }
+    }
+}
+
+/// A traceroute target given by hand.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PathTarget {
+    /// How it is named in sentences ("Resolver B").
+    pub name: String,
+    /// A hostname or an IP address.
+    pub host: String,
+    /// "DNS to Resolver B" for a resolver, "Traffic to X" otherwise.
+    #[serde(default)]
+    pub resolver: bool,
+}
+
+/// `[paths]`: periodic traceroutes and route changes. Off unless enabled.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct PathsConfig {
+    pub enabled: bool,
+    /// How often each target is traced (jittered by ±20%). At least 5 minutes.
+    pub interval: Span,
+    /// Services to trace to (their first public hostname).
+    pub services: Vec<String>,
+    /// Also trace to every upstream resolver the dnsdist checks report.
+    pub resolvers: bool,
+    pub targets: Vec<PathTarget>,
+    /// Trace over IPv6 too, where the target has an address.
+    pub ipv6: bool,
+    pub max_hops: u8,
+    /// Hops more or fewer than usual before it counts.
+    pub hop_tolerance: usize,
+    /// A round-trip rise of this many ms, or by this fraction, counts as a detour.
+    pub detour_ms: f64,
+    pub detour_ratio: f64,
+    /// Traces of one route before it is the baseline.
+    pub min_samples: usize,
+}
+
+impl Default for PathsConfig {
+    fn default() -> Self {
+        PathsConfig {
+            enabled: false,
+            interval: Span::Text("15m".into()),
+            services: vec!["microsoft-365".into(), "google-workspace".into()],
+            resolvers: true,
+            targets: Vec::new(),
+            ipv6: false,
+            max_hops: 24,
+            hop_tolerance: 2,
+            detour_ms: 15.0,
+            detour_ratio: 0.5,
+            min_samples: 3,
+        }
+    }
+}
+
+/// Checks `[reach]` and `[paths]`.
+pub fn validate_routes(reach: &ReachConfig, paths: &PathsConfig) -> Result<(), String> {
+    let known = |id: &String| crate::providers::catalog::service(id).is_some();
+    let interval = reach
+        .interval
+        .duration()
+        .map_err(|e| format!("reach: {e}"))?;
+    if reach.enabled && interval < Duration::from_secs(120) {
+        return Err("reach.interval must be at least 2 minutes".into());
+    }
+    if reach.concurrency == 0 || reach.concurrency > 4 {
+        return Err("reach.concurrency must be 1 to 4".into());
+    }
+    if let Some(id) = reach
+        .services
+        .iter()
+        .chain(reach.hosts.keys())
+        .find(|id| !known(id))
+    {
+        return Err(format!("reach: unknown service {id:?}"));
+    }
+    let hosts = reach.hosts.values().flatten();
+    if let Some(h) = hosts
+        .clone()
+        .find(|h| h.contains(['/', ':', ' ']) || !h.contains('.'))
+    {
+        return Err(format!("reach.hosts: {h:?} is not a hostname"));
+    }
+    let interval = paths
+        .interval
+        .duration()
+        .map_err(|e| format!("paths: {e}"))?;
+    if paths.enabled && interval < Duration::from_secs(300) {
+        return Err("paths.interval must be at least 5 minutes".into());
+    }
+    if let Some(id) = paths.services.iter().find(|id| !known(id)) {
+        return Err(format!("paths.services: unknown service {id:?}"));
+    }
+    if !(2..=40).contains(&paths.max_hops) || paths.min_samples == 0 {
+        return Err("paths: max_hops must be 2–40 and min_samples positive".into());
+    }
+    if paths.detour_ms <= 0.0 || paths.detour_ratio <= 0.0 {
+        return Err("paths: detour_ms and detour_ratio must be positive".into());
+    }
+    if let Some(t) = paths
+        .targets
+        .iter()
+        .find(|t| t.name.trim().is_empty() || t.host.trim().is_empty())
+    {
+        return Err(format!(
+            "paths.targets: {:?} needs a name and a host",
+            t.name
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -691,6 +831,44 @@ mod tests {
         }
         let file: File = toml::from_str(toml_text).map_err(|e| e.to_string())?;
         build_checks(&file.checks)
+    }
+
+    #[test]
+    fn reach_and_paths_are_gentle_and_name_known_services() {
+        let ok = (ReachConfig::default(), PathsConfig::default());
+        assert_eq!(validate_routes(&ok.0, &ok.1), Ok(()));
+        let fast = ReachConfig {
+            enabled: true,
+            interval: Span::Text("30s".into()),
+            ..ReachConfig::default()
+        };
+        assert!(
+            validate_routes(&fast, &ok.1)
+                .unwrap_err()
+                .contains("2 minutes")
+        );
+        let unknown = PathsConfig {
+            services: vec!["zoom-but-not-in-the-catalog".into()],
+            ..PathsConfig::default()
+        };
+        assert!(
+            validate_routes(&ok.0, &unknown)
+                .unwrap_err()
+                .contains("unknown service")
+        );
+        let host = ReachConfig {
+            hosts: [(
+                "clever".to_string(),
+                vec!["https://clever.com/".to_string()],
+            )]
+            .into(),
+            ..ReachConfig::default()
+        };
+        assert!(
+            validate_routes(&host, &ok.1)
+                .unwrap_err()
+                .contains("not a hostname")
+        );
     }
 
     #[test]

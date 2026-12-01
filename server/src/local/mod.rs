@@ -14,8 +14,12 @@ pub mod config;
 pub mod dns;
 pub mod dnsdist;
 pub mod http;
+pub mod path;
+pub mod reach;
+pub mod routes;
 pub mod state;
 pub mod tcp;
+pub mod trace;
 pub mod ups;
 
 use crate::history::Store;
@@ -33,6 +37,16 @@ pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 /// The real environment: unset or blank is None.
 pub fn process_env() -> Env {
     Arc::new(|name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty()))
+}
+
+/// What `[reach]` and `[paths]` add to the report.
+#[derive(Default)]
+pub struct Extra {
+    /// Reachability results, shaped as checks (group "From here").
+    pub checks: Vec<Value>,
+    /// Ongoing route changes, shaped as root causes.
+    pub causes: Vec<Value>,
+    pub paths: Option<Value>,
 }
 
 /// Samples kept for each check's sparkline.
@@ -99,6 +113,21 @@ impl Monitor {
         !self.entries.is_empty()
     }
 
+    /// Every upstream the dnsdist checks reported last, with an address to trace to.
+    pub fn resolver_upstreams(&self) -> Vec<(String, std::net::IpAddr)> {
+        let mut out: Vec<(String, std::net::IpAddr)> = Vec::new();
+        for e in &self.entries {
+            if let (Probe::Dnsdist(p), Runner::Dnsdist(Ok(d))) = (&e.check.probe, &e.runner) {
+                for (name, ip) in d.upstreams(p) {
+                    if !out.iter().any(|(n, _)| *n == name) {
+                        out.push((name, ip));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Runs one check's probe once (without touching its state).
     async fn probe(&self, entry: &Entry) -> Outcome {
         let c = &entry.check;
@@ -138,6 +167,13 @@ impl Monitor {
     }
 
     async fn apply(&self, entry: &Entry, outcome: Outcome, now: i64) {
+        for note in &outcome.notes {
+            tracing::info!(check = %entry.check.name, %note, "local check note");
+            let (store, name, note) = (self.store.clone(), entry.check.name.clone(), note.clone());
+            let _ =
+                tokio::task::spawn_blocking(move || store.record_local(&name, now, "note", &note))
+                    .await;
+        }
         let transition = {
             let mut runtime = entry
                 .runtime
@@ -203,7 +239,12 @@ impl Monitor {
 
     /// The `/api/local` answer.
     pub fn report(&self) -> Value {
-        if !self.configured() {
+        self.report_with(Extra::default())
+    }
+
+    /// The `/api/local` answer with reachability checks, route causes and paths added.
+    pub fn report_with(&self, extra: Extra) -> Value {
+        if !self.configured() && extra.checks.is_empty() && extra.paths.is_none() {
             return json!({ "configured": false });
         }
         let snapshot: Vec<(Lifecycle, Vec<f64>)> = self
@@ -305,6 +346,18 @@ impl Monitor {
                 "recent": recent,
             }));
         }
+        for check in extra.checks {
+            let state = check["state"].as_str().unwrap_or("unknown").to_string();
+            *counts
+                .entry(match state.as_str() {
+                    "ok" => "ok",
+                    "attention" => "attention",
+                    "problem" => "problem",
+                    _ => "unknown",
+                })
+                .or_default() += 1;
+            checks.push(check);
+        }
         let mut causes: Vec<(usize, Health)> = checks
             .iter()
             .enumerate()
@@ -324,7 +377,7 @@ impl Monitor {
                     .cmp(&checks[b.0]["since"].as_str())
             })
         });
-        let root_causes: Vec<Value> = causes
+        let mut root_causes: Vec<Value> = causes
             .iter()
             .map(|(i, _)| {
                 let v = &checks[*i];
@@ -343,6 +396,14 @@ impl Monitor {
                 })
             })
             .collect();
+        // Route changes join as their own root causes, after problems and in order of age.
+        root_causes.extend(extra.causes);
+        let rank = |v: &Value| if v["state"] == "problem" { 0 } else { 1 };
+        root_causes.sort_by(|a, b| {
+            rank(a)
+                .cmp(&rank(b))
+                .then_with(|| a["since"].as_str().cmp(&b["since"].as_str()))
+        });
         let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
         for check in checks {
             let group = check["group"].as_str().unwrap_or("Local").to_string();
@@ -352,7 +413,7 @@ impl Monitor {
             }
         }
         let checked = snapshot.iter().filter_map(|(l, _)| l.checked_at).max();
-        json!({
+        let mut report = json!({
             "configured": true,
             "checkedAt": checked.map(iso),
             "summary": {
@@ -363,7 +424,11 @@ impl Monitor {
             },
             "rootCauses": root_causes,
             "groups": groups.into_iter().map(|(name, checks)| json!({ "name": name, "checks": checks })).collect::<Vec<_>>(),
-        })
+        });
+        if let Some(paths) = extra.paths {
+            report["paths"] = paths;
+        }
+        report
     }
 }
 

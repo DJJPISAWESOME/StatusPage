@@ -100,6 +100,16 @@ pub struct HistoryPage {
     pub retention_days: u32,
 }
 
+/// A route change (or its end) for a traceroute target.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RouteEvent {
+    pub at_ms: i64,
+    pub since_ms: i64,
+    pub kind: String,
+    pub what: String,
+    pub recovered: bool,
+}
+
 /// A local check's change of state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalEvent {
@@ -135,7 +145,11 @@ impl Store {
              CREATE INDEX IF NOT EXISTS history_end ON intervals(end_ms);
              CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS local_events (id INTEGER PRIMARY KEY, check_name TEXT NOT NULL, at_ms INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL);
-             CREATE INDEX IF NOT EXISTS local_events_check ON local_events(check_name,at_ms);",
+             CREATE INDEX IF NOT EXISTS local_events_check ON local_events(check_name,at_ms);
+             CREATE TABLE IF NOT EXISTS route_samples (id INTEGER PRIMARY KEY, target TEXT NOT NULL, at_ms INTEGER NOT NULL, sample TEXT NOT NULL, hops TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS route_samples_target ON route_samples(target,at_ms);
+             CREATE TABLE IF NOT EXISTS route_events (id INTEGER PRIMARY KEY, target TEXT NOT NULL, at_ms INTEGER NOT NULL, since_ms INTEGER NOT NULL, kind TEXT NOT NULL, what TEXT NOT NULL, recovered INTEGER NOT NULL);
+             CREATE INDEX IF NOT EXISTS route_events_target ON route_events(target,at_ms);",
         )?;
         Ok(Store {
             db: Arc::new(Mutex::new(db)),
@@ -211,10 +225,12 @@ impl Store {
 
     pub fn prune(&self, now: i64) -> rusqlite::Result<usize> {
         let db = self.db();
-        db.execute(
-            "DELETE FROM local_events WHERE at_ms < ?",
-            [now - RETENTION_MS],
-        )?;
+        for table in ["local_events", "route_samples", "route_events"] {
+            db.execute(
+                &format!("DELETE FROM {table} WHERE at_ms < ?"),
+                [now - RETENTION_MS],
+            )?;
+        }
         db.execute(
             "DELETE FROM intervals WHERE end_ms IS NOT NULL AND end_ms < ?",
             [now - RETENTION_MS],
@@ -234,6 +250,93 @@ impl Store {
             params![check, at_ms, state, reason],
         )?;
         Ok(())
+    }
+
+    /// Stores one trace: the reduced sample and the hops, both as JSON.
+    pub fn record_route(
+        &self,
+        target: &str,
+        at_ms: i64,
+        sample: &str,
+        hops: &str,
+    ) -> rusqlite::Result<()> {
+        self.db().execute(
+            "INSERT INTO route_samples(target,at_ms,sample,hops) VALUES(?,?,?,?)",
+            params![target, at_ms, sample, hops],
+        )?;
+        Ok(())
+    }
+
+    /// A target's samples since `since_ms`, oldest first (JSON).
+    pub fn route_samples(&self, target: &str, since_ms: i64) -> rusqlite::Result<Vec<String>> {
+        self.db()
+            .prepare(
+                "SELECT sample FROM route_samples WHERE target=? AND at_ms>=? ORDER BY at_ms, id",
+            )?
+            .query_map(params![target, since_ms], |r| r.get(0))?
+            .collect()
+    }
+
+    /// A target's latest trace: (at, sample JSON, hops JSON).
+    pub fn latest_route(&self, target: &str) -> rusqlite::Result<Option<(i64, String, String)>> {
+        self.db()
+            .query_row(
+                "SELECT at_ms,sample,hops FROM route_samples WHERE target=? ORDER BY at_ms DESC, id DESC LIMIT 1",
+                [target],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+    }
+
+    pub fn record_route_event(&self, target: &str, event: &RouteEvent) -> rusqlite::Result<()> {
+        self.db().execute(
+            "INSERT INTO route_events(target,at_ms,since_ms,kind,what,recovered) VALUES(?,?,?,?,?,?)",
+            params![target, event.at_ms, event.since_ms, event.kind, event.what, event.recovered],
+        )?;
+        Ok(())
+    }
+
+    /// Route events of one kind across targets since `since_ms`, newest first: (target, event).
+    pub fn route_events_of_kind(
+        &self,
+        kind: &str,
+        since_ms: i64,
+    ) -> rusqlite::Result<Vec<(String, RouteEvent)>> {
+        self.db()
+            .prepare(
+                "SELECT target,at_ms,since_ms,kind,what,recovered FROM route_events WHERE kind=? AND at_ms>=? ORDER BY at_ms DESC, id DESC LIMIT 20",
+            )?
+            .query_map(params![kind, since_ms], |r| {
+                Ok((
+                    r.get(0)?,
+                    RouteEvent {
+                        at_ms: r.get(1)?,
+                        since_ms: r.get(2)?,
+                        kind: r.get(3)?,
+                        what: r.get(4)?,
+                        recovered: r.get(5)?,
+                    },
+                ))
+            })?
+            .collect()
+    }
+
+    /// A target's latest route events, newest first.
+    pub fn route_events(&self, target: &str, limit: usize) -> rusqlite::Result<Vec<RouteEvent>> {
+        self.db()
+            .prepare(
+                "SELECT at_ms,since_ms,kind,what,recovered FROM route_events WHERE target=? ORDER BY at_ms DESC, id DESC LIMIT ?",
+            )?
+            .query_map(params![target, limit as i64], |r| {
+                Ok(RouteEvent {
+                    at_ms: r.get(0)?,
+                    since_ms: r.get(1)?,
+                    kind: r.get(2)?,
+                    what: r.get(3)?,
+                    recovered: r.get(4)?,
+                })
+            })?
+            .collect()
     }
 
     /// A local check's latest changes of state, newest first.
@@ -445,6 +548,38 @@ mod tests {
         assert_eq!(events[0].state, "problem");
         store.prune(t0 + 31 * DAY).unwrap();
         assert!(store.local_events("Aspen", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn routes_and_their_events_are_kept_and_pruned() {
+        let store = Store::in_memory();
+        let t0 = 1_800_000_000_000;
+        store
+            .record_route("Resolver B", t0, "{\"a\":1}", "[]")
+            .unwrap();
+        store
+            .record_route("Resolver B", t0 + MINUTE, "{\"a\":2}", "[]")
+            .unwrap();
+        assert_eq!(
+            store.route_samples("Resolver B", t0 + 1).unwrap(),
+            ["{\"a\":2}"]
+        );
+        assert_eq!(
+            store.latest_route("Resolver B").unwrap().unwrap().0,
+            t0 + MINUTE
+        );
+        let event = RouteEvent {
+            at_ms: t0 + MINUTE,
+            since_ms: t0,
+            kind: "detour".into(),
+            what: "is taking the long way".into(),
+            recovered: false,
+        };
+        store.record_route_event("Resolver B", &event).unwrap();
+        assert_eq!(store.route_events("Resolver B", 5).unwrap(), [event]);
+        store.prune(t0 + 31 * DAY).unwrap();
+        assert!(store.latest_route("Resolver B").unwrap().is_none());
+        assert!(store.route_events("Resolver B", 5).unwrap().is_empty());
     }
 
     #[test]

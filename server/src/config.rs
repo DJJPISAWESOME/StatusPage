@@ -21,6 +21,10 @@ pub struct Config {
     pub kev: KevConfig,
     /// Local monitoring (`[[checks]]`): only on this server, never on Cloudflare.
     pub checks: Vec<crate::local::config::CheckConfig>,
+    /// Reachability of the services Signal follows, from inside (`[reach]`).
+    pub reach: crate::local::config::ReachConfig,
+    /// Periodic traceroutes and route changes (`[paths]`).
+    pub paths: crate::local::config::PathsConfig,
 }
 
 /// CISA Known Exploited Vulnerabilities: which entries count as the district's own software.
@@ -322,6 +326,7 @@ impl Config {
             return Err("network.watch: ASNs must be positive".into());
         }
         crate::local::config::build_checks(&self.checks)?;
+        crate::local::config::validate_routes(&self.reach, &self.paths)?;
         Ok(())
     }
 }
@@ -397,7 +402,10 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("signal.example.toml");
         let raw = std::fs::read_to_string(path).unwrap();
         let start = raw.find("# # A core switch").expect("example checks");
-        let checks: String = raw[start..]
+        let end = raw[start..]
+            .find("# Connectivity from inside")
+            .map_or(raw.len(), |e| start + e);
+        let checks: String = raw[start..end]
             .lines()
             .filter(|l| !l.starts_with("# #"))
             .map(|l| l.strip_prefix("# ").or(l.strip_prefix('#')).unwrap_or(l))

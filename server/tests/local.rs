@@ -623,3 +623,219 @@ async fn the_route_says_not_configured_or_reports_groups() {
     assert_eq!(body["groups"][0]["checks"][0]["state"], "ok");
     assert_eq!(body["summary"]["ok"], 1);
 }
+
+// --- Reach and routes ([reach], [paths]) ---------------------------------------------------
+
+use signal_server::local::config::{PathTarget, PathsConfig, ReachConfig};
+use signal_server::local::path::Sample;
+use signal_server::local::routes::{Routes, Target};
+
+fn routes(reach: ReachConfig, paths: PathsConfig, store: Store) -> Routes {
+    let monitor = Arc::new(Monitor::new(Vec::new(), store.clone(), no_env()));
+    let http = signal_server::http::Upstream::with_rewrite(Arc::new(|u: &str| u.to_string()));
+    Routes::new(reach, paths, vec![64500], http, store, monitor)
+}
+
+#[tokio::test]
+async fn reach_sets_our_measurement_beside_the_status_page() {
+    use tokio_rustls::rustls::pki_types::CertificateDer;
+    use tokio_rustls::rustls::pki_types::pem::PemObject;
+    let pki = pki(300, "reach");
+    let server = https(pki.config.clone()).await;
+    let roots: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(&pki.ca_pem)
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let reach = ReachConfig {
+        enabled: true,
+        services: vec!["microsoft-365".into()],
+        hosts: [("microsoft-365".to_string(), vec!["localhost".to_string()])].into(),
+        ..ReachConfig::default()
+    };
+    let r = routes(reach, PathsConfig::default(), Store::in_memory())
+        .with_test_tls(server.port(), roots);
+    r.time_all().await;
+    let statuses: HashMap<String, String> =
+        [("microsoft-365".to_string(), "outage".to_string())].into();
+    let checks = r.reach_checks(&statuses);
+    assert_eq!(checks.len(), 1);
+    assert_eq!(checks[0]["state"], "ok", "{}", checks[0]);
+    assert_eq!(checks[0]["group"], "From here");
+    assert_eq!(
+        checks[0]["reason"],
+        "Microsoft 365 says it's down, but it works from here."
+    );
+    let host = &checks[0]["hosts"][0];
+    for step in ["dnsMs", "connectMs", "tlsMs", "firstByteMs"] {
+        assert!(host[step].as_f64().is_some(), "{step}: {host}");
+    }
+    assert_eq!(host["status"], 200);
+}
+
+fn sample(at: i64, cities: &[&str], asns: &[u32], hops: usize, rtt: f64) -> Sample {
+    Sample {
+        at_ms: at,
+        hop_count: hops,
+        asns: asns.to_vec(),
+        upstream: asns.iter().copied().find(|a| *a != 64500),
+        cities: cities.iter().map(|c| c.to_string()).collect(),
+        rtt_ms: Some(rtt),
+        reached: true,
+        names: [(64501, "OpenCape".to_string()), (2914, "NTT".to_string())].into(),
+    }
+}
+
+fn resolver_paths() -> PathsConfig {
+    PathsConfig {
+        enabled: true,
+        services: Vec::new(),
+        resolvers: false,
+        targets: vec![PathTarget {
+            name: "Resolver B".into(),
+            host: "203.0.113.53".into(),
+            resolver: true,
+        }],
+        ..PathsConfig::default()
+    }
+}
+
+#[tokio::test]
+async fn a_persistent_detour_is_reported_once_and_its_end_too() {
+    let store = Store::in_memory();
+    let r = routes(ReachConfig::default(), resolver_paths(), store.clone());
+    let target = Target {
+        name: "Resolver B".into(),
+        subject: "DNS to Resolver B".into(),
+        host: "203.0.113.53".into(),
+        resolver: true,
+    };
+    let now = signal_server::time::now_ms();
+    let at = |i: i64| now - (20 - i) * 900_000;
+    let usual = |i: i64| {
+        sample(
+            at(i),
+            &["Boston", "New York"],
+            &[64500, 64501, 64511],
+            6,
+            10.0,
+        )
+    };
+    let detour = |i: i64| {
+        sample(
+            at(i),
+            &["Boston", "Chicago", "New York"],
+            &[64500, 64501, 2914, 64511],
+            8,
+            32.0,
+        )
+    };
+    for i in 0..4 {
+        r.consider(&target, &usual(i), &[]).await;
+    }
+    r.consider(&target, &detour(4), &[]).await;
+    assert!(
+        store.route_events("Resolver B", 5).unwrap().is_empty(),
+        "one trace is not enough"
+    );
+    r.consider(&target, &detour(5), &[]).await;
+    let (paths, causes) = r.paths_report();
+    let upstream = &paths["targets"][0];
+    assert_eq!(upstream["state"], "attention", "{upstream}");
+    assert_eq!(
+        upstream["active"]["text"],
+        "DNS to Resolver B is taking the long way: through Chicago via NTT (+22 ms)."
+    );
+    assert_eq!(upstream["active"]["since"], signal_server::time::iso(at(4)));
+    assert_eq!(causes.len(), 1);
+    assert_eq!(causes[0]["headline"], upstream["active"]["text"]);
+    assert_eq!(
+        upstream["baseline"]["cities"],
+        serde_json::json!(["Boston", "New York"])
+    );
+    r.consider(&target, &usual(6), &[]).await;
+    r.consider(&target, &usual(7), &[]).await;
+    let events = store.route_events("Resolver B", 5).unwrap();
+    assert_eq!(events.len(), 2);
+    assert!(events[0].recovered);
+    assert_eq!(
+        events[0].what,
+        "is back to the usual route through New York"
+    );
+    let (paths, causes) = r.paths_report();
+    assert_eq!(paths["targets"][0]["state"], "ok");
+    assert!(causes.is_empty());
+}
+
+fn loopback() -> PathsConfig {
+    PathsConfig {
+        enabled: true,
+        services: Vec::new(),
+        resolvers: false,
+        targets: vec![PathTarget {
+            name: "Loopback".into(),
+            host: "127.0.0.1".into(),
+            resolver: false,
+        }],
+        ..PathsConfig::default()
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_real_trace_to_loopback_is_stored_and_learning() {
+    let r = routes(ReachConfig::default(), loopback(), Store::in_memory());
+    r.trace_all().await;
+    let (paths, _) = r.paths_report();
+    let t = &paths["targets"][0];
+    assert_eq!(paths["supported"], true);
+    assert_eq!(t["state"], "learning", "{t}");
+    assert_eq!(t["hopCount"], 1);
+    assert_eq!(t["reached"], true);
+    assert_eq!(t["hops"][0]["address"], "127.0.0.1");
+}
+
+#[tokio::test]
+async fn the_route_reports_paths_when_enabled() {
+    let upstreams: common::Upstreams = Arc::new(|_, _, _| None);
+    let mut config = common::config();
+    config.paths = loopback();
+    let server = common::start(config, Secrets::default(), upstreams).await;
+    let (status, body) = server.get_json("/api/local").await;
+    assert_eq!(status, 200);
+    assert_eq!(body["configured"], true, "{body}");
+    assert_eq!(body["paths"]["targets"][0]["name"], "Loopback");
+    assert_eq!(body["paths"]["targets"][0]["state"], "unknown");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_resolver_removed_from_dnsdist_is_retired_quietly() {
+    let store = Store::in_memory();
+    let mut paths = loopback();
+    paths.targets.clear();
+    let r = routes(ReachConfig::default(), paths, store.clone());
+    let upstream = Target {
+        name: "Resolver B".into(),
+        subject: "DNS to Resolver B".into(),
+        host: "127.0.0.1".into(),
+        resolver: true,
+    };
+    r.trace_target(&upstream).await;
+    // dnsdist no longer lists it: retired, noted once, never reported as down.
+    r.retire(&[]);
+    r.retire(&[]);
+    let (paths, causes) = r.paths_report();
+    assert!(paths["targets"].as_array().unwrap().is_empty(), "{paths}");
+    assert!(causes.is_empty());
+    assert_eq!(
+        paths["retired"],
+        serde_json::json!([{
+            "name": "Resolver B",
+            "at": paths["retired"][0]["at"],
+            "text": "Resolver B was removed from the resolvers."
+        }])
+    );
+    let events = store.route_events("Resolver B", 5).unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, "retired");
+}
