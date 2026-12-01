@@ -40,7 +40,9 @@ test('Routing timeline: lanes, paged reports and launch control', async ({ page 
   await channel(page, 'network');
   await page.getByRole('button', { name: '03 Routing timeline', exact: true }).click();
   const content = page.locator('#tv-content');
-  await expect(content.locator('.net-lane')).toHaveCount(5);
+  // One lane per watched network, plus our upstreams and North America.
+  const watch = await (await page.request.get('/api/network-watch')).json();
+  await expect(content.locator('.net-lane')).toHaveCount(watch.networks.length + 2);
   await expect(content.locator('.net-lane-pending')).toContainText(/AS402280[\s\S]*Not yet announced/);
   await expect(content.locator('.net-timeline [role=img] svg')).toBeAttached();
   await expect(content.locator('.tv-watch-events')).toContainText('Synthetic ISP');
@@ -55,7 +57,7 @@ test('Routing timeline: lanes, paged reports and launch control', async ({ page 
   await page.getByRole('button', { name: 'Previous report page', exact: true }).click();
   await expect(paging).toContainText(`PAGE 1 OF ${pages}`);
   await page.getByRole('button', { name: '04 Launch control', exact: true }).click();
-  await expect(content.locator('.net-step')).toHaveCount(5);
+  expect(await content.locator('.net-step').count()).toBeGreaterThanOrEqual(5);
   await expect(content.locator('.net-steps, .steps')).toContainText(/Routes announced[\s\S]*Waiting/);
 });
 

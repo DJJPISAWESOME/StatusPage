@@ -22,10 +22,20 @@ export class WatchStore {
         api('/api/network-route').catch(() => null)
       ]);
       if (version !== this.#version) return null;
+      // Routing security (RPKI, IRR) for networks being launched; the server caches it for an hour.
+      const security = Object.fromEntries(
+        await Promise.all(
+          ((data.networks || []) as Json[])
+            .filter(n => n.launch)
+            .map(async n => [n.asn, await api(`/api/routing-security?asn=${n.asn}`).catch(() => null)])
+        )
+      );
+      if (version !== this.#version) return null;
       const routeNames = route?.asn && route.organization ? { [route.asn]: route.organization } : {};
       this.report = {
         ...data,
         route: route || this.report?.route || null,
+        security,
         names: { ...this.report?.names, ...routeNames, ...data.names }
       };
       this.#attempted.clear();

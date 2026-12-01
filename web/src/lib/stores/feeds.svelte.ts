@@ -103,3 +103,15 @@ export class KevStore {
     }
   }
 }
+
+/** Cloud providers' networks as Cloudflare Radar sees them (/api/cloud-health), for possible causes. */
+export class CloudHealthStore {
+  data = $state.raw<Json | null>(null);
+  async refresh(): Promise<void> {
+    try {
+      this.data = await api('/api/cloud-health');
+    } catch {
+      // Keep the last answer; possible causes from status pages still work without it.
+    }
+  }
+}

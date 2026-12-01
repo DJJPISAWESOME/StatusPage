@@ -8,7 +8,7 @@ test('the band says how things are in one sentence, in the state colour', async 
   await expect(band).toContainText('4 things need attention');
   await expect(band).toContainText('Akamai and OpenAI are slow.');
   await expect(band.getByRole('link', { name: 'Open Cloudflare status' })).toHaveAttribute('href', /^https:/);
-  await expect(page.locator('#nav-count')).toHaveText('32');
+  await expect(page.locator('#nav-count')).toHaveText('34');
   await expect(page.locator('#nav-breaking')).toBeVisible();
   await expect(page.locator('#connection-label')).toHaveText(/Reconnecting|Connecting/);
 });
@@ -17,7 +17,7 @@ test('today’s cards, the preview notice and breaking news', async ({ page }) =
   await openDashboard(page);
   await expect(page.locator('#notice')).toContainText('DESIGN PREVIEW');
   const cards = page.locator('#health .card');
-  await expect(cards.filter({ hasText: 'Services' })).toContainText('27 of 32 working');
+  await expect(cards.filter({ hasText: 'Services' })).toContainText('29 of 34 working');
   await expect(cards.filter({ hasText: 'Schools today' })).toContainText('2 Hour Delay');
   await expect(cards.filter({ hasText: 'Network' })).toContainText('Edge BOS');
   await expect(page.locator('#breaking')).toContainText(
@@ -107,14 +107,9 @@ test('the train runs from typed letters, never from a text field', async ({ page
 });
 
 test('a possible cause is shown in the service’s details', async ({ page }) => {
-  const status = await (await page.request.get('/api/status')).json();
-  const openai = status.services.find((s: { id: string }) => s.id === 'openai');
-  openai.causes = [{ provider: 'Azure', title: 'Increased errors in East US' }];
-  await page.route('**/api/status', route => route.fulfill({ json: status }));
+  // OpenAI runs on Azure, and Cloudflare Radar reports an anomaly on Azure's network.
   await openDashboard(page);
   await page.locator('#service-search').fill('OpenAI');
   await page.locator('.service-open').click();
-  await expect(page.locator('#service-dialog .cause')).toHaveText(
-    'Possible cause: Azure — Increased errors in East US'
-  );
+  await expect(page.locator('#service-dialog .cause')).toHaveText(/^Possible cause: Azure · Traffic anomaly/);
 });

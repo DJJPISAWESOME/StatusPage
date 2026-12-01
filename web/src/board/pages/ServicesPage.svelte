@@ -15,7 +15,6 @@
   import { LABELS, sentence as capital } from '$lib/format';
   import { servicesSentence, issueSentence } from '$lib/sentences/services';
   import { kevItems } from '$lib/news';
-  import { causesOf } from '$lib/causes';
   import type { BoardEngine } from '$lib/board/engine.svelte';
   import type { Card } from '$lib/sentences/types';
   import type { Json } from '$lib/api';
@@ -41,8 +40,8 @@
   const focus = $derived(index >= 0 ? issues[index] : null);
   const said = $derived(
     focus
-      ? issueSentence(focus, index, issues.length, layerOf(focus.service).name)
-      : servicesSentence(summary)
+      ? issueSentence(focus, index, issues.length, layerOf(focus.service).name, signal.causeOf)
+      : servicesSentence(summary, signal.causeOf)
   );
   $effect(() => frame.set(said.field));
 
@@ -117,9 +116,9 @@
         note: parts.length > 2 ? `+${parts.length - 2} more` : ''
       }
     ];
-    const cause = causesOf(service)[0];
+    const cause = signal.causeOf(service);
     if (cause)
-      cards.push({ label: 'Possible cause', value: cause.provider, note: cause.title, tone: 'attention' });
+      cards.push({ label: 'Possible cause', value: cause.name, note: cause.title, tone: 'attention' });
     if (service.held)
       cards.push({ label: 'Last check', value: 'Failed', note: `Status from ${ago(service.lastSuccessAt)}` });
     return cards;

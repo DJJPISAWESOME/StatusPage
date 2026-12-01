@@ -2,7 +2,7 @@
 // public/board-services.js. Outages lead ("Google Workspace is down."), slow services follow in
 // the detail ("Clever and Zoom are slow."), and a possible cause is named when the snapshot
 // links one ("Likely cause: AWS is having trouble — …").
-import { causesOf } from '../causes';
+import type { CauseOf } from '../causes';
 import { list, verb, type Sentence } from './types';
 import type { Json } from '../api';
 
@@ -18,16 +18,16 @@ function phrase(names: string[], state: string): string {
 }
 
 /** "Likely cause: AWS is having trouble — Increased error rates in us-east-1." */
-export function causeSentence(services: Json[]): string {
+export function causeSentence(services: Json[], causeOf: CauseOf = () => null): string {
   for (const service of services) {
-    const cause = causesOf(service)[0];
+    const cause = causeOf(service);
     if (cause)
-      return `Likely cause: ${cause.provider} is having trouble${cause.title ? ` — ${cause.title.replace(/\.$/, '')}` : ''}.`;
+      return `Likely cause: ${cause.name} is having trouble${cause.title ? ` — ${cause.title.replace(/\.$/, '')}` : ''}.`;
   }
   return '';
 }
 
-export function servicesSentence(summary: Json): Sentence {
+export function servicesSentence(summary: Json, causeOf: CauseOf = () => null): Sentence {
   const { counts, issues, total } = summary;
   if (!total)
     return {
@@ -78,7 +78,7 @@ export function servicesSentence(summary: Json): Sentence {
           'degraded'
         )}.`
       : '',
-    causeSentence([...lead, ...slow])
+    causeSentence([...lead, ...slow], causeOf)
   ]
     .filter(Boolean)
     .join(' ');
@@ -97,14 +97,20 @@ export function servicesSentence(summary: Json): Sentence {
 }
 
 /** One issue in focus: "Cloudflare is down." with its incident as detail. */
-export function issueSentence(issue: Json, index: number, count: number, layer: string): Sentence {
+export function issueSentence(
+  issue: Json,
+  index: number,
+  count: number,
+  layer: string,
+  causeOf: CauseOf = () => null
+): Sentence {
   const { service, state } = issue;
   const incidents: Json[] = service.incidents || [];
   const lead =
     incidents.find(i => i.impact === state) ||
     incidents.find(i => i.impact !== 'operational') ||
     incidents[0];
-  const cause = causeSentence([service]);
+  const cause = causeSentence([service], causeOf);
   return {
     field: state === 'maintenance' ? 'calm' : 'attention',
     kicker: `${index + 1} of ${count} · ${layer} layer`,

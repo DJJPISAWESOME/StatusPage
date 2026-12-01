@@ -15,7 +15,7 @@
   const signal = useSignal();
   const { status, radio, weather } = signal;
   const summary = $derived(boardSummary(status.services, status.now));
-  const said = $derived(servicesSentence(summary));
+  const said = $derived(servicesSentence(summary, signal.causeOf));
   const first = $derived(summary.issues[0]?.service);
   const NAV = [
     ['#overview', 'Today'],

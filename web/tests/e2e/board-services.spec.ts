@@ -11,7 +11,7 @@ test('the overview: one sentence on the attention field, with the day in cards',
   await expect(content).toContainText('4 things need attention');
   await expect(content).toContainText('Akamai and OpenAI are slow.');
   const cards = content.locator('.card');
-  await expect(cards.filter({ hasText: 'Services' })).toContainText('27 of 32 working');
+  await expect(cards.filter({ hasText: 'Services' })).toContainText('29 of 34 working');
   await expect(cards.filter({ hasText: 'Schools' })).toContainText('2 Hour Delay');
   await expect(content.locator('.queue button')).toHaveCount(4);
   await expect(page.locator('#tv-overview')).toHaveText(/4 need attention · Cloudflare/);
@@ -33,14 +33,11 @@ test('one page per issue, with what it affects; the queue jumps to one', async (
 });
 
 test('a possible cause is named on the issue page', async ({ page }) => {
-  const status = await (await page.request.get('/api/status')).json();
-  const openai = status.services.find((s: { id: string }) => s.id === 'openai');
-  openai.causes = [{ provider: 'Azure', title: 'Increased errors in East US' }];
-  await page.route('**/api/status', route => route.fulfill({ json: status }));
+  // OpenAI runs on Azure, and Cloudflare Radar reports an anomaly on Azure's network.
   await openBoard(page);
   await page.getByRole('button', { name: 'Show OpenAI', exact: true }).click();
   const content = page.locator('#tv-content');
-  await expect(content).toContainText('Likely cause: Azure is having trouble — Increased errors in East US.');
+  await expect(content).toContainText('Likely cause: Azure is having trouble — Traffic anomaly');
   await expect(content.locator('.card').filter({ hasText: 'Possible cause' })).toContainText('Azure');
 });
 
@@ -53,7 +50,7 @@ test('the Uptime page shows seven days per service from history', async ({ page 
   await expect(content.locator('.uptime-chart')).toHaveCount(2);
   await expect(content.locator('.uptime-chart svg').first()).toBeAttached();
   const rows = content.locator('table.sr-only tbody tr');
-  await expect(rows).toHaveCount(32);
+  await expect(rows).toHaveCount(34);
   await expect(rows.filter({ hasText: 'Cloudflare' })).toContainText(/\d+(\.\d)?%/);
 });
 

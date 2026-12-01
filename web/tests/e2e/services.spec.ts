@@ -4,7 +4,7 @@ test('shows twelve services, then all of them', async ({ page }) => {
   await openDashboard(page);
   await expect(page.locator('.service-card')).toHaveCount(12);
   await page.locator('#services-more').click();
-  await expect(page.locator('.service-card')).toHaveCount(32);
+  await expect(page.locator('.service-card')).toHaveCount(34);
   await page.locator('#services-more').click();
   await expect(page.locator('.service-card')).toHaveCount(12);
 });

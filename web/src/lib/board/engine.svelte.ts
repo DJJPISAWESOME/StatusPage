@@ -23,7 +23,7 @@ export const CHANNEL_NAMES: Record<Channel, string> = {
 export const WEATHER_PAGES = [
   'Local conditions',
   'Hour by hour',
-  'AI temperature outlook',
+  'AI weather outlook',
   'The week ahead',
   'Alerts & sky'
 ];

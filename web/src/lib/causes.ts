@@ -1,27 +1,21 @@
-// "Possible cause": when a SaaS service is degraded and an infrastructure provider it depends on
-// has an active incident, the status snapshot lists it under `service.causes`. Signal does not
-// prove the link; it shows the overlap. The exact shape is set by the Worker, so this reads the
-// likely field names and ignores anything it cannot describe.
+// "Possible cause": a troubled app whose cloud (its `runsOn`, from the server catalog) has an
+// active incident on its status page, or a network disruption seen by Cloudflare Radar
+// (/api/cloud-health). The rule is public/dependencies.js; it is a hint, never a diagnosis.
+import { possibleCause, causeText as legacyText } from '$legacy/dependencies.js';
 import type { Json } from './api';
 
 export interface Cause {
-  provider: string;
+  id: string;
+  name: string;
   title: string;
-  state?: string;
+  source: string;
+}
+export type CauseOf = (service: Json) => Cause | null;
+
+/** A resolver for the services in a snapshot, with their effective states and cloud health. */
+export function causeResolver(services: Json[], cloud: Json, stateOf: (s: Json) => string): CauseOf {
+  return service => possibleCause(service, services, { stateOf, cloud });
 }
 
-export function causesOf(service: Json): Cause[] {
-  const list: Json[] = Array.isArray(service?.causes) ? service.causes : [];
-  return list.flatMap(cause => {
-    const provider =
-      cause?.provider || cause?.name || cause?.service?.name || cause?.serviceName || cause?.serviceId;
-    const title =
-      cause?.title || cause?.incident?.title || (typeof cause?.incident === 'string' ? cause.incident : '');
-    return provider
-      ? [{ provider: String(provider), title: String(title || ''), state: cause?.status || cause?.state }]
-      : [];
-  });
-}
-
-export const causeText = (cause: Cause): string =>
-  `Possible cause: ${cause.provider}${cause.title ? ` — ${cause.title}` : ''}`;
+/** "Possible cause: Azure · Traffic anomaly on MICROSOFT-CORP" */
+export const causeText = (cause: Cause | null): string => legacyText(cause);

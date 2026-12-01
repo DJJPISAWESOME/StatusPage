@@ -1,6 +1,6 @@
 <!--
   Weather for Warren, RI in five pages, each one sentence on the colour of the sky ("41° and
-  snowing.") with cards for the facts: right now, hour by hour, the AI temperature outlook, the
+  snowing.") with cards for the facts: right now, hour by hour, the AI weather outlook, the
   week ahead, and alerts & sky (NWS alerts, air quality, UV and sun times).
 -->
 <script lang="ts">
@@ -11,7 +11,6 @@
     localConditions,
     weatherEffect,
     restOfDay,
-    modelDailyHighs,
     weekWatch
   } from '$legacy/board-weather.js';
   import { weatherInfo } from '$legacy/weather-icons.js';
@@ -23,17 +22,17 @@
     weatherKicker,
     todayDetail,
     hoursHeadline,
-    modelsHeadline,
-    weekHeadline,
-    dayName
+    outlookHeadline,
+    weekHeadline
   } from '$lib/sentences/weather';
   import { round } from '$lib/format';
-  import { modelSeries, hasValues, compass, uvLabel, boardAqi, daylight } from '$lib/weather';
+  import { modelSeries, compass, uvLabel, boardAqi, daylight } from '$lib/weather';
   import type { Json } from '$lib/api';
   import Sentence from '../../components/Sentence.svelte';
   import Cards from '../../components/Cards.svelte';
   import WeatherIcon from '../../components/WeatherIcon.svelte';
-  import ModelChart from '../../components/ModelChart.svelte';
+  import OutlookChart from '../../components/OutlookChart.svelte';
+  import { modelDays, outlookSummary, dayName as outlookDay } from '$legacy/ai-outlook.js';
 
   let { page, now }: { page: number; now: number } = $props();
   const { boardWeather } = useSignal();
@@ -71,7 +70,9 @@
   });
   const start = $derived(hour * 3600);
   const series = $derived(modelSeries(forecast?.models || [], start));
-  const highs = $derived(modelDailyHighs(forecast?.models || [], tz, now));
+  // The AI outlook: each model's days ahead and plain-language lines (public/ai-outlook.js).
+  const outlook = $derived(modelDays(forecast?.models || [], tz, now));
+  const summaryLines = $derived(outlookSummary(outlook, now));
   const week = $derived.by(() => {
     if (!daily?.time?.length) return null;
     const first = Math.max(0, day);
@@ -210,37 +211,42 @@
 {:else if page === 2}
   <Sentence
     size="board-compact"
-    kicker="AI temperature outlook · ECMWF AIFS and NOAA AIGFS"
-    headline={modelsHeadline(highs)}
-    detail={series.map(m => m.name).join(' · ')}
+    kicker={`AI weather outlook · ${series.map(m => m.name).join(' and ')}`}
+    headline={outlookHeadline(summaryLines)}
+    detail={summaryLines
+      .slice(1, 3)
+      .map(l => `${l.text}.`)
+      .join(' ')}
   />
-  {#if !hasValues(series)}
+  {#if !outlook.length}
     <p class="empty">AI forecasts are unavailable. No substitute model is shown.</p>
   {:else}
     <div class="chart">
-      <ModelChart
-        {series}
-        {start}
-        timeZone={tz}
-        {now}
+      <OutlookChart
+        rows={outlook}
+        names={series.map(m => m.name)}
         big
         height="100%"
-        label="Temperature forecast over the next 48 hours from each AI model. Daily highs are in the cards below."
+        label="Daily highs from each AI model for the days ahead, with rain and snow. The next days are in the cards below."
       />
     </div>
-    {#if highs.length}
-      <Cards
-        label="Daily highs by model"
-        size="compact"
-        columns={highs.length}
-        cards={highs.map(row => ({
-          label: dayName(row.weekday),
-          value: row.highs.map((v: number | null) => round(v, '°')).join(' / '),
-          note: row.gap === null ? row.agreement : `${row.agreement} · ${Math.round(row.gap)}° apart`,
-          tone: row.agreement === 'Uncertain' ? 'attention' : ''
-        }))}
-      />
-    {/if}
+    <Cards
+      label="The next days by model"
+      size="compact"
+      columns={Math.min(6, outlook.length)}
+      cards={outlook.slice(0, 6).map(row => ({
+        label: outlookDay(row, now),
+        value: row.models.map(m => (m ? round(m.high, '°') : '—')).join(' / '),
+        note: [
+          row.agreement,
+          row.snow !== 'no' ? `snow ${row.snow === 'split' ? 'split' : 'likely'}` : '',
+          row.rain !== 'no' ? `rain ${row.rain === 'split' ? 'split' : 'likely'}` : ''
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        tone: row.agreement === 'Models split' ? 'attention' : ''
+      }))}
+    />
   {/if}
 {:else if page === 3}
   {#if !week}

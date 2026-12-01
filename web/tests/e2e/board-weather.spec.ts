@@ -24,10 +24,9 @@ test('Warren, RI weather: five pages, each one sentence on the sky', async ({ pa
   await expect(content.locator('.tv-hour .icon-unknown')).toHaveCount(0);
   await expect(content.locator('.tv-hour[aria-current=time]')).toHaveCount(1);
 
-  await page.getByRole('button', { name: '03 AI temperature outlook', exact: true }).click();
-  await expect(content.locator('h1')).toHaveText(/^AI models (agree|disagree)/);
-  await expect(content.locator('.model-chart svg path').first()).toBeAttached();
-  await expect(content.locator('.model-chart')).toContainText('NOW');
+  await page.getByRole('button', { name: '03 AI weather outlook', exact: true }).click();
+  await expect(content.locator('h1')).toHaveText(/^(AI models|Windy)/);
+  await expect(content.locator('.outlook-chart svg path').first()).toBeAttached();
   await expect(content.locator('.card').first()).toBeVisible();
 
   await page.getByRole('button', { name: '04 The week ahead', exact: true }).click();

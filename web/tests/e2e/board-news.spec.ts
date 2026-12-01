@@ -21,6 +21,7 @@ test('an exploited flaw in software you run leads the Signal Desk', async ({ pag
 });
 
 test('without the catalog, the breaking story leads', async ({ page }) => {
+  await page.route('**/api/kev', route => route.fulfill({ status: 503, json: { error: 'down' } }));
   await openBoard(page);
   await channel(page, 'news');
   await expect(page.locator('#tv-content h1')).toHaveText(/browser emergency update/);

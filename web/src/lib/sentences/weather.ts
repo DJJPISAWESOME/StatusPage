@@ -109,3 +109,8 @@ export const dayName = (short: string): string => DAYS[short] || short;
 export function weekHeadline(notes: { title: string; detail: string }[]): Sentence['headline'] {
   return notes.length ? `${notes[0].title}.` : 'A quiet week ahead.';
 }
+
+/** The outlook's first plain-language line as a headline ("AI models agree: 1–3 in. of snow Thursday."). */
+export function outlookHeadline(lines: { text: string }[]): string {
+  return lines.length ? `${lines[0].text}.` : 'AI forecasts are unavailable.';
+}

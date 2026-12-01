@@ -11,7 +11,8 @@ import {
   ConnectionStore,
   PowerStore,
   BoardWeatherStore,
-  KevStore
+  KevStore,
+  CloudHealthStore
 } from './stores/feeds.svelte';
 import { WatchStore } from './stores/watch.svelte';
 import { WeekHistoryStore } from './stores/history.svelte';
@@ -19,6 +20,7 @@ import { DiagnosticsStore } from './stores/diagnostics.svelte';
 import { VersionStore } from './version.svelte';
 import { BoardAlertsController } from './board/alerts.svelte';
 import { hotSwap, type Handoff } from './hot-swap';
+import { causeResolver, type CauseOf } from './causes';
 import { session, store } from './storage';
 import { RANK } from './format';
 
@@ -30,6 +32,11 @@ export class Signal {
   weather = new WeatherStore();
   news = new NewsStore();
   kev = new KevStore();
+  cloud = new CloudHealthStore();
+  /** The possible cause behind a troubled service (its cloud in trouble), or null. */
+  causeOf = $derived<CauseOf>(
+    causeResolver(this.status.boardServices, this.cloud.data, s => effective(s, this.status.now))
+  );
   closings = new ClosingsStore();
   connection = new ConnectionStore();
   watch = new WatchStore();

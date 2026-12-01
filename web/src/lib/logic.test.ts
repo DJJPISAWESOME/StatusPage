@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createNetworkAlarm, spokenNetwork, HOLD_MS } from './network-alarm';
 import { dailyUptime, weekBar, weekTotals, resolvedThisWeek, startOfLocalDay } from './uptime';
 import { vendorGroups, kevItems } from './news';
-import { causesOf, causeText } from './causes';
+import { causeResolver, causeText } from './causes';
 import { pageAssets } from './hot-swap';
 import { modelSeries } from './weather';
 import { tickerItems } from './board/ticker';
@@ -108,20 +108,31 @@ describe('news helpers', () => {
     expect(items.map(i => i.cveID)).toEqual(['2', '1']);
     expect(kevItems({ available: false })).toEqual([]);
   });
-  it('reads possible causes in several shapes', () => {
-    expect(
-      causesOf({
-        causes: [
-          { provider: 'AWS', title: 'x' },
-          { service: { name: 'Azure' }, incident: { title: 'y' } },
-          {}
-        ]
-      })
-    ).toEqual([
-      { provider: 'AWS', title: 'x', state: undefined },
-      { provider: 'Azure', title: 'y', state: undefined }
-    ]);
-    expect(causeText({ provider: 'AWS', title: '' })).toBe('Possible cause: AWS');
+  it('names a possible cause: a troubled app on a troubled cloud', () => {
+    const services = [
+      { id: 'openai', name: 'OpenAI', status: 'degraded', runsOn: ['azure'] },
+      { id: 'azure', name: 'Azure', status: 'outage', incidents: [{ title: 'East US errors' }] },
+      { id: 'clever', name: 'Clever', status: 'degraded', runsOn: ['aws'] },
+      { id: 'aws', name: 'AWS', status: 'operational' }
+    ];
+    const cloud = {
+      providers: [
+        {
+          id: 'aws',
+          name: 'Amazon (AWS)',
+          active: true,
+          events: [{ ongoing: true, description: 'Traffic anomaly' }]
+        }
+      ]
+    };
+    const causeOf = causeResolver(services, cloud, s => s.status);
+    expect(causeText(causeOf(services[0]))).toBe('Possible cause: Azure · East US errors');
+    expect(causeOf(services[2])).toMatchObject({
+      name: 'AWS',
+      title: 'Traffic anomaly',
+      source: 'Cloudflare Radar'
+    });
+    expect(causeOf(services[3])).toBeNull();
   });
   it('builds the ticker with exploited flaws and vendor news', () => {
     const items = tickerItems(

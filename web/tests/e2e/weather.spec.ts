@@ -8,9 +8,12 @@ test('local weather, the AI model chart, the 7-day outlook and sky details', asy
   );
   // ECharts draws the model comparison as SVG.
   await expect(page.locator('#forecast-chart svg path').first()).toBeAttached();
-  await page.locator('#forecast summary').click();
+  await page.getByText('View forecast values').click();
   await expect(page.locator('#forecast-table tbody tr')).toHaveCount(17);
   await expect(page.locator('#daily-forecast .daily-row')).toHaveCount(7);
+  // The AI outlook: plain-language lines and a chart of the days ahead.
+  await expect(page.locator('#ai-outlook li').first()).toHaveText(/^(AI models|Windy)/);
+  await expect(page.locator('#ai-outlook .outlook-chart svg path').first()).toBeAttached();
   await expect(page.locator('#sky-panel')).toContainText(/Sunrise[\s\S]*Sunset[\s\S]*Daylight/);
 });
 

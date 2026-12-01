@@ -39,6 +39,7 @@
     void status.load();
     status.connect();
     void signal.connection.load();
+    void signal.cloud.refresh();
     void weather.start();
     signal.startUpdates();
     signal.resume(handoff);
@@ -47,6 +48,7 @@
       if (document.hidden && !status.backgroundAlerts()) return;
       status.heartbeat();
     }, 60000);
+    const cloudTimer = setInterval(() => void signal.cloud.refresh(), 5 * 60000);
     const weatherTimer = setInterval(() => {
       if (!document.hidden) void weather.load();
     }, 15 * 60000);
@@ -76,6 +78,7 @@
     return () => {
       clearInterval(minute);
       clearInterval(weatherTimer);
+      clearInterval(cloudTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('fullscreenchange', onFullscreen);
       removeEventListener('offline', onOffline);

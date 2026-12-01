@@ -4,7 +4,7 @@
   import { effective, statusLabel } from '$lib/stores/status.svelte';
   import { LABELS, age, sentence, safeUrl } from '$lib/format';
   import Dialog from '../../components/Dialog.svelte';
-  import { causesOf, causeText } from '$lib/causes';
+  import { causeText } from '$lib/causes';
 
   const signal = useSignal();
   let id = $state<string | null>(null);
@@ -38,7 +38,7 @@
         Unconfirmed if checks keep failing.
       </p>
     {/if}
-    {#each causesOf(s) as cause, i (i)}<p class="cause">{causeText(cause)}</p>{/each}
+    {#if signal.causeOf(s)}<p class="cause">{causeText(signal.causeOf(s))}</p>{/if}
     {#if s.error || s.note}<p class="fine">{s.error || s.note}</p>{/if}
     {#if s.affected?.length}
       <p class="fine">

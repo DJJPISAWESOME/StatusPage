@@ -154,6 +154,7 @@ declare module '$legacy/network-board.js' {
   export const timelineDays: (now?: number, timeZone?: string) => string[];
   export const timelineReports: (report: Any) => Any[];
   export const launchSteps: (report: Any, network: Any) => Any[];
+  export const securitySteps: (security: Any) => Any[];
 }
 declare module '$legacy/network-channel.js' {
   export const feedDiagnostic: (feed: Any) => string;
@@ -244,4 +245,41 @@ declare module '$legacy/easter-train.js' {
 }
 declare module '$legacy/dashboard-extras.js' {
   export const aqiLabel: (aqi: number) => string;
+}
+declare module '$legacy/dependencies.js' {
+  export const possibleCause: (
+    service: Any,
+    services?: Any[],
+    options?: { stateOf?: (s: Any) => string; cloud?: Any }
+  ) => { id: string; name: string; title: string; source: string } | null;
+  export const causeText: (cause: Any) => string;
+}
+declare module '$legacy/ai-outlook.js' {
+  export interface ModelDay {
+    high: number;
+    low: number;
+    precipitation: number | null;
+    snowfall: number | null;
+    wind: number | null;
+    gust: number | null;
+    cloud: number | null;
+  }
+  export interface OutlookRow {
+    date: string;
+    weekday: string;
+    stamp: number;
+    models: (ModelDay | null)[];
+    gap: number | null;
+    rain: 'yes' | 'split' | 'no';
+    snow: 'yes' | 'split' | 'no';
+    agreement: string;
+  }
+  export const modelDays: (models?: Any[], timezone?: string, now?: number, days?: number) => OutlookRow[];
+  export const agreement: (days: ModelDay[]) => Any;
+  export const dayName: (row: OutlookRow, now?: number) => string;
+  export const outlookSummary: (
+    rows: OutlookRow[],
+    now?: number,
+    count?: number
+  ) => { tone: 'agree' | 'split'; kind: string; text: string }[];
 }

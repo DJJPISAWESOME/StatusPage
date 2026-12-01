@@ -44,8 +44,12 @@ describe('services', () => {
     expect(s.detail).toBe('Clever and Zoom are slow.');
   });
   it('names a likely cause when the snapshot links one', () => {
-    const clever = svc('Clever', { causes: [{ provider: 'AWS', title: 'Elevated errors in us-east-1.' }] });
-    const s = servicesSentence(summary([{ service: clever, state: 'degraded' }]));
+    const clever = svc('Clever');
+    const causeOf = (service: { id: string }) =>
+      service.id === 'clever'
+        ? { id: 'aws', name: 'AWS', title: 'Elevated errors in us-east-1.', source: 'status page' }
+        : null;
+    const s = servicesSentence(summary([{ service: clever, state: 'degraded' }]), causeOf);
     expect(s.headline).toBe('Clever is slow.');
     expect(s.detail).toBe('Likely cause: AWS is having trouble — Elevated errors in us-east-1.');
     expect(causeSentence([svc('Zoom')])).toBe('');

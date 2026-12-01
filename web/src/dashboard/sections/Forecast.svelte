@@ -12,6 +12,8 @@
   import Badge from '../../components/Badge.svelte';
   import Metric from '../../components/Metric.svelte';
   import ModelChart from '../../components/ModelChart.svelte';
+  import OutlookChart from '../../components/OutlookChart.svelte';
+  import { modelDays, outlookSummary, dayName } from '$legacy/ai-outlook.js';
   import WeatherIcon from '../../components/WeatherIcon.svelte';
   import ScrollRegion from '../../components/ScrollRegion.svelte';
 
@@ -35,6 +37,9 @@
       .slice(0, 12)
   );
   const delta = $derived(forecast ? disagreement(forecast.models) : null);
+  // The AI outlook for the days ahead, with plain-language lines (public/ai-outlook.js).
+  const outlook = $derived(modelDays(forecast?.models || [], tz));
+  const lines = $derived(outlookSummary(outlook, Date.now(), 5));
   const time = (s: unknown) =>
     Number.isFinite(s)
       ? new Date((s as number) * 1000).toLocaleTimeString([], {
@@ -173,6 +178,41 @@
       <p class="fine">Local best-match forecast. Separate from the AI comparison.</p>
     </Panel>
   </div>
+  {#if outlook.length}
+    <Panel id="ai-outlook" eyebrow="AI WEATHER OUTLOOK" title={`The next ${outlook.length} days`} level={3}>
+      <ul class="lines">
+        {#each lines as line, i (i)}<li class="tone-{line.tone}">{line.text}.</li>{/each}
+      </ul>
+      <OutlookChart rows={outlook} names={series.map(m => m.name)} />
+      <details>
+        <summary>View daily values</summary>
+        <ScrollRegion label="AI outlook by day">
+          <table>
+            <thead>
+              <tr>
+                <th>Day</th>
+                {#each series as m (m.name)}<th>{m.name} high</th>{/each}
+                <th>Rain</th>
+                <th>Snow</th>
+                <th>Agreement</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each outlook as row (row.date)}
+                <tr>
+                  <th>{dayName(row)}</th>
+                  {#each row.models as d, i (i)}<td>{d ? num(d.high, '°') : '—'}</td>{/each}
+                  <td>{row.models.map(d => (d ? num(d.precipitation, '', 2) : '—')).join(' / ')} in</td>
+                  <td>{row.models.map(d => (d ? num(d.snowfall, '', 1) : '—')).join(' / ')} in</td>
+                  <td>{row.agreement}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </ScrollRegion>
+      </details>
+    </Panel>
+  {/if}
   {#if forecast}
     <div class="grid">
       <Panel id="local-outlook" title="The next 12 hours" level={3}>
@@ -245,6 +285,19 @@
     display: grid;
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     gap: var(--space-5);
+  }
+  .lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .lines .tone-split::before {
+    content: '≠ ';
   }
   .legend {
     display: flex;

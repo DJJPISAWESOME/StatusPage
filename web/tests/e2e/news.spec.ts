@@ -7,7 +7,7 @@ test('vendor news with status, exploited flaws, Patch Tuesday, security, nationa
   await openDashboard(page);
   const desk = page.locator('#news-desk');
   await expect(desk.locator('.vendor-news')).toContainText(
-    /WHAT YOUR VENDORS ANNOUNCED[\s\S]*Google[\s\S]*Apple/
+    /WHAT YOUR VENDORS ANNOUNCED[\s\S]*Google[\s\S]*Jamf[\s\S]*Apple/
   );
   await expect(desk.locator('.news-watch')).toContainText(
     /Exploited flaws in software you run[\s\S]*Google Chrome[\s\S]*you run this/
@@ -22,6 +22,7 @@ test('vendor news with status, exploited flaws, Patch Tuesday, security, nationa
 });
 
 test('without the CISA catalog the panel says so', async ({ page }) => {
+  await page.route('**/api/kev', route => route.fulfill({ status: 503, json: { error: 'down' } }));
   await openDashboard(page);
   await expect(page.locator('#news-desk .news-watch')).toContainText('catalog is unavailable');
 });
