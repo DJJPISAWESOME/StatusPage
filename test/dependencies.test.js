@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { possibleCause, causeText } from '../public/dependencies.js';
+import { possibleCause, causeText } from '../shared/dependencies.js';
 import { cloudHealth, groupCloudEvents } from '../src/cloud-health.js';
 import { SERVICES } from '../src/catalog.js';
 

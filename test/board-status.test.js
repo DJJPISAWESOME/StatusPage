@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boardChanges } from '../public/board-status.js';
+import { boardChanges } from '../shared/board-status.js';
 test('Board notices ignore initial and repeated snapshots but include outages, recovery and stale data', () => {
   const first = [
     { id: 'a', name: 'A', status: 'operational', checkedAt: new Date(1000).toISOString(), staleAfterMs: 5000 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRadioControl } from '../public/radio-control.js';
+import { createRadioControl } from '../shared/radio-control.js';
 
 test('radio output combines saved volume with alert ducking without changing the saved volume', () => {
   const audio = { volume: 0.5 },
@@ -35,7 +35,7 @@ test('a connecting stream starts silent and fades in once playing', t => {
   assert.equal(audio.volume, 0.6);
 });
 
-import { RadioRecovery } from '../public/radio-player.js';
+import { RadioRecovery } from '../shared/radio-player.js';
 import { readLimited } from '../src/security.js';
 test('a stall during the reconnect backoff does not leave the radio stuck', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });

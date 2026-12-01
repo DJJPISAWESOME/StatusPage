@@ -1,5 +1,5 @@
-// Settings stored in this browser only, under the same `signal:` keys as the current UI so a
-// viewer's choices carry over at cut-over. Storage can be unavailable (private mode, blocked
+// Settings stored in this browser only, under the `signal:` keys the earlier UI also used, so a
+// viewer's choices carried over at the switch. Storage can be unavailable (private mode, blocked
 // site data), so every access is guarded and falls back.
 export const store = {
   get<T>(key: string, fallback: T): T {

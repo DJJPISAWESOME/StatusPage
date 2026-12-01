@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { latencyStats, createDiagnostics, RESOLVERS, ENDPOINTS } from '../public/diagnostics.js';
+import { latencyStats, createDiagnostics, RESOLVERS, ENDPOINTS } from '../shared/diagnostics.js';
 
 test('latency stats report median, jitter and loss', () => {
   const stats = latencyStats([{ ms: 10 }, { ms: 14 }, { ms: null }, { ms: 12 }]);
@@ -59,7 +59,7 @@ test('diagnostic targets are https only', () => {
 });
 
 test('the latency probe uses a static file and reads server time from the Date header', async () => {
-  const { staticProbe } = await import('../public/diagnostics.js');
+  const { staticProbe } = await import('../shared/diagnostics.js');
   const calls = [];
   const reply = await staticProbe(undefined, async (url, init) => {
     calls.push([url, init.method]);

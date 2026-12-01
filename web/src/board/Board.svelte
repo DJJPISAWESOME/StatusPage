@@ -7,13 +7,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fly } from 'svelte/transition';
-  import { boardSummary } from '$legacy/board-services.js';
-  import { WARREN, localConditions, weatherEffect } from '$legacy/board-weather.js';
-  import { launchPending, launchTransitions, visibleNetworkASNs } from '$legacy/network-report.js';
-  import { displayRows, networkRows, beyondRows, networkVerdict } from '$legacy/network-board.js';
-  import { timelineSection } from '$legacy/network-channel.js';
-  import { newHomeClosings } from '$legacy/closings.js';
-  import { weatherInfo } from '$legacy/weather-icons.js';
+  import { boardSummary } from '$shared/board-services.js';
+  import { WARREN, localConditions, weatherEffect } from '$shared/board-weather.js';
+  import { launchPending, launchTransitions, visibleNetworkASNs } from '$shared/network-report.js';
+  import {
+    displayRows,
+    networkRows,
+    beyondRows,
+    networkVerdict,
+    timelineSection
+  } from '$shared/network-board.js';
+  import { newHomeClosings } from '$shared/closings.js';
+  import { weatherInfo } from '$shared/weather-icons.js';
   import { useSignal } from '$lib/signal.svelte';
   import { BoardEngine, CHANNELS, CHANNEL_MS, CHANNEL_NAMES, type Channel } from '$lib/board/engine.svelte';
   import { DiagnosticsStore } from '$lib/stores/diagnostics.svelte';

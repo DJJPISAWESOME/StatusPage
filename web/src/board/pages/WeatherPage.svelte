@@ -12,8 +12,8 @@
     weatherEffect,
     restOfDay,
     weekWatch
-  } from '$legacy/board-weather.js';
-  import { weatherInfo } from '$legacy/weather-icons.js';
+  } from '$shared/board-weather.js';
+  import { weatherInfo } from '$shared/weather-icons.js';
   import { useSignal } from '$lib/signal.svelte';
   import { useFrame } from '$lib/board/frame.svelte';
   import {
@@ -32,7 +32,7 @@
   import Cards from '../../components/Cards.svelte';
   import WeatherIcon from '../../components/WeatherIcon.svelte';
   import OutlookChart from '../../components/OutlookChart.svelte';
-  import { modelDays, outlookSummary, dayName as outlookDay } from '$legacy/ai-outlook.js';
+  import { modelDays, outlookSummary, dayName as outlookDay } from '$shared/ai-outlook.js';
 
   let { page, now }: { page: number; now: number } = $props();
   const { boardWeather } = useSignal();
@@ -70,7 +70,7 @@
   });
   const start = $derived(hour * 3600);
   const series = $derived(modelSeries(forecast?.models || [], start));
-  // The AI outlook: each model's days ahead and plain-language lines (public/ai-outlook.js).
+  // The AI outlook: each model's days ahead and plain-language lines (shared/ai-outlook.js).
   const outlook = $derived(modelDays(forecast?.models || [], tz, now));
   const summaryLines = $derived(outlookSummary(outlook, now));
   const week = $derived.by(() => {

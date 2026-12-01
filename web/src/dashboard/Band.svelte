@@ -3,7 +3,7 @@
   controls, then one plain sentence ("Google Workspace is down.") with the next useful actions.
 -->
 <script lang="ts">
-  import { boardSummary } from '$legacy/board-services.js';
+  import { boardSummary } from '$shared/board-services.js';
   import { useSignal } from '$lib/signal.svelte';
   import { servicesSentence } from '$lib/sentences/services';
   import { safeUrl } from '$lib/format';

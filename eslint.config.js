@@ -4,11 +4,11 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  // web/ (the new Svelte UI) has its own ESLint config.
+  // web/ (the Svelte UI) has its own ESLint config.
   { ignores: ['node_modules/**', 'artifacts/**', '.claude/**', 'server/target/**', 'web/**'] },
   js.configs.recommended,
   {
-    files: ['public/**/*.js'],
+    files: ['shared/**/*.js'],
     languageOptions: { sourceType: 'module', globals: globals.browser }
   },
   {

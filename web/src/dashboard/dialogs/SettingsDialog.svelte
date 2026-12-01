@@ -3,7 +3,7 @@
   notifications (while the app is open), and which services and components to follow.
 -->
 <script lang="ts">
-  import { PANELS, PANEL_NAMES, type Preferences } from '$legacy/preferences.js';
+  import { PANELS, PANEL_NAMES, type Preferences } from '$shared/preferences.js';
   import { useSignal } from '$lib/signal.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import type { Json } from '$lib/api';

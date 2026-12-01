@@ -3,5 +3,5 @@ artifacts
 package-lock.json
 .claude
 server/target
-# The new UI has its own Prettier and ESLint setup (web/package.json).
+# The UI has its own Prettier and ESLint setup (web/package.json).
 web

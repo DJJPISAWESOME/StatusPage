@@ -129,7 +129,7 @@ export function until(value, now = Date.now(), timeZone) {
 
 // The Services channel's layer stack, top to bottom: what people use down to how traffic
 // leaves the building. A layer shows where trouble sits. Where a vendor publicly says which
-// cloud it runs on (runsOn in src/catalog.js), public/dependencies.js names a possible cause.
+// cloud it runs on (runsOn in src/catalog.js), shared/dependencies.js names a possible cause.
 export const LAYERS = Object.freeze([
   {
     id: 'apps',

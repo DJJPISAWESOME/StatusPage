@@ -1,11 +1,11 @@
 # Signal
 
-Signal is a status dashboard and a full-screen display board for a Rhode Island school district's IT team. It follows 34 services, shows local weather and power outages, checks the network, and runs a vendor and security news front page. A radio plays in the background. It runs on Cloudflare: a Pages site for the UI and a Worker with a SQLite Durable Object for the API.
+Signal is a status dashboard and a full-screen display board for a Rhode Island school district's IT team. It follows 34 services, shows local weather and power outages, checks the network, and runs a vendor and security news front page. A radio plays in the background. It runs on Cloudflare (a Pages site and a Worker with SQLite Durable Objects) or on any machine as one Rust server.
 
-It has two views:
+The UI is one app (`web/`, Svelte 5) with two views in the "Ambient" design: every view leads with one plain sentence ("Google Workspace is down.") on a field whose colour is the state (green: calm, amber: attention, red: problem; the weather pages paint the sky), with soft cards for the facts.
 
-- **Dashboard:** the everyday page for one person at a desk. It shows service status with incident detail, history, weather, network checks and the radio.
-- **Board ("Mission Control"):** a rotating, full-screen display for desktop monitors, large-format displays and projectors. It is not designed for phones.
+- **Dashboard:** the everyday page for one person at a desk: service status with incident detail, history, weather and the AI models, news, network checks and the radio. Light and dark themes.
+- **Board:** a rotating, full-screen display for desktop monitors, large-format displays and projectors, always in the light design. It is not designed for phones.
 
 ## Contents
 
@@ -14,6 +14,7 @@ It has two views:
 - [Board view](#board-view)
 - [Radio](#radio)
 - [Architecture](#architecture)
+- [Updates after a deploy](#updates-after-a-deploy)
 - [Free plan budget](#free-plan-budget)
 - [Data sources](#data-sources)
 - [API](#api)
@@ -24,7 +25,6 @@ It has two views:
 - [Working on the code](#working-on-the-code)
 - [Testing](#testing)
 - [Source map](#source-map)
-- [New UI (web/)](#new-ui-web)
 
 ## What it monitors
 
@@ -49,33 +49,34 @@ Status sources include Atlassian Statuspage, Google, Apple, Better Stack, the St
 
 ## Dashboard
 
-- **Services.** Every service with its state, incidents (title, latest update, stage, affected components), scheduled maintenance and notices outside the US. You can search, filter and mark favorites.
-- **Settings (gear).** Show or hide services, pick exact components or regions, reorder panels, set the density and choose notifications. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.
-- **History.** Observation history for 24 hours, 7 days or 30 days. You can filter it by provider or state, page through it and export it. Coverage is shown separately from uptime; missing observations never count as uptime.
-- **Breaking news.** A banner at the top of the overview shows the current breaking story (Rhode Island, national or vendor/security), linked to its source. For vendor stories, the status-page state of the vendor it names appears beneath it. The **News** link in the sidebar is flagged while a story is breaking. The dashboard never plays sound for news.
-- **News.** The Signal Desk as a page section: lead story, watch list with the next Patch Tuesday, Security (led by CISA's exploited flaws in software you run), Release notes and From your vendors columns, then National and Rhode Island columns. Every headline links to its source. It refreshes every 2 minutes while the page is open.
-- **Weather.** Current conditions plus gusts, dew point, pressure, visibility, UV and air quality. Also an hourly table with rain and gusts, a 7-day outlook, NWS alerts, and a **Sky & air** panel with sunrise, sunset, daylight, UV and rain. The AI model comparison shows ECMWF AIFS against NOAA AIGFS for the next 48 hours, then the **AI model outlook**: plain-language lines ("AI models agree: 1–3 in. of snow Thursday", "AI models split on Saturday rain") and a day-by-day table of each model's high, low, rain and snow with their agreement, for up to 15 days. Location comes from the visitor's IP, a saved city or the device location. Coordinates are rounded to two decimals.
-- **Connection.** Edge location, ASN, HTTP/TLS details and a latency test against the dashboard.
-- **Live diagnostics.** While the panel is on screen: latency every 10 seconds (median, p95, jitter, loss, a sparkline), clock drift, DNS over HTTPS for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, and an event log. It pauses when scrolled away or hidden, to stay within the per-IP rate limit.
-- **Network watch.** This browser's route and upstream in BGP, then each monitored network: its launch state, its upstreams (from BGP for AS402280 after launch), any planned upstream missing from BGP, and its 7-day incident count. Board view has the full reports.
-- **Theme.** Mission Control colors (graphite and cyan) in dark, with a matching light theme.
+The top band, in the colour of the current state, holds the navigation, the radio, the location, theme and settings buttons, and the sentence of the moment with the next useful actions. The sections below appear in the order you choose:
+
+- **Today.** Notices (such as a network launch), the breaking-news banner, then cards for the rest of the day: services, schools (closings and delays), weather and air quality, the network, security and the news, and any NWS alerts. Breaking stories (Rhode Island, national or vendor/security) link to their source; a vendor story shows that vendor's status-page state beneath it. The dashboard never plays sound for news.
+- **Services.** Every followed service with its state. Search, filter, mark favorites, and open a service for its incidents (title, latest update, stage, affected components), scheduled maintenance, notices outside the US, a possible cause and whether coverage is tenant or public.
+- **Forecast.** The two AI models (ECMWF AIFS and NOAA AIGFS) side by side as a chart with exact values, the **AI model outlook** in plain words ("AI models agree: 1–3 in. of snow Thursday", "AI models split on Saturday rain") with each model's high, low, rain and snow for up to 15 days, the 7-day outlook, the next 12 hours, model run details, and **Sky & air** (sunrise, sunset, daylight, UV and rain). Location comes from the visitor's IP, a saved city or the device location. Coordinates are rounded to two decimals.
+- **News.** The Signal Desk: closings and delays first, then what your vendors announced (grouped by vendor with each vendor's live status), exploited flaws in software you run (CISA KEV) with the next Patch Tuesday, then security, national and Rhode Island news. Every headline links to its source. It refreshes every 2 minutes while the page is open.
+- **Connection.** Edge location, ASN, HTTP/TLS details, an on-demand latency check, and recent status changes.
+- **Network watch.** **Live diagnostics** while the panel is on screen: latency every 10 seconds (median, p95, jitter, loss and a chart), clock drift, DNS over HTTPS for Cloudflare, Google and Quad9, reachability of Google, Cloudflare and Apple, and the version this display runs. It pauses when scrolled away or hidden, to stay within the per-IP rate limit. Then this browser's route and upstream in BGP and each monitored network: its launch state, its upstreams (from BGP after launch), any planned upstream missing from BGP, and its 7-day incident count. The Board has the full reports.
+- **Integration health.** How each source's collection is doing, separate from the provider's status.
+- **History.** Observation history for 24 hours, 7 days or 30 days. Filter it by provider or state, page through it and export it. Coverage is shown separately from uptime; missing observations never count as uptime.
+- **Settings (gear).** Density, section order and visibility, notifications, and which services and exact components or regions to follow. Settings are stored only in this browser. Notifications work only while the page is open; there is no background push.
 
 ## Board view
 
-Press **Board** to open it. The board is designed at 1920×1080 and scales up uniformly for 1440p and 4K. Every channel shares the same frame:
+Press **Board view** on the dashboard to open it. The board is designed at 1920×1080 and scales up uniformly for 1440p and 4K. Every page is one sentence on its state colour with cards for the facts, inside the same frame:
 
-- **Header:** channel tabs with a progress bar, a status pill naming the services that need attention, Warren, RI weather, and the clock.
-- **Footer:** the radio, a news ticker and a countdown to the next channel.
+- **Header:** Signal and the site, a pill naming the services that need attention, the date and the clock.
+- **Rail (bottom):** the channel lineup, each with progress segments for its pages (select a channel or a segment to jump there), the radio, a news ticker and a countdown to the next channel.
 
-Channels rotate every three minutes. Select a channel name to jump to it. **Next channel**, **Exit board**, **Sound alerts**, **Test alert**, **Test power** and **Test breaking** sit in a control bar that fades out when the mouse is idle. Reduced-motion settings turn off the animations.
+Channels rotate every three minutes. **Sound alerts**, **Test power**, **Test alert**, **Test breaking**, **Next channel** and **Exit board** sit in a control bar that fades out when the mouse is idle. Reduced-motion settings turn off the animations.
 
-| Channel      | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Services** | A verdict ("1 outage and 2 degraded services") above two views. **Layer stack:** the 34 services as chips in four layers, from Classroom apps down through Identity, devices & productivity and Cloud infrastructure to Network & DNS; each chip has a 7-day history bar, and a layer with a problem lights up with a one-line summary. **Spotlight:** one issue at a time with the provider's latest update quoted, its layer, how long it has been open, its stage, what it affects and when it was updated, a possible cause when its cloud is in trouble, plus a queue of the other issues. Below: coming maintenance, failed checks, problems resolved this week and notices outside the US.                                                                                                               |
-| **Weather**  | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI model outlook:** what the AI models say in plain words, then up to 15 days from ECMWF AIFS and NOAA AIGFS: each model's daily high and low as lines, its rain and snow as bars, and a dot a day for whether they agree. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts & sky:** NWS alerts beside air quality, fine particles, UV, gusts, sunrise, sunset, daylight and rain today.                                                                                                                                                                                                                                                             |
-| **Power**    | Appears only while Rhode Island Energy reports outages in Warren or Bristol. It shows the official affected-customer count by town and the utility's outage map. A town total is not proof that a particular address has lost power.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Network**  | **At a glance:** one verdict, then three columns: this display (latency, loss, reachability, DNS over HTTPS, Cloudflare edge), our networks (AS25710, AS32145, AS402280) and upstreams and the region. It never says healthy while any source is still unknown. **The path:** this display → our network → upstreams in BGP (with each one's share of collector paths) → Cloudflare edge → the internet. **Routing timeline:** seven days of Cloudflare Radar outages, route leaks and possible hijacks as lanes for each network, our upstreams and North America, with the reports beneath. **Launch control:** a checklist for AS402280 that ticks itself from RIPE RIS data; it leaves the rotation once the network is announced. There is no speed test. Routing detections do not prove customer impact. |
-| **News**     | Two pages. **Vendor & security news** (_The Signal Desk_): a lead story, sections for Security (led by CISA's exploited flaws in software you run), Release notes and From your vendors, and a watch list that flags vendors you depend on along with the next Patch Tuesday. **National & Rhode Island**: top stories from ABC, CBS and NBC News, rotated so one network can't fill the list, and Rhode Island stories with the East Bay first. The ticker carries breaking news, possible causes, exploited flaws in software you run, vendor and security, national and Rhode Island headlines.                                                                                                                                                                                                              |
+| Channel      | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Services** | An overview sentence ("Google Workspace is down.") with cards for the rest of the day: schools, weather, the network and security, and the queue of open issues. Then one page per issue: what is wrong, the provider's latest update, since when, what it affects and a possible cause when its cloud is in trouble. Last, **Uptime · 7 days**: every service in layer order with one cell per day, coloured by the worst state seen and labelled with the operational share of confirmed time. Unknown time never counts as uptime.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Weather**  | Five pages for Warren, RI, each on the colour of the sky ("41° and snowing."). **Local conditions**, **Hour by hour**, **AI weather outlook** (what the AI models say in plain words, then up to 15 days from ECMWF AIFS and NOAA AIGFS: each model's daily high and low as lines, rain and snow as bars, and whether they agree), **The week ahead** and **Alerts & sky** (NWS alerts, air quality, UV, sunrise, sunset and daylight).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **Power**    | Appears only while Rhode Island Energy reports outages in Warren or Bristol. It shows the official affected-customer count by town and a local map with outage markers. A town total is not proof that a particular address has lost power.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Network**  | **At a glance:** one verdict, then this display (latency, loss, reachability, DNS over HTTPS, Cloudflare edge), our networks (AS25710, AS32145, AS402280), upstreams and the region, and the version this display runs and how it last updated. It never says healthy while any source is still unknown. **The path:** this display → our network → upstreams in BGP (with each one's share of collector paths) → Cloudflare edge → the internet. **Routing timeline:** seven days of Cloudflare Radar outages, route leaks and possible hijacks as lanes, with the reports beneath. **Launch control:** a checklist for AS402280 that ticks itself from RIPE RIS data; it leaves the rotation once the network is announced. When the verdict stays bad for three minutes, the board plays the outage tone and says so once, and says once when it recovers. There is no speed test. Routing detections do not prove customer impact. |
+| **News**     | Two pages. **Tech front page** (_The Signal Desk_): one headline (an exploited flaw in software you run, else a breaking story, else the newest vendor announcement), then what your vendors announced with each one's status, security news and the next Patch Tuesday. **National & Rhode Island**: top stories from ABC, CBS and NBC News, rotated so one network can't fill the list, and Rhode Island stories with the East Bay first. The ticker carries breaking news, closings, possible causes, exploited flaws in software you run, vendor and security, national and Rhode Island headlines.                                                                                                                                                                                                                                                                                                                                |
 
 ### News sources
 
@@ -116,11 +117,11 @@ Breaking stories appear on screen in this order: Rhode Island, national, then ve
 
 Ordinary news, a single network's headline, and everyday crashes, fires and politics never sound.
 
-A major story plays an original synthesized sounder and reads the headline aloud ("Breaking local news", "Breaking news" or "Breaking from the Signal Desk"). **The radio is muted for the whole announcement** and then restored. The sounder is an original news theme of about 8 seconds. It opens with the **Signal motif**: three notes, D–A–E (a falling fourth, then a rising fifth, short-short-long), on a bright chime with a muted trumpet over a quiet open fifth, heard alone. Then comes a trumpet fanfare rising in fourths over driving staccato strings, a French-horn countermelody, and a D–G–A progression with timpani and a snare backbeat. A roll, snare fill and reverse cymbal lead into a final chord that lands suspended and resolves to D major, with the Signal motif ringing once more on top. It is synthesized in the browser in stereo with a hall reverb, and runs through a compressor and limiter at about broadcast loudness (−13 LUFS). `MOTIF` in `public/board-alerts.js` holds the three notes.
+A major story plays an original synthesized sounder and reads the headline aloud ("Breaking local news", "Breaking news" or "Breaking from the Signal Desk"). **The radio is muted for the whole announcement** and then restored. The sounder is an original news theme of about 8 seconds. It opens with the **Signal motif**: three notes, D–A–E (a falling fourth, then a rising fifth, short-short-long), on a bright chime with a muted trumpet over a quiet open fifth, heard alone. Then comes a trumpet fanfare rising in fourths over driving staccato strings, a French-horn countermelody, and a D–G–A progression with timpani and a snare backbeat. A roll, snare fill and reverse cymbal lead into a final chord that lands suspended and resolves to D major, with the Signal motif ringing once more on top. It is synthesized in the browser in stereo with a hall reverb, and runs through a compressor and limiter at about broadcast loudness (−13 LUFS). `MOTIF` in `shared/board-alerts.js` holds the three notes.
 
 - **When:** weekdays from 7 AM to 6 PM Eastern. At other times and on weekends the story only appears on screen.
 - **Limits:** each story plays once, at most once every 15 minutes and three times an hour, and only within two hours of publication.
-- **Settings:** the schedule is `SOUND_SCHEDULE` in `public/board-sound.js`. The **Sound alerts** button turns off all board sound.
+- **Settings:** the schedule is `SOUND_SCHEDULE` in `shared/board-sound.js`. The **Sound alerts** button turns off all board sound.
 
 ### Network launch
 
@@ -158,7 +159,7 @@ As of November 30, 2026, AS402280 is registered with ARIN (2026-03-11) and has R
 
 ### Train
 
-Type `train` (or `choo`) anywhere outside a text field, on the dashboard or the board, or click the Signal logo five times. A small steam train crosses the bottom of the screen with a quiet synthesized whistle. Its freight cars carry the services in an outage or degraded state, or read "All systems on time" when everything is fine. On the board the whistle follows the **Sound alerts** button. With reduced motion the train pulls in and parks briefly instead of crossing. The code is in `public/easter-train.js`.
+Type `train` (or `choo`) anywhere outside a text field, on the dashboard or the board, or click the Signal logo five times. A small steam train crosses the bottom of the screen with a quiet synthesized whistle. Its freight cars carry the services in an outage or degraded state, or read "All systems on time" when everything is fine. On the board the whistle follows the **Sound alerts** button. With reduced motion the train pulls in and parks briefly instead of crossing. The code is in `shared/easter-train.js` (the rules) and `web/src/components/Train.svelte` (the drawing).
 
 ### Status alerts
 
@@ -166,7 +167,7 @@ When a service changes state, the board shows a popup and plays a tone for that 
 
 ## Radio
 
-The stations are listed in `public/stations.js`:
+The stations are listed in `shared/stations.js`:
 
 - 92.5 The River (the default)
 - 105.7 WROR
@@ -181,13 +182,23 @@ The station, play state and volume are remembered in this browser. If a stream d
 
 ```
 Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──STATUS_API──► Worker (signal-status-dashboard)
-            static UI in public/                                              ├─ StatusHub Durable Object (SQLite)
+            the built app, web/dist                                           ├─ StatusHub Durable Object (SQLite)
                                                                               ├─ Jobs Durable Object (heavy fetching and parsing)
                                                                               ├─ Cron every 5 minutes
                                                                               └─ Cache API, rate limiter
 ```
 
-- **Pages** serves `public/`. `public/_routes.json` sends only `/api/*` (and `/v/*`, for hot swaps) to Pages Functions, which forwards the original request to the Worker through the `STATUS_API` service binding. The Worker can also serve the UI by itself on `workers.dev`.
+The repository has five parts:
+
+- **`web/`: the UI.** Svelte 5 (runes), Vite, TypeScript and Apache ECharts, with its own `package.json`. It builds to `web/dist`: hashed JS and CSS, `version.json`, and the static files in `web/public/` (`_headers`, `_routes.json`, `icon.svg`, `sw.js`, `help.html`).
+- **`shared/`: plain logic modules** used by the app (through the `$shared` alias), by the Worker and by the unit tests in `test/`: board summaries, weather helpers, network reports and verdicts, sound and speech, closings, preferences and policy, radio recovery, stations, the update check and more.
+- **`src/`: the Cloudflare Worker** and its Durable Objects.
+- **`functions/`: the Pages Function** `api/[[path]].js`, which forwards `/api/*` to the Worker.
+- **`server/`: the Rust server**, which replaces all of Cloudflare on one machine (see [Running on a local server](#running-on-a-local-server)).
+
+On Cloudflare:
+
+- **Pages** serves `web/dist`. Its `_routes.json` sends only `/api/*` to Pages Functions, which forwards the original request to the Worker through the `STATUS_API` service binding. The Worker can also serve the app by itself on `workers.dev` (`assets.directory` is `./web/dist`, and `run_worker_first` sends only `/api/*` to the Worker code).
 - **The Worker** (`src/worker.js`) validates same-origin API requests, rate-limits them and routes them.
 - **StatusHub** (`src/hub.js`) is one shared collector. It stores the latest snapshot, observation history as SQL intervals (closed intervals are pruned after 30 days) and webhook receipts. It pushes snapshots to browsers over hibernating WebSockets, with a cap of 10 connections per IP and 200 in total. Browsers fall back to polling once a minute.
 - **Jobs** (`src/jobs.js`) is a second Durable Object for routes that fetch and parse large upstream responses: news, the CISA KEV catalog, cloud network health, network watch, the BGP route lookup, power, closings and weather. A Worker request gets 10 ms of CPU on the Free plan; a Durable Object request gets 30 seconds. One Jobs instance per job keeps each answer in memory for its time to live and shares one in-flight fetch between simultaneous callers.
@@ -198,23 +209,21 @@ Browser ──► Pages (statuspage) ──► functions/api/[[path]].js ──S
 
 ## Updates after a deploy
 
-`npm run build` writes `public/version.json`, a hash of every browser and Worker file, and both the Pages build and `npm run deploy` run it. If you deploy another way, run `npm run build` first.
-
-Every open dashboard and board checks `version.json` every 5 minutes and whenever the tab becomes visible again. Static files are free and don't count against the Workers request allowance. When the version changes:
+The web build writes `web/dist/version.json`, a hash of the built files, and gives every built JS and CSS file a content-hashed name. Every open dashboard and board checks `/version.json` every 5 minutes and whenever the tab becomes visible again. Static files are free and don't count against the Workers request allowance. When the version changes:
 
 - **A hidden tab** updates at once.
-- **A visible page** shows "A new version of Signal is ready" and updates 30 seconds later. If the Board is playing the breaking-news sounder, it waits for that to finish, up to 5 minutes.
-- **While the radio is on** (playing or reconnecting), the page is not reloaded at all. It is updated in place (`public/hot-swap.js`) and the music keeps playing:
-  1. The new page and its styles are fetched and loaded beside the old ones.
-  2. The old copy of the app is retired (`public/lifetime.js`): its timers are cleared, its listeners removed and its API calls stop settling.
-  3. The new markup replaces the old around the same `<audio>` element, which never leaves the page.
-  4. The new code loads from `/v/<version>/`, a fresh address so the browser can't reuse old modules. The Worker, the Pages Function in `functions/v/` and the local preview all serve the current `/<module>.js` there. That costs about 30 requests per open page per deploy.
-  5. The new radio takes over the playing stream, and a board stays fullscreen in board mode.
+- **A visible page** shows "A new version of Signal is ready" and updates 30 seconds later, longer while the Board plays an alert or the breaking-news sounder.
+- **While the radio is on**, the page is not reloaded. It is updated in place (`web/src/lib/hot-swap.ts`) and the music keeps playing. The `<audio id="audio">` element sits in `web/index.html`, outside the app's root, so the app can be replaced without touching the stream:
+  1. The new `index.html` is fetched and its hashed stylesheet and entry script are read. Changed files have new names, so the browser loads the new code fresh.
+  2. The new stylesheet loads beside the old one, and the entry script is preloaded.
+  3. The old copy is retired (`web/src/lib/lifetime.ts`: its API calls stop settling) and unmounted. Its radio lets go of the element without pausing it.
+  4. The new entry is imported and mounted with a handoff: radio on, station, Board mode and the new version. Its radio adopts the playing stream.
 
-  If anything fails along the way, the page reloads instead and the radio resumes after it.
+  If a step before the old copy is retired fails, the page reloads instead and resumes the radio and the Board from `sessionStorage`.
 
-- **A board** that reloads comes back in board mode. Fullscreen needs a click, so a kiosk browser that is already fullscreen is best.
-- **The radio** starts again if it was playing. If the browser blocks playback without a click, it shows "Press play to resume the radio".
+- **A board** that reloads comes back in board mode. Fullscreen needs a click, so a kiosk browser that is already fullscreen is best. If the browser blocks playback without a click, it shows "Press play to resume the radio".
+
+There is no `/v/<version>/` route any more: it served the earlier vanilla-JS UI's in-place updates. A page still running that UI asks for `/v/<version>/app.js` at its next update, gets a 404 and falls back to a normal reload, which loads the current app.
 
 ## Free plan budget
 
@@ -251,7 +260,7 @@ Every upstream host Signal contacts, all from the server (the Worker or the Rust
 | `outagemap.rienergy.com`                                                                                 | Rhode Island Energy outages in Warren and Bristol                                                                                      |
 | `www.ribroadcasters.com`                                                                                 | School closings and delays                                                                                                             |
 | `stat.ripe.net`                                                                                          | Network watch, BGP upstreams, routing security                                                                                         |
-| Radio metadata hosts (`[radio]` in the config, `public/stations.js`)                                     | Now-playing text                                                                                                                       |
+| Radio metadata hosts (`[radio]` in the config, `shared/stations.js`)                                     | Now-playing text                                                                                                                       |
 
 No longer contacted: `feeds.megaphone.fm` (ABC newscast), `marine-api.open-meteo.com`, `api.tidesandcurrents.noaa.gov`, `kubra.io` (National Grid MA/NY), `www.rienergy.com`, `i-ready.status.io` (now its status.io API), `www.cisa.gov/cybersecurity-advisories` (now 403), `feeds.npr.org`, `www.pbs.org`, `rhodeislandcurrent.com`, `www.theverge.com`, `feeds.arstechnica.com`, `techcrunch.com`, `api.theregister.com`, `www.edsurge.com` and `chromereleases.googleblog.com` (now via feedburner).
 
@@ -282,30 +291,54 @@ Use Node.js 24 or later.
 
 ```bash
 npm ci
+npm run build
 ```
+
+`npm run build` installs and builds the app into `web/dist` and checks the Worker, the shared modules and the build output.
 
 ```bash
 npm run dev
 ```
 
-`npm run dev` runs the Worker with Wrangler. Local development has no GeoIP data, so the location defaults to Providence, RI.
+`npm run dev` runs the Worker with Wrangler and serves `web/dist` beside it. Local development has no GeoIP data, so the location defaults to Providence, RI. Rebuild (`npm run build:web`) to see UI changes there.
 
-To preview the design with synthetic data and no network calls, run:
+To preview the built app with synthetic data and no network calls, run:
 
 ```bash
 npm run preview
 ```
 
-Then open `http://127.0.0.1:4173`. The preview is clearly labeled as synthetic. Its fixtures in `test/fixtures.mjs` are never deployed.
+Then open `http://127.0.0.1:4173`. It serves `web/dist` with the deployed headers and answers every `/api/*` route from the fixtures in `test/fixtures.mjs`, which are never deployed. The preview has no WebSocket, so the app falls back to polling.
+
+To work on the UI with hot module reloading, run the fixture API on the port the dev server proxies to, then the dev server:
+
+```bash
+PORT=4183 npm run preview
+```
+
+```bash
+cd web && npm run dev
+```
+
+Then open `http://localhost:5183`.
 
 ## Deploy
 
 Both projects are required, because Pages cannot host a Durable Object or a Cron trigger.
 
-1. **Worker:** run `npm run deploy`, or connect the repository as a Worker in Cloudflare Builds. `wrangler.jsonc` defines the SQLite Durable Object migration, the Cron trigger, the rate limiter and the static assets.
-2. **Pages:** in the `statuspage` project, set the build command to `npm run build` and the output directory to `public`. `.node-version` selects Node 24.
+> **Pages settings changed with this UI.** In the Cloudflare dashboard, open the `statuspage` Pages project, go to **Settings > Build** (Build configuration) and set:
+>
+> - **Build command:** `npm run build`
+> - **Build output directory:** `web/dist` (it was `public`, which no longer exists)
+>
+> These are dashboard settings; the repository can't set them. (A `pages_build_output_dir` in a Wrangler file would, but the root `wrangler.jsonc` belongs to the Worker, and a Pages configuration cannot hold its Durable Objects, Cron and `main`.) Until they change, Pages builds fail because `public/` is gone.
+>
+> If the Worker deploys through Cloudflare Builds, its build command must also be `npm run build`: `wrangler deploy` uploads `web/dist` and fails if it hasn't been built.
+
+1. **Worker:** run `npm run deploy`, or connect the repository as a Worker in Cloudflare Builds with the build command `npm run build` and the deploy command `npx wrangler deploy`. `wrangler.jsonc` defines the SQLite Durable Object migrations, the Cron trigger, the rate limiter and the static assets (`./web/dist`).
+2. **Pages:** in the `statuspage` project, set the build command to `npm run build` and the output directory to `web/dist` (see above). `.node-version` selects Node 24.
 3. **Binding:** in Pages, go to Settings > Bindings and add a service binding named `STATUS_API` that points to `signal-status-dashboard`. Add it to preview as well if previews need the API. Then redeploy Pages.
-4. **Verify:** open the site, `/api/ping`, `/api/status`, weather and history, and confirm that the Worker Cron is enabled.
+4. **Verify:** open the site, `/version.json`, `/api/ping`, `/api/status`, weather and history, and confirm that the Worker Cron is enabled.
 
 Worker preview builds get isolated Durable Object storage and their own rate-limit namespace, and do not run the production Cron.
 
@@ -313,7 +346,7 @@ To move off Cloudflare, see [Running on a local server](#running-on-a-local-serv
 
 ## Running on a local server
 
-`server/` is a standalone Rust server (`signal-server`) that replaces the Worker, the Durable Objects and Pages with one process and no Cloudflare dependency. It serves `public/` unchanged, with the same API paths, parameters, status codes and JSON shapes.
+`server/` is a standalone Rust server (`signal-server`) that replaces the Worker, the Durable Objects and Pages with one process and no Cloudflare dependency. It serves the built app (`web/dist`) unchanged, with the same API paths, parameters, status codes and JSON shapes.
 
 - **One process:** the API, `/api/live` WebSockets, the 5-minute status collection (aligned to the clock, like the cron), the webhook re-check queue and the static files.
 - **One cache:** an in-process cache with the same time-to-live values as the Worker, and one shared fetch for simultaneous requests. It replaces the Cache API and the Jobs object.
@@ -322,24 +355,29 @@ To move off Cloudflare, see [Running on a local server](#running-on-a-local-serv
 
 ### Build
 
-Install Rust (stable, edition 2024; `rustup` is the easiest way), then:
+Install Rust (stable, edition 2024; `rustup` is the easiest way) and Node.js 24, then build the app and the server:
+
+```bash
+npm ci
+npm run build
+```
 
 ```bash
 cd server
 cargo build --release
 ```
 
-The binary is `server/target/release/signal-server`.
+The binary is `server/target/release/signal-server`. The app it serves is `web/dist`.
 
 ### Configure
 
 Copy `server/signal.example.toml` to `server/signal.toml` and edit it. Every setting is optional and documented in the example:
 
-- `[server]`: listen address, `public_dir`, `data_dir`, `public_origin`, whether to trust reverse-proxy headers, the per-address rate limit and live-connection caps.
+- `[server]`: listen address, `public_dir` (the built app, default `../web/dist`), `data_dir`, `public_origin`, whether to trust reverse-proxy headers, the per-address rate limit and live-connection caps.
 - `[location]`: the place `/api/location` answers with (Cloudflare used each visitor's IP address).
 - `[status]`: refresh period, webhook-mode services, fetch concurrency.
 - `[network]`: watched networks (AS402280's launch entry included), the edge label and the site's public address.
-- `[radio]`: stations and the hosts their streams may redirect to. Keep them in step with `public/stations.js`.
+- `[radio]`: stations and the hosts their streams may redirect to. Keep them in step with `shared/stations.js`.
 - `[kev]`: the district's software stack for CISA KEV (`stack`, as `Vendor` or `Vendor:product`).
 - `[http]`: User-Agent and an optional extra CA bundle. `HTTPS_PROXY` and `NO_PROXY` are honored.
 
@@ -354,7 +392,7 @@ WEBHOOK_SECRETS='{"cloudflare":"…"}' ./target/release/signal-server --config s
 
 Then open `http://127.0.0.1:8787`. Without `--config`, `signal.toml` in the working directory is used if it exists, and the defaults otherwise. `RUST_LOG=debug` gives more detail.
 
-For a permanent install, `server/deploy/signal.service` is a hardened systemd unit. Its header lists the install steps: a `signal` system user, the binary in `/usr/local/bin`, the config in `/etc/signal/signal.toml`, secrets in `/etc/signal/signal.env` (mode 0600) and the database in `/var/lib/signal`.
+For a permanent install, `server/deploy/signal.service` is a hardened systemd unit. Its header lists the install steps: a `signal` system user, the binary in `/usr/local/bin`, the built app (`web/dist`) in `/opt/signal/web`, the config in `/etc/signal/signal.toml`, secrets in `/etc/signal/signal.env` (mode 0600) and the database in `/var/lib/signal`.
 
 ### Reverse proxy and TLS
 
@@ -380,8 +418,9 @@ All state is in `signal.sqlite3` (WAL mode) in the data directory. Back it up wh
 - **Caching:** one in-memory cache per server instead of one per Cloudflare location. It is empty after a restart. The status snapshot and history are persisted.
 - **Collection:** no free-plan subrequest budget, so a round never skips retries for budget reasons. Concurrency (default 4) and the single retry of transient failures are kept.
 - **Rate limit:** a fixed 60-second window per address (`rate_limit_per_minute`, default 60), counted in this process.
-- **Static files:** headers from `public/_headers` are applied to every static response, and files starting with `_` or `.` are not served. Responses carry `Cache-Control: public, max-age=0, must-revalidate`. `/version.json` is computed by the server from `public/` and the server's own sources, recomputed at most every 10 seconds, so `npm run build` is not needed for update checks.
-- **Radio stations** are read from the config file, not from `public/stations.js`.
+- **Static files:** headers from `web/dist/_headers` are applied to every static response, and files starting with `_` or `.` are not served. Responses carry `Cache-Control: public, max-age=0, must-revalidate`. The app uses no client-side routes, so there is no single-page fallback.
+- **`/version.json`** is the one the web build wrote, so the server and Cloudflare report the same version for the same build. If `public_dir` has none, the server computes one from the served files and its own sources. Either way it is re-read at most every 10 seconds, so rebuilding the app in place reaches open pages.
+- **Radio stations** are read from the config file, not from `shared/stations.js`.
 
 ### Checks
 
@@ -420,162 +459,87 @@ Without credentials, Microsoft 365 shows Microsoft's public enterprise status po
 
 Signal then gets a token with the client-credentials flow and reads `GET https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/healthOverviews?$expand=issues` every 5 minutes: two requests per check. Open incidents set the state; advisories are notices. The service dialog says "Coverage: tenant" or "Coverage: public". Never commit these values.
 
-The board's location is fixed to Warren, RI (`WARREN` in `public/board-weather.js`). The watched ASNs, AS402280's launch entry, the networks it replaces and any expected upstreams are set in `NETWORKS` in `src/network-watch.js`. News feeds are configured in `src/news.js`, the KEV stack in `src/kev.js` and where vendors run in `src/catalog.js`.
+The board's location is fixed to Warren, RI (`WARREN` in `shared/board-weather.js`). The watched ASNs, AS402280's launch entry, the networks it replaces and any expected upstreams are set in `NETWORKS` in `src/network-watch.js`. News feeds are configured in `src/news.js`, the KEV stack in `src/kev.js` and where vendors run in `src/catalog.js`.
 
 ## Working on the code
 
-Signal is plain JavaScript ("vanilla JS"): ES modules served as they are, with no framework and no build step. That keeps it fast to load, easy to debug in the browser and free of framework upgrades. The parts:
-
-- **Browser** (`public/`): `app.js` is the dashboard and `tv.js` the Board. Logic that can be tested without a browser lives in small modules (`board-*.js`, `network-*.js`, `diagnostics.js` and others) with unit tests in `test/`.
+- **UI** (`web/`): state lives in stores (`web/src/lib/stores/`, `lib/signal.svelte.ts`). The Board's rotation is `lib/board/engine.svelte.ts` and its alerts `lib/board/alerts.svelte.ts`. What each page says comes from small, unit-tested modules in `lib/sentences/`. Pages in `web/src/board/pages/` and sections in `web/src/dashboard/` only draw.
+- **Shared logic** (`shared/`): plain ES modules with no framework, typed for the app in `web/src/shared.d.ts` and unit-tested in `test/`. Shared modules that listen to the page import `./lifetime.js`; in the app, a Vite plugin points that at `web/src/lib/lifetime.ts`, which renews the signal on every mount so a hot swap retires the old copy.
+- **Design tokens.** Colours (both dashboard themes and the state fields), type, spacing, radii, elevation and motion are custom properties in `web/src/styles/tokens.css`. Charts read the same tokens. Instrument Sans is bundled, so nothing loads from Google at runtime.
+- **Charts.** ECharts is tree-shaken (`echarts/core` with the line, bar, heatmap and custom charts and the SVG renderer) and built into its own chunk, so a deploy that doesn't change it keeps the browser's cached copy. Charts follow the theme, resize with their box and don't animate under reduced motion.
+- **CSP.** The build has no inline script or style (`modulePreload.polyfill` is off and component CSS is extracted), so it runs under the `script-src 'self'; style-src 'self'` policy in `web/public/_headers`.
 - **Worker** (`src/worker.js`): routes, validation and caching. Heavy work goes in `src/jobs.js`.
 - **Durable Objects:** `StatusHub` (`src/hub.js`) for status and history, `Jobs` (`src/jobs.js`) for fetching and parsing.
 
 **To add a heavy route,** add an entry to `JOBS` in `src/jobs.js` (a time to live in seconds and a `run` function), then call `runJob(env, 'name', args)` from the route in `src/worker.js`.
 
-**Tooling** (all open source): [Prettier](https://prettier.io/) formats the code, and [ESLint](https://eslint.org/) catches mistakes such as undefined names and unused code. CI checks both.
+**Tooling** (all open source): [Prettier](https://prettier.io/) formats the code, and [ESLint](https://eslint.org/) catches mistakes such as undefined names and unused code. The root configs cover `src/`, `shared/`, `functions/`, `scripts/` and `test/`; `web/` has its own (with `prettier-plugin-svelte`, `eslint-plugin-svelte` and `typescript-eslint`). CI checks both.
 
 ```bash
-npm run format
+npm run format && npm run lint
 ```
 
 ```bash
-npm run lint
+cd web && npm run format && npm run lint && npm run check
 ```
 
-`index.html` preloads every module the app imports, so the browser fetches them in parallel. After adding or removing an import, run `npm run modules` and update the `modulepreload` list; a test fails until they match.
-
-Other open-source components: [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) reads RSS and Atom feeds, [Wrangler](https://developers.cloudflare.com/workers/wrangler/) and Miniflare run the Worker locally, [Playwright](https://playwright.dev/) drives the browser tests and [axe-core](https://github.com/dequelabs/axe-core) checks accessibility.
+Other open-source components: [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) reads RSS and Atom feeds, [Wrangler](https://developers.cloudflare.com/workers/wrangler/) and Miniflare run the Worker locally, [Vitest](https://vitest.dev/) runs the app's unit tests, [Playwright](https://playwright.dev/) drives the browser tests and [axe-core](https://github.com/dequelabs/axe-core) checks accessibility.
 
 ## Testing
 
-```bash
-npm run build
-```
+From the repository root:
 
-```bash
-npm test
-```
+| Command                | What it covers                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run build`        | Installs and builds the app, then checks the catalog, the Worker and shared modules and the build output (`web/dist` with `_headers`, `_routes.json`, `version.json`) |
+| `npm test`             | Unit tests for the parsers, US relevance, history, news, the shared modules (weather helpers, sound scheduling, diagnostics, network verdicts …) and the Worker       |
+| `npm run test:runtime` | Real workerd and SQLite: the built app as static assets, failing upstreams, WebSockets and webhook replay across a restart                                            |
+| `npm run test:ui`      | The app's browser suite (`npm run test:e2e` in `web/`)                                                                                                                |
+| `npm run test:live`    | Probes the real providers and writes `artifacts/live-check.json`. It exits nonzero when a source is down                                                              |
+| `npm audit --omit=dev` | Known vulnerabilities in runtime dependencies                                                                                                                         |
 
-```bash
-npm run test:runtime
-```
+In `web/`:
 
-```bash
-npm audit --omit=dev
-```
+| Command            | What it does                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `npm run check`    | `svelte-check`: types and Svelte diagnostics; warnings fail                                             |
+| `npm test`         | Vitest: the sentence rules, rotation engine, network alarm, uptime maths, news helpers and hot swap     |
+| `npm run test:e2e` | Playwright, in parallel on Chromium, Firefox and WebKit (`-- --project=chromium` to pick one)           |
+| `npm run preview`  | Serves `web/dist` at `http://127.0.0.1:4184` with the CSP from `_headers`, proxying `/api` to port 4183 |
 
-```bash
-SIGNAL_START_PREVIEW=1 BROWSER=chromium npm run test:ui
-```
+The browser tests start both servers themselves: the fixture API (`web/tests/api-server.mjs`, which runs `scripts/preview.mjs`) and `vite preview` of a fresh build, under the deployed CSP. Each area has its own spec file in `web/tests/e2e/`, with axe WCAG checks. Every test fails on a page error or a Content Security Policy violation. Traces are off; add `--trace on` to record them. Set `SIGNAL_API_PORT` or `SIGNAL_WEB_PORT` if port 4183 or 4184 is taken, and `CHROME_PATH` to use an installed Chrome for the Chromium project. Install the browsers once with `npx playwright install --with-deps` in `web/`.
 
-```bash
-SIGNAL_START_PREVIEW=1 npm run test:status-ui
-```
-
-What each command covers:
-
-- **build:** the catalog, static assets and Worker modules.
-- **test:** unit tests for the parsers, US relevance, history, news, weather helpers, sound scheduling, diagnostics and more.
-- **test:runtime:** real workerd and SQLite with failing upstreams, WebSockets and webhook replay across a restart.
-- **test:ui:** Playwright flows for the dashboard and every board channel and page, with axe WCAG checks. Run it with `BROWSER=firefox` or `BROWSER=webkit` to test the other engines after installing them with `npx playwright install --with-deps firefox webkit`.
-- **test:status-ui:** stale and delayed snapshots are rejected.
-- **test:live** (`npm run test:live`): probes the real providers and writes `artifacts/live-check.json`. It exits nonzero when a source is down.
-
-CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backend checks, the Rust server's checks, and the browser suite on Chromium, Firefox and WebKit.
+CI (`.github/workflows/quality.yml`) runs three jobs: **backend** (lint, format, `npm run build`, unit tests, `test:runtime`, audit), **rust** (fmt, clippy, tests) and **web** (lint, format, `check`, unit tests and build once, then the browser suite on Chromium, Firefox and WebKit).
 
 ## Source map
 
-| Path                                                              | Purpose                                                                                          |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `src/worker.js`, `security.js`                                    | Routes, validation, rate limiting, upstream fetching, signatures                                 |
-| `src/jobs.js`                                                     | The Jobs Durable Object: heavy fetching and parsing, with time-to-live caching                   |
-| `src/hub.js`, `history.js`                                        | StatusHub collector, hold logic, WebSockets, SQL history                                         |
-| `src/catalog.js`, `providers.js`, `relevance.js`, `m365.js`       | Service list (with where vendors run), provider parsers, US relevance rules, Microsoft 365       |
-| `src/kev.js`, `cloud-health.js`                                   | CISA Known Exploited Vulnerabilities; Cloudflare Radar health of the clouds' networks            |
-| `src/news.js`                                                     | Vendor, security and news feeds, sections, breaking detection, Patch Tuesday                     |
-| `src/bgp.js`                                                      | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                         |
-| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`      | Weather and AI models; Rhode Island Energy outages; radio metadata; RIPE and Radar               |
-| `functions/api/[[path]].js`                                       | Pages-to-Worker forwarding                                                                       |
-| `functions/v/[[path]].js`                                         | Versioned modules for hot swaps                                                                  |
-| `public/hot-swap.js`, `public/lifetime.js`                        | In-place updates that keep the radio playing                                                     |
-| `public/app.js`, `enhancements.js`, `preferences.js`, `policy.js` | Dashboard UI, settings and notification policy                                                   |
-| `public/dashboard-extras.js`, `news-desk.js`                      | Dashboard breaking news, News, weather extras, diagnostics and network watch; vendors, KEV lines |
-| `public/dependencies.js`, `ai-outlook.js`                         | Possible causes from where apps run; the AI model outlook (agreement and plain-language summary) |
-| `public/easter-train.js`                                          | The train Easter egg                                                                             |
-| `public/tv.js`, `mission-control.css`, `tv.css`                   | Board channels, rotation and theme                                                               |
-| `public/board-services.js`, `board-weather.js`, `board-status.js` | Board data shaping                                                                               |
-| `public/board-alerts.js`, `board-sound.js`                        | Status tones, the breaking sounder and speech, radio muting, schedule                            |
-| `public/diagnostics.js`, `network-*.js`, `power-map.js`           | Network diagnostics, network-watch pages, power map                                              |
-| `public/radio-player.js`, `radio-control.js`, `stations.js`       | Stream recovery, volume and ducking, stations                                                    |
-| `public/_headers`                                                 | CSP and security headers                                                                         |
-| `server/`                                                         | Standalone Rust server for running on a local server (see above)                                 |
-| `test/`, `scripts/`                                               | Unit tests, fixtures, preview server, runtime/browser/live checks                                |
-| `eslint.config.js`, `.prettierrc.json`                            | Lint rules and code formatting                                                                   |
-| `docs/WEBHOOKS.md`, `docs/network-relevance.md`                   | Webhook setup; which network reports the Board shows and why                                     |
-
-## New UI (web/)
-
-`web/` is a rewrite of the browser UI in [Svelte 5](https://svelte.dev/) (runes) with [Vite](https://vite.dev/), TypeScript and [Apache ECharts](https://echarts.apache.org/). It is built side by side with the current UI in `public/`, which stays live until the new one is switched in. It has its own `package.json`.
-
-The design is "Ambient": every Board page is one plain sentence on a full-bleed field whose colour is the state (green: calm, amber: attention, red: problem; the weather pages paint the sky), with a row of soft cards for the facts. The dashboard opens with the same sentence in a band of the state colour, then cards, then the full service list and the other sections. The dashboard has light and dark themes; the Board is always the light design. Instrument Sans is bundled with the app.
-
-### Develop, build and test
-
-Use Node.js 24 or later. Run these in `web/`:
-
-```bash
-npm ci
-```
-
-```bash
-npm run dev
-```
-
-`npm run dev` serves the app at `http://localhost:5183` and proxies `/api` (and the `/api/live` WebSocket) to the synthetic preview API, which you start from the repository root with `PORT=4183 npm run preview`. The preview answers `/api/live` with 503, so the app falls back to polling, as it would without the Worker's WebSocket.
-
-| Command            | What it does                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------- |
-| `npm run build`    | Builds `web/dist`: hashed JS and CSS, `version.json`, and the static files in `web/public/`         |
-| `npm run preview`  | Serves `web/dist` at `http://127.0.0.1:4184` with the CSP from `_headers`, proxying `/api` as above |
-| `npm run check`    | `svelte-check`: types and Svelte diagnostics; warnings fail                                         |
-| `npm run lint`     | ESLint with `eslint-plugin-svelte` and `typescript-eslint`                                          |
-| `npm run format`   | Prettier with `prettier-plugin-svelte` (the same style as the repository root)                      |
-| `npm test`         | Vitest: the sentence rules, rotation engine, network alarm, uptime maths, news helpers and hot swap |
-| `npm run test:e2e` | Playwright, in parallel on Chromium, Firefox and WebKit (`-- --project=chromium` to pick one)       |
-
-The browser tests start both servers themselves: the synthetic API from `scripts/preview.mjs` and `vite preview` of a fresh build. Each area has its own small spec file in `web/tests/e2e/`. Every test fails on a page error or a Content Security Policy violation. Traces are off; add `--trace on` to record them. Set `SIGNAL_API_PORT` or `SIGNAL_WEB_PORT` if port 4183 or 4184 is taken, and `CHROME_PATH` to use an installed Chrome for the Chromium project.
-
-### How it is put together
-
-- **One source of truth.** The plain logic modules in `public/` (board summaries, weather helpers, network verdicts, sound and speech, closings, preferences, policy, radio recovery, stations, the update check and more) are imported unchanged through the `$legacy` alias and typed in `web/src/legacy.d.ts`. Only DOM-bound code was rewritten, in `web/src/lib` (lifetime, hot swap, power map, train) and as components.
-- **Logic apart from layout.** State lives in stores (`web/src/lib/stores/`, `lib/signal.svelte.ts`). The Board's rotation is `lib/board/engine.svelte.ts` and its alerts `lib/board/alerts.svelte.ts`. What each page says comes from small, unit-tested modules in `lib/sentences/`. Pages in `web/src/board/pages/` and `web/src/dashboard/` only draw.
-- **Design tokens.** Colours (both dashboard themes and the state fields), type, spacing, radii, elevation and motion are custom properties in `web/src/styles/tokens.css`. Charts read the same tokens.
-- **Charts.** ECharts is tree-shaken (`echarts/core` with the line, bar, heatmap and custom charts and the SVG renderer). Charts follow the theme, resize with their box and don't animate under reduced motion.
-- **CSP.** The build has no inline script or style (`modulePreload.polyfill` is off and component CSS is extracted), so it runs under the `script-src 'self'; style-src 'self'` policy in `public/_headers`. Fonts are bundled, so nothing loads from Google at runtime.
-
-### New in this UI
-
-- **Running version.** The Network channel's first page and the dashboard's diagnostics show which version the display runs, when it last updated, and whether that was a page load or a hot swap.
-- **Network alert.** When the Network verdict stays "bad" for three minutes, the Board plays the outage tone and says so once; when it recovers, it says that once. It never repeats while the network stays bad.
-- **Uptime.** A Services page with the last seven days per service from `/api/history?days=7`: one cell per service and day, coloured by the worst state seen and labelled with the operational share of confirmed time. Unknown time never counts as uptime.
-- **Vendor news and exploited flaws.** News is grouped by the vendors behind your services, each with its live status. A panel and a ticker item list CISA Known Exploited Vulnerabilities in software you run (`/api/kev`).
-- **Possible cause.** When the status snapshot links a degraded service to an infrastructure provider's active incident (`service.causes`), the Board's issue page and the dashboard's service details name it.
-
-### Updates after a deploy (hot swap)
-
-The `<audio id="audio">` element is in `web/index.html`, outside the Svelte root, so the app can be replaced without touching the stream. When `/version.json` changes and the radio is on:
-
-1. The new `index.html` is fetched, and its hashed stylesheet and entry script are read. Vite gives every changed file a new name, so the browser loads the new code fresh; no `/v/` route is needed.
-2. The new stylesheet loads beside the old one, and the entry script is preloaded.
-3. The old copy is retired (its API calls stop settling) and unmounted. Its radio lets go of the element without pausing it.
-4. The new entry is imported and mounted with a handoff: radio on, station, Board mode and the new version. Its radio adopts the playing stream.
-
-If a step before the old copy is retired fails, the page reloads instead and resumes the radio and the Board from `sessionStorage`, as today. A visible page announces the update and waits 30 seconds (longer while the Board plays an alert or the sounder); a hidden one updates at once.
-
-### Cut-over
-
-1. In the Pages build, run `npm ci && npm run build` in `web/` and set the output directory to `web/dist` instead of `public`. `web/dist` holds everything the site serves: the app, `version.json`, `_headers`, `icon.svg`, `sw.js` and `help.html`. `functions/v/` and the `/v/*` entry in `_routes.json` are no longer needed.
-2. Have the root `npm run build` build `web/` too. The new build writes its own `version.json` (a hash of the built files), so `scripts/version.mjs` can go.
-3. When the old UI is retired, move the logic modules that `web/` imports from `public/` into `web/src/lib` (with their unit tests) and drop the `$legacy` alias.
-
-Open pages of the old UI reload into the new one at the first update after cut-over: with the radio on, the old hot swap can't find `/v/<version>/app.js` and falls back to a reload.
+| Path                                                                | Purpose                                                                                    |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `web/index.html`, `web/src/main.ts`, `App.svelte`                   | The app shell: the radio's `<audio>` element outside the app root, mount and handoff       |
+| `web/src/dashboard/`                                                | Dashboard: the band, sections and dialogs                                                  |
+| `web/src/board/`                                                    | Board: the frame and one component per channel                                             |
+| `web/src/components/`                                               | Cards, panels, charts (ECharts), the ticker, the radio bar, the train                      |
+| `web/src/lib/stores/`, `lib/signal.svelte.ts`                       | Live state: status, feeds, weather, history, diagnostics, network watch, radio             |
+| `web/src/lib/board/`, `lib/sentences/`                              | The Board's rotation engine and alerts; what each page says                                |
+| `web/src/lib/hot-swap.ts`, `lifetime.ts`, `version.svelte.ts`       | In-place updates that keep the radio playing; the running version                          |
+| `web/src/styles/tokens.css`                                         | Design tokens for both themes and the state fields                                         |
+| `web/public/`                                                       | `_headers` (CSP and security headers), `_routes.json`, `icon.svg`, `sw.js`, `help.html`    |
+| `web/vite.config.ts`, `web/tests/`                                  | Build (hashed assets, `version.json`, the `$shared` alias); browser tests                  |
+| `shared/board-*.js`, `ai-outlook.js`, `weather-icons.js`            | Board data shaping, status tones, the breaking sounder and speech, schedule, weather words |
+| `shared/network-*.js`, `diagnostics.js`, `dependencies.js`          | Network reports and verdicts, browser diagnostics, possible causes                         |
+| `shared/news-desk.js`, `closings.js`, `policy.js`, `preferences.js` | Vendors and KEV lines, closings, notification policy, settings                             |
+| `shared/radio-player.js`, `radio-control.js`, `stations.js`         | Stream recovery, volume and ducking, stations                                              |
+| `shared/update-check.js`, `status-snapshot.js`, `easter-train.js`   | The version check, snapshot ordering, the train                                            |
+| `src/worker.js`, `security.js`                                      | Routes, validation, rate limiting, upstream fetching, signatures                           |
+| `src/jobs.js`                                                       | The Jobs Durable Object: heavy fetching and parsing, with time-to-live caching             |
+| `src/hub.js`, `history.js`                                          | StatusHub collector, hold logic, WebSockets, SQL history                                   |
+| `src/catalog.js`, `providers.js`, `relevance.js`, `m365.js`         | Service list (with where vendors run), provider parsers, US relevance rules, Microsoft 365 |
+| `src/kev.js`, `cloud-health.js`                                     | CISA Known Exploited Vulnerabilities; Cloudflare Radar health of the clouds' networks      |
+| `src/news.js`                                                       | Vendor, security and news feeds, sections, breaking detection, Patch Tuesday               |
+| `src/bgp.js`                                                        | Upstreams from RIPE RIS looking-glass AS paths; address-block truncation                   |
+| `src/weather.js`, `power.js`, `radio.js`, `network-watch.js`        | Weather and AI models; Rhode Island Energy outages; radio metadata; RIPE and Radar         |
+| `functions/api/[[path]].js`                                         | Pages-to-Worker forwarding                                                                 |
+| `server/`                                                           | Standalone Rust server for running on a local server (see above)                           |
+| `test/`, `scripts/`                                                 | Unit tests and fixtures; build checks, the fixture preview server, runtime and live checks |
+| `eslint.config.js`, `.prettierrc.json`                              | Lint rules and code formatting (`web/` has its own)                                        |
+| `docs/WEBHOOKS.md`, `docs/network-relevance.md`                     | Webhook setup; which network reports the Board shows and why                               |

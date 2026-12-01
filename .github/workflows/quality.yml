@@ -3,15 +3,20 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  # The Worker, the shared modules and the deploy build: npm run build installs and builds the web
+  # app (web/dist, what Cloudflare serves) and checks the result.
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
       - run: npm ci
       - run: npm run lint && npm run format:check
       - run: npm run build && npm test && npm run test:runtime
@@ -23,7 +28,7 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -33,34 +38,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox, webkit]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npm run test:ui
-        env:
-          SIGNAL_START_PREVIEW: 1
-          BROWSER: ${{ matrix.browser }}
-      - run: npm run test:status-ui
-        if: matrix.browser == 'chromium'
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: browser-${{ matrix.browser }}
-          path: artifacts/*.png
-  # The new Svelte UI in web/ (see README, "New UI (web/)"): static checks and unit tests once,
-  # then the browser suite per engine against the built app under the deployed CSP.
+  # The UI in web/ (see README, "Testing"): static checks and unit tests once, then the browser
+  # suite per engine against the built app under the deployed CSP.
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -72,8 +51,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -89,7 +68,7 @@ jobs:
         if: matrix.browser == 'chromium'
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:e2e -- --project=${{ matrix.browser }}
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: web-${{ matrix.browser }}

@@ -3,8 +3,8 @@
   next 12 hours, model run details, and sky and air.
 -->
 <script lang="ts">
-  import { disagreement } from '$legacy/policy.js';
-  import { weatherInfo } from '$legacy/weather-icons.js';
+  import { disagreement } from '$shared/policy.js';
+  import { weatherInfo } from '$shared/weather-icons.js';
   import { useSignal } from '$lib/signal.svelte';
   import { modelSeries, hasValues, daylight } from '$lib/weather';
   import { age, num, stamp } from '$lib/format';
@@ -13,7 +13,7 @@
   import Metric from '../../components/Metric.svelte';
   import ModelChart from '../../components/ModelChart.svelte';
   import OutlookChart from '../../components/OutlookChart.svelte';
-  import { modelDays, outlookSummary, dayName } from '$legacy/ai-outlook.js';
+  import { modelDays, outlookSummary, dayName } from '$shared/ai-outlook.js';
   import WeatherIcon from '../../components/WeatherIcon.svelte';
   import ScrollRegion from '../../components/ScrollRegion.svelte';
 
@@ -37,7 +37,7 @@
       .slice(0, 12)
   );
   const delta = $derived(forecast ? disagreement(forecast.models) : null);
-  // The AI outlook for the days ahead, with plain-language lines (public/ai-outlook.js).
+  // The AI outlook for the days ahead, with plain-language lines (shared/ai-outlook.js).
   const outlook = $derived(modelDays(forecast?.models || [], tz));
   const lines = $derived(outlookSummary(outlook, Date.now(), 5));
   const time = (s: unknown) =>

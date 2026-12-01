@@ -4,8 +4,8 @@
   Patch Tuesday, then security, national and Rhode Island news. Every headline links to its source.
 -->
 <script lang="ts">
-  import { daysUntil } from '$legacy/news-desk.js';
-  import { closingsSummary, kindLabel, updatedLabel } from '$legacy/closings.js';
+  import { daysUntil } from '$shared/news-desk.js';
+  import { closingsSummary, kindLabel, updatedLabel } from '$shared/closings.js';
   import { useSignal } from '$lib/signal.svelte';
   import { storyMeta, worldMeta, sourcesLine } from '$lib/news';
   import { safeUrl, storyAge } from '$lib/format';

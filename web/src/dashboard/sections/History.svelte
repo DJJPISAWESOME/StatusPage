@@ -3,7 +3,7 @@
   exportable. Coverage is reported separately: unknown periods are never counted as uptime.
 -->
 <script lang="ts">
-  import { historySummary } from '$legacy/policy.js';
+  import { historySummary } from '$shared/policy.js';
   import { useSignal } from '$lib/signal.svelte';
   import { api, type Json } from '$lib/api';
   import { num, stamp } from '$lib/format';

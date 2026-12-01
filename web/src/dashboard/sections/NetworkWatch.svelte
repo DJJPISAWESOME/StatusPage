@@ -11,7 +11,7 @@
     missingPlanned,
     routeSummary,
     visibleNetworkASNs
-  } from '$legacy/network-report.js';
+  } from '$shared/network-report.js';
   import { useSignal } from '$lib/signal.svelte';
   import { DiagnosticsStore } from '$lib/stores/diagnostics.svelte';
   import { storyAge } from '$lib/format';

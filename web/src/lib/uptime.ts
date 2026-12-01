@@ -2,7 +2,7 @@
 // Board: a share bar per service, problems resolved this week, and per-day uptime for the
 // Uptime page. Missing observations are never counted as uptime: uptime is the operational
 // share of *confirmed* time, and coverage is reported separately.
-import { localParts } from '$legacy/board-weather.js';
+import { localParts } from '$shared/board-weather.js';
 
 export const STATES = ['operational', 'degraded', 'outage', 'maintenance', 'unknown'] as const;
 export type State = (typeof STATES)[number];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { modelDays, outlookSummary, agreement } from '../public/ai-outlook.js';
+import { modelDays, outlookSummary, agreement } from '../shared/ai-outlook.js';
 import { splitModels } from '../src/weather.js';
 
 const now = Date.parse('2026-12-01T15:00:00Z');

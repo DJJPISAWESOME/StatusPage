@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { closingsSummary, newHomeClosings, spokenClosing, updatedLabel } from '../public/closings.js';
+import { closingsSummary, newHomeClosings, spokenClosing, updatedLabel } from '../shared/closings.js';
 
 const data = {
   available: true,

@@ -1,12 +1,12 @@
 // Everything the Board says out loud and pops up: service changes, the network alarm, a network
 // launch, East Bay closings and breaking news. Sound, speech and radio ducking
-// come from public/board-alerts.js unchanged; this module decides what to announce and holds the
+// come from shared/board-alerts.js unchanged; this module decides what to announce and holds the
 // on-screen notice as plain data for the Notice component.
-import { createBoardAlerts, type BoardAlerts } from '$legacy/board-alerts.js';
-import { boardChanges } from '$legacy/board-status.js';
-import { breakingMode, createBreakingGate } from '$legacy/board-sound.js';
-import { kindLabel, spokenClosing } from '$legacy/closings.js';
-import { asnLabel } from '$legacy/network-report.js';
+import { createBoardAlerts, type BoardAlerts } from '$shared/board-alerts.js';
+import { boardChanges } from '$shared/board-status.js';
+import { breakingMode, createBreakingGate } from '$shared/board-sound.js';
+import { kindLabel, spokenClosing } from '$shared/closings.js';
+import { asnLabel } from '$shared/network-report.js';
 import { LABELS } from '../format';
 import { createNetworkAlarm, spokenNetwork } from '../network-alarm';
 import type { Json } from '../api';

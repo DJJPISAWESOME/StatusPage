@@ -1,4 +1,4 @@
-import { STATIONS } from '../public/stations.js';
+import { STATIONS } from '../shared/stations.js';
 import { HttpError, json } from './security.js';
 export function parseRadioTitle(metadata, station) {
   const raw = metadata.match(/StreamTitle='([\s\S]*?)';/i)?.[1];

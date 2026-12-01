@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDesk, firstEntries, interleave, localRank, sameStory } from '../src/news.js';
-import { spokenBreaking, STINGS, stingLength, MOTIF } from '../public/board-alerts.js';
+import { spokenBreaking, STINGS, stingLength, MOTIF } from '../shared/board-alerts.js';
 
 const NOW = Date.parse('2026-11-30T15:10:00Z');
 const ago = minutes => new Date(NOW - minutes * 60000).toUTCString();

@@ -1,4 +1,8 @@
+// Local preview with synthetic data: serves the built app (web/dist, from npm run build:web) and
+// fixture answers for every /api/* route. Also the API for the web app's dev server and browser
+// tests (web/tests/api-server.mjs). Preview data is never live status.
 import { createServer } from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import {
@@ -13,9 +17,30 @@ import {
   fixtureKev,
   fixtureHistory
 } from '../test/fixtures.mjs';
-const root = resolve('public');
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
-createServer(async (req, res) => {
+const root = resolve('web/dist');
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png'
+};
+// The deployed headers (CSP and friends) from web/dist/_headers, minus upgrade-insecure-requests,
+// which would turn this plain-http preview into https requests.
+const headers = existsSync(resolve(root, '_headers'))
+  ? Object.fromEntries(
+      readFileSync(resolve(root, '_headers'), 'utf8')
+        .split('\n')
+        .filter(line => /^\s+[\w-]+: /.test(line))
+        .map(line => {
+          const [name, ...value] = line.trim().split(': ');
+          return [name, value.join(': ').replace(/;?\s*upgrade-insecure-requests/, '')];
+        })
+    )
+  : {};
+const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   let data;
   if (url.pathname === '/api/status') data = fixtureStatus();
@@ -97,18 +122,17 @@ createServer(async (req, res) => {
     return;
   }
   try {
-    // Like the Worker: /v/<version>/<module>.js is the current module, for hot swaps.
-    const versioned = url.pathname.match(/^\/v\/[\w.-]{1,40}\/([a-z0-9-]+\.js)$/);
-    const pathname = versioned ? `/${versioned[1]}` : url.pathname;
-    const file = resolve(root, '.' + decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
-    if (!file.startsWith(root + sep)) throw Error();
+    const file = resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(root + sep) || /\/_(headers|routes\.json)$/.test(file)) throw Error();
     const body = await readFile(file);
-    res.writeHead(200, { 'Content-Type': types[extname(file)] || 'text/plain' });
+    res.writeHead(200, { ...headers, 'Content-Type': types[extname(file)] || 'text/plain' });
     res.end(body);
   } catch {
-    res.writeHead(404);
-    res.end('Not found');
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end(existsSync(root) ? 'Not found' : 'Not found: build the app first (npm run build:web)');
   }
-}).listen(Number(process.env.PORT || 4173), '127.0.0.1', () =>
-  console.log('Synthetic design preview: http://127.0.0.1:4173 — never use preview data as live status.')
+});
+const port = Number(process.env.PORT || 4173);
+server.listen(port, '127.0.0.1', () =>
+  console.log(`Synthetic preview: http://127.0.0.1:${port} — never use preview data as live status.`)
 );

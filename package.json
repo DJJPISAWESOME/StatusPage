@@ -8,29 +8,26 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "build": "node scripts/check.mjs",
+    "build:web": "npm --prefix web ci && npm --prefix web run build",
+    "build": "npm run build:web && node scripts/check.mjs",
     "test": "node --test test/*.test.js",
     "deploy": "npm run build && wrangler deploy",
     "preview": "node scripts/preview.mjs",
     "webhook": "node scripts/send-webhook.mjs",
-    "test:ui": "node scripts/ui-smoke.mjs",
-    "test:status-ui": "node scripts/status-ui.mjs",
+    "test:ui": "npm --prefix web run test:e2e",
     "test:runtime": "wrangler deploy --dry-run --outdir artifacts/worker && node scripts/runtime-smoke.mjs",
     "test:live": "node scripts/live-check.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "modules": "node scripts/module-graph.mjs"
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
     "globals": "^17.14.0",
-    "playwright": "^1.65.1",
     "prettier": "^3.10.1",
     "wrangler": "^4.169.1"
   }

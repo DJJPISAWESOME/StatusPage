@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { servicePages, servicePageDuration, serviceSlot, SERVICE_ROUNDS } from '../public/board-services.js';
+import { servicePages, servicePageDuration, serviceSlot, SERVICE_ROUNDS } from '../shared/board-services.js';
 
 test('includes every service, keeping unknown and stale services on final pages', () => {
   const services = [
@@ -33,7 +33,7 @@ test('every issue gets its turns within the channel time, without accumulated ti
 });
 test('empty feed retains a usable page', () => assert.deepEqual(servicePages([], 6), [[]]));
 
-import { boardSummary, issuePages, ago } from '../public/board-services.js';
+import { boardSummary, issuePages, ago } from '../shared/board-services.js';
 test('board summary orders issues, separates unconfirmed, and gathers notices and scheduled work', () => {
   const now = Date.parse('2026-11-29T16:00:00Z');
   const fresh = { checkedAt: '2026-11-29T15:59:00Z', staleAfterMs: 720000 };
@@ -88,7 +88,7 @@ test('issue pages and relative times', () => {
 });
 
 test('services sit in one layer each, top to bottom, with a category fallback', async () => {
-  const { LAYERS, layerOf, servicesByLayer, elapsed } = await import('../public/board-services.js');
+  const { LAYERS, layerOf, servicesByLayer, elapsed } = await import('../shared/board-services.js');
   const { SERVICES } = await import('../src/catalog.js');
   const ids = LAYERS.flatMap(layer => layer.ids);
   assert.equal(new Set(ids).size, ids.length, 'no service in two layers');

@@ -46,7 +46,7 @@ impl Default for KevConfig {
 pub struct ServerConfig {
     /// Address and port to listen on. Put a TLS-terminating reverse proxy in front of it.
     pub listen: SocketAddr,
-    /// The browser app (the repository's `public/` directory).
+    /// The browser app: the built web app (`web/dist`, from `npm run build`).
     pub public_dir: PathBuf,
     /// Where the SQLite database lives.
     pub data_dir: PathBuf,
@@ -67,7 +67,7 @@ impl Default for ServerConfig {
     fn default() -> Self {
         ServerConfig {
             listen: "127.0.0.1:8787".parse().unwrap(),
-            public_dir: PathBuf::from("public"),
+            public_dir: PathBuf::from("../web/dist"),
             data_dir: PathBuf::from("data"),
             public_origin: String::new(),
             trust_proxy_headers: false,
@@ -202,7 +202,7 @@ pub struct Launch {
 #[serde(default, deny_unknown_fields)]
 pub struct RadioConfig {
     /// Stations whose now-playing metadata `/api/radio` reads. Keep in step with
-    /// `public/stations.js`, which the browser uses for playback.
+    /// `shared/stations.js`, which the browser uses for playback.
     pub stations: Vec<Station>,
     /// Hosts a stream may redirect to (and their subdomains).
     pub redirect_hosts: Vec<String>,
@@ -375,7 +375,11 @@ mod tests {
         let config = Config::load(&path).expect("example config");
         assert_eq!(config.network.watch, NetworkConfig::default().watch);
         assert_eq!(config.radio.stations, RadioConfig::default().stations);
-        assert!(config.server.public_dir.ends_with("public"));
+        assert!(config.server.public_dir.ends_with("web/dist"));
+        assert_eq!(
+            ServerConfig::default().public_dir,
+            PathBuf::from("../web/dist")
+        );
     }
 
     #[test]

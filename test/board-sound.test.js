@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { breakingMode, createBreakingGate } from '../public/board-sound.js';
-import { createBoardAlerts, spokenBreaking, stingLength } from '../public/board-alerts.js';
+import { breakingMode, createBreakingGate } from '../shared/board-sound.js';
+import { createBoardAlerts, spokenBreaking, stingLength } from '../shared/board-alerts.js';
 
 const et = iso => Date.parse(iso); // times below are UTC; Eastern is UTC-5 in December
 test('breaking sound plays on weekday daytimes and is silent at night and on weekends', () => {

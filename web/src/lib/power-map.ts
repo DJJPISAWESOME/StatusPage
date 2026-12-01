@@ -1,6 +1,5 @@
 // The Power channel's fixed local map: OpenStreetMap tiles around Warren and Bristol at zoom 13,
 // with outage markers placed by Web Mercator projection. Only visible tiles are requested.
-// (The same viewport as public/power-map.js, which builds DOM directly.)
 export const WIDTH = 900,
   HEIGHT = 600,
   ZOOM = 13;

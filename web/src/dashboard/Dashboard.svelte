@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { launchTransitions } from '$legacy/network-report.js';
+  import { launchTransitions } from '$shared/network-report.js';
   import { useSignal } from '$lib/signal.svelte';
   import Band from './Band.svelte';
   import Overview from './sections/Overview.svelte';

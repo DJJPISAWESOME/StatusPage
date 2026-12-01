@@ -4,7 +4,7 @@
   A regional total is not proof that a particular address has lost power.
 -->
 <script lang="ts">
-  import { WARREN } from '$legacy/board-weather.js';
+  import { WARREN } from '$shared/board-weather.js';
   import { useSignal } from '$lib/signal.svelte';
   import { tiles, markers } from '$lib/power-map';
   import { round } from '$lib/format';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { kev, parseKev, parseStack, inStack, KEV_URL } from '../src/kev.js';
-import { kevLine, ourKev } from '../public/news-desk.js';
+import { kevLine, ourKev } from '../shared/news-desk.js';
 
 const now = Date.parse('2026-12-01T15:00:00Z');
 const entry = (cveID, vendorProject, product, dateAdded, extra = {}) => ({

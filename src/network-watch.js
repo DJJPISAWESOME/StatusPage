@@ -28,8 +28,8 @@ export function withLaunch(network, config = NETWORKS.find(n => n.asn === networ
     launch: { phase, planned: asns(config.launch.upstreams), replaces: asns(config.launch.replaces) }
   };
 }
-import { buildNetworkReport } from '../public/network-report.js';
-export { inNorthAmerica, upstreamMatches } from '../public/network-report.js';
+import { buildNetworkReport } from '../shared/network-report.js';
+export { inNorthAmerica, upstreamMatches } from '../shared/network-report.js';
 const asns = list => [...new Set((list || []).map(Number).filter(x => Number.isSafeInteger(x) && x > 0))];
 // Reject over-age cache entries even if an intermediary returns them beyond their TTL.
 async function networkCached(key, ttl, task, cache) {

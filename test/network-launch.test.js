@@ -7,7 +7,7 @@ import {
   missingPlanned,
   launchTransitions,
   upstreamMatches
-} from '../public/network-report.js';
+} from '../shared/network-report.js';
 
 const now = () => new Date().toISOString();
 // AS402280 has not launched: RIPE sees no announcement and no neighbours.

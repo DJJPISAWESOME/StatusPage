@@ -20,7 +20,7 @@ export default ts.config(
   },
   {
     rules: {
-      // API data is untyped JSON (see src/legacy.d.ts); `any` is deliberate there.
+      // API data is untyped JSON (see src/shared.d.ts); `any` is deliberate there.
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
       'no-empty': ['error', { allowEmptyCatch: true }],

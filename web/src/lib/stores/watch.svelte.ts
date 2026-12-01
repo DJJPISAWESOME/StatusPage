@@ -1,7 +1,7 @@
 // Network watch: RIPE RIS routing and Cloudflare Radar reports for our networks, this browser's
 // own route in BGP, and AS names fetched as they come into view. Radar history arrives in pages;
 // the rest of the seven days is fetched in the background while the report is shown.
-import { appendNetworkFeed } from '$legacy/network-report.js';
+import { appendNetworkFeed } from '$shared/network-report.js';
 import { api, type Json } from '../api';
 
 export class WatchStore {

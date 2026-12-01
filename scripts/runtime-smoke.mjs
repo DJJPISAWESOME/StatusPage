@@ -16,6 +16,12 @@ const options = convertV4MiniflareOptions({
       modules: true,
       scriptPath: 'artifacts/worker/worker.js',
       compatibilityDate: '2026-09-01',
+      // The built web app, as wrangler.jsonc deploys it (npm run build writes web/dist).
+      assets: {
+        directory: 'web/dist',
+        binding: 'ASSETS',
+        routerConfig: { has_user_worker: true, static_routing: { user_worker: ['/api/*'] } }
+      },
       durableObjects: {
         STATUS_HUB: { className: 'StatusHub', useSQLite: true },
         JOBS: { className: 'Jobs', useSQLite: true }
@@ -29,6 +35,19 @@ options.resourcePersistencePath = persistence;
 let mf = new Miniflare(options),
   watchdog;
 try {
+  // Static assets: the web app and its version file; the earlier UI's /v/ hot-swap route is gone.
+  const page = await mf.dispatchFetch('https://signal.test/');
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /<div id="app"><\/div>/);
+  assert.match(html, /src="\/assets\/index-[\w-]+\.js"/);
+  assert.match(
+    (await (await mf.dispatchFetch('https://signal.test/version.json')).json()).version,
+    /^[0-9a-f]{16}$/
+  );
+  const old = await mf.dispatchFetch('https://signal.test/v/0123456789abcdef/app.js');
+  assert.equal(old.status, 404);
+  await old.arrayBuffer();
   const geo = await mf.dispatchFetch('https://signal.test/api/location', {
     cf: { latitude: '41.82', longitude: '-71.41', city: 'Providence', regionCode: 'RI' }
   });
@@ -101,7 +120,7 @@ try {
   ).json();
   assert.ok(persisted.rows.length > 0);
   console.log(
-    'Runtime passed: visitor geo, collection, WebSocket, jobs Durable Object, SQL history, authenticated webhook deduplication across restart.'
+    'Runtime passed: web app assets, visitor geo, collection, WebSocket, jobs Durable Object, SQL history, authenticated webhook deduplication across restart.'
   );
 } finally {
   clearTimeout(watchdog);

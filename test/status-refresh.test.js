@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { SERVICES } from '../src/catalog.js';
 import { collectServices } from '../src/collection.js';
 import { StatusHub } from '../src/hub.js';
-import { acceptsSnapshot } from '../public/status-snapshot.js';
-import { boardStatus } from '../public/board-status.js';
+import { acceptsSnapshot } from '../shared/status-snapshot.js';
+import { boardStatus } from '../shared/board-status.js';
 
 const service = { id: 'example', parser: 'statuspage', url: 'https://example.test/summary.json' };
 const healthy = () => Response.json({ status: { indicator: 'none' } });
