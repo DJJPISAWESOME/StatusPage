@@ -2501,7 +2501,10 @@ export function initTV({ api, setAudioDuck }) {
       if (!active || version !== weatherVersion) return;
       if (forecast) forecast.refreshFailed = true;
     }
-    // Coastal data is optional context for the last weather page.
+    ribbon();
+    if (sceneId === 'weather') refreshPage();
+    // Show the forecast as soon as it arrives. The optional tide and marine
+    // requests can take several more seconds and only affect the coast page.
     const [marineResult, tideResult] = await Promise.allSettled([
       api(`/api/marine?lat=${WARREN.latitude}&lon=${WARREN.longitude}`),
       api('/api/tides')
@@ -2511,8 +2514,7 @@ export function initTV({ api, setAudioDuck }) {
       marine: marineResult.status === 'fulfilled' ? marineResult.value : coast?.marine || null,
       tides: tideResult.status === 'fulfilled' ? tideResult.value : coast?.tides || null
     };
-    ribbon();
-    if (sceneId === 'weather') refreshPage();
+    if (sceneId === 'weather' && weatherPage === weatherPages.length - 1) refreshPage();
   }
   // The board is designed at 1920×1080. Larger TVs and projectors scale the whole
   // layout up uniformly instead of showing 1080p-sized text in a narrow column.

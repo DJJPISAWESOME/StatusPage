@@ -466,12 +466,18 @@ try {
   assert.equal(await page.locator('#tv-board').getAttribute('data-conditions'), 'partly-cloudy');
   await page.screenshot({ path: 'artifacts/board-weather.png', animations: 'disabled' });
   await page.getByRole('button', { name: '01 Local conditions', exact: true }).click();
-  for (let weatherIndex = 0; weatherIndex < 5; weatherIndex++) {
-    await page.clock.fastForward(35000);
-    await page.locator(`#tv-board[data-weather-page="${weatherIndex}"]`).waitFor();
-    assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'weather');
-    await page.clock.fastForward(1000);
+  // Sample the middle of each 36-second report. Rendering and Playwright assertions
+  // consume wall time too, especially on WebKit, so keep one fixed airing origin.
+  const weatherStart = await page.evaluate(() => Date.now());
+  async function advanceWeather(elapsed) {
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.fastForward(Math.max(0, weatherStart + elapsed - now));
   }
+  for (let weatherIndex = 0; weatherIndex < 5; weatherIndex++) {
+    await advanceWeather(weatherIndex * 36000 + 18000);
+    await page.locator(`#tv-board[data-scene="weather"][data-weather-page="${weatherIndex}"]`).waitFor();
+  }
+  await advanceWeather(181000);
   await page.locator('#tv-board[data-scene="power"] .tv-power-count').waitFor();
   await page.keyboard.press('Shift');
   for (const expectedChannel of ['network', 'news', 'services', 'weather']) {

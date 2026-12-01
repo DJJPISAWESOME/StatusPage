@@ -18,6 +18,16 @@
 .tv-board .tv-weather-effects {
   opacity: 0.22;
 }
+/* At TV scale the condition icon carries the weather motion. The static sky
+   keeps the same palette without redrawing a second full-size moving layer. */
+@media (min-width: 2400px) {
+  .tv-board .tv-weather-effects {
+    display: none;
+  }
+  .tv-board .tv-weather-icon {
+    filter: none;
+  }
+}
 .tv-board .tv-operational {
   --status: var(--ok);
 }
@@ -341,6 +351,7 @@
   border-left: 1px solid var(--mc-line);
   border-radius: 10px;
   background: var(--mc-panel);
+  backdrop-filter: none;
 }
 .board-mode #tv-radio-dock .radio-art {
   width: 36px;
@@ -461,13 +472,19 @@
   color: var(--tv-muted);
 }
 .tv-ticker-window {
+  position: relative;
   min-width: 0;
   flex: 1;
   overflow: hidden;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tv-ticker[data-overflow] .tv-ticker-window {
-    mask-image: linear-gradient(90deg, #000 94%, transparent);
+  .tv-ticker[data-overflow] .tv-ticker-window::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 6%;
+    background: linear-gradient(90deg, transparent, var(--mc-bar));
+    pointer-events: none;
   }
 }
 .tv-ticker-track,
@@ -535,7 +552,6 @@
   .tv-ticker-window {
     overflow-x: auto;
     scrollbar-width: thin;
-    mask-image: none;
   }
   .tv-ticker-window:focus-visible {
     outline: 2px solid var(--mc-accent);
