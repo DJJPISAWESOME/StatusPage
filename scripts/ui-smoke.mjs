@@ -506,7 +506,7 @@ try {
     }
   }
   await page.clock.fastForward(46000);
-  await page.locator('#tv-board[data-weather-page="1"] .tv-hour').first().waitFor();
+  await page.locator('#tv-board[data-weather-page="1"] #tv-content .tv-hour').first().waitFor();
   assert.equal(await page.locator('#tv-content .tv-hour').count(), 6);
   assert.equal(await page.locator('#tv-content .tv-hour svg[role=img]').count(), 6);
   assert.equal(await page.locator('#tv-content .tv-hour .tv-icon-unknown').count(), 0);
@@ -615,7 +615,7 @@ try {
   assert.match(await page.locator('#tv-content .tv-probe-metrics').innerText(), /5 \/ 5/);
   assert.ok(
     await page
-      .locator('.mc-diag')
+      .locator('#tv-content .mc-diag')
       .evaluate(el =>
         Array.from(el.querySelectorAll('section')).every(
           panel => panel.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1
@@ -659,7 +659,7 @@ try {
     'Upstream reports overflow their panel'
   );
   await page.getByRole('button', { name: '04 North America' }).click();
-  await page.locator('#tv-board[data-network-page="3"] .tv-watch-events').waitFor();
+  await page.locator('#tv-board[data-network-page="3"] #tv-content .tv-watch-events').waitFor();
   assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /Synthetic ISP/);
   assert.match(await page.locator('#tv-content .tv-watch-events').innerText(), /AS65002 · Example upstream/);
   const reportFirst = await page.locator('#tv-content .tv-watch-events').innerText();

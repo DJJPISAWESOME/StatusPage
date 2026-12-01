@@ -69,14 +69,40 @@
   transform-origin: left;
   background: linear-gradient(90deg, #89ab9f, #cfcd9b 54%, var(--mc-accent));
 }
-.tv-report-curtain {
-  position: absolute;
-  z-index: 2;
-  pointer-events: none;
-  background: var(--mc-panel);
+/* One clipped field holds the two reports during a push. The live scroll
+   position, controls and lower third are independent of its moving track. */
+.tv-report-stage {
+  position: relative;
+  order: 1;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 2200px;
+  margin-inline: auto;
+  overflow: clip;
+  isolation: isolate;
 }
-.tv-report-curtain[data-cut='channel'] {
-  background: linear-gradient(90deg, var(--mc-accent) 2px, var(--mc-panel) 2px, var(--mc-bar) 100%);
+.tv-report-track {
+  display: grid;
+  height: 100%;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+.tv-report-track > .tv-content {
+  min-width: 0;
+}
+.tv-forecast-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-radius: 16px;
+  background: #122d41;
+  box-shadow: inset 0 0 0 1px var(--mc-line-soft);
+}
+.tv-forecast-slot > article {
+  transform-origin: left center;
 }
 .tv-board .tv-header .tv-brand strong {
   font-size: 34px;
@@ -289,8 +315,7 @@
 .tv-board .tv-hour-now .tv-hour-label {
   color: var(--mc-accent);
 }
-.tv-board .tv-hour:first-child,
-.tv-board .tv-extended-day:first-child {
+.tv-board .tv-forecast-slot:first-child > :is(.tv-hour, .tv-extended-day) {
   background: var(--mc-panel-2);
 }
 .tv-board .tv-hour h2,
@@ -1391,7 +1416,7 @@
     max-width: 100%;
     font-size: 13px;
   }
-  .tv-board[data-scene='services'] .tv-content {
+  .tv-board .tv-content[data-report='services/0'] {
     padding: 14px 12px;
   }
   .board-mode #tv-radio-dock {
@@ -1612,7 +1637,7 @@
   letter-spacing: -0.035em;
 }
 @media (min-width: 1051px) and (max-height: 850px) {
-  .tv-board[data-scene='weather'][data-weather-page='0'] .tv-content {
+  .tv-board .tv-content[data-report='weather/0'] {
     padding-block: 9px;
     gap: 10px;
   }
@@ -1651,7 +1676,7 @@
   }
 }
 @media (max-width: 740px) {
-  .tv-board[data-scene='weather'][data-weather-page='0'] .tv-content {
+  .tv-board .tv-content[data-report='weather/0'] {
     padding: 14px 12px;
   }
   .mc-local {
@@ -1714,6 +1739,12 @@
   row-gap: clamp(10px, 1.6vh, 22px);
   column-gap: clamp(6px, 0.75vw, 14px);
   flex: 1;
+}
+.mc-days > .tv-forecast-slot {
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: inherit;
+  border-radius: 12px;
 }
 .tv-board .mc-day {
   display: grid;
@@ -1861,6 +1892,10 @@
     grid-template-columns: 1fr;
     grid-template-rows: none;
     gap: 6px;
+  }
+  .mc-days > .tv-forecast-slot {
+    grid-row: auto;
+    grid-template-rows: auto;
   }
   .tv-board .mc-day {
     grid-row: auto;
@@ -2076,7 +2111,7 @@
 }
 
 /* Network diagnostics on the Your connection page. */
-.tv-board[data-scene='network'][data-network-page='0'] .tv-content {
+.tv-board .tv-content[data-report='network/0'] {
   overflow-y: auto;
   gap: clamp(8px, 1.3vh, 16px);
 }
@@ -2186,11 +2221,11 @@
   }
 }
 @media (max-height: 950px) and (min-width: 1101px) {
-  .tv-board[data-scene='network'][data-network-page='0'] .tv-content,
-  .tv-board[data-scene='weather'][data-weather-page='3'] .tv-content {
+  .tv-board .tv-content[data-report='network/0'],
+  .tv-board .tv-content[data-report='weather/3'] {
     padding-block: 8px;
   }
-  .tv-board[data-scene='network'][data-network-page='0'] .tv-heading {
+  .tv-board .tv-content[data-report='network/0'] .tv-heading {
     padding-bottom: 6px;
   }
   .tv-board .tv-route {
@@ -2227,8 +2262,8 @@
 }
 
 @media (max-width: 700px) {
-  .tv-board[data-scene='network'][data-network-page='0'] .tv-content,
-  .tv-board[data-scene='weather'][data-weather-page='3'] .tv-content {
+  .tv-board .tv-content[data-report='network/0'],
+  .tv-board .tv-content[data-report='weather/3'] {
     padding: 14px 12px;
   }
 }

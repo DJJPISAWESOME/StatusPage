@@ -68,7 +68,7 @@ export async function verifyNetworkStates(browser) {
     await activate(page, page.getByRole('button', { name: '03 Upstream watch', exact: true }));
     await page.clock.runFor(100);
     await page
-      .locator(failed ? '.tv-watch-empty[data-state=error]' : '.tv-watch-path')
+      .locator(failed ? '#tv-content .tv-watch-empty[data-state=error]' : '#tv-content .tv-watch-path')
       .first()
       .waitFor();
     return page;
@@ -110,14 +110,14 @@ export async function verifyNetworkStates(browser) {
     await page.clock.fastForward(5000);
     await page.screenshot({ path, animations: 'disabled' });
   }
-  await page.locator('.tv-watch-empty[data-state=empty]').waitFor();
-  assert.equal(await page.locator('.tv-watch-path').count(), 3);
+  await page.locator('#tv-content .tv-watch-empty[data-state=empty]').waitFor();
+  assert.equal(await page.locator('#tv-content .tv-watch-path').count(), 3);
   assert.match(
-    await page.locator('.tv-watch-path').nth(1).innerText(),
+    await page.locator('#tv-content .tv-watch-path').nth(1).innerText(),
     /7 observed network links[\s\S]*5 other observed links/
   );
   assert.equal(
-    await page.locator('.tv-watch-paths').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+    await page.locator('#tv-content .tv-watch-paths').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
     true
   );
   assert.equal(
@@ -130,7 +130,7 @@ export async function verifyNetworkStates(browser) {
   await page.clock.runFor(500);
   await activate(page, page.getByRole('button', { name: '02 Your ASNs', exact: true }));
   await page.clock.runFor(100);
-  assert.match(await page.locator('.tv-asn-card').first().innerText(), /i3 Broadband/);
+  assert.match(await page.locator('#tv-content .tv-asn-card').first().innerText(), /i3 Broadband/);
   assert.equal(
     await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
     true
@@ -155,28 +155,31 @@ export async function verifyNetworkStates(browser) {
     { available: false, detail: 'http_429' }
   );
   await refresh(report);
-  await page.locator('.tv-watch-empty[data-state=incomplete]').waitFor();
-  assert.match(await page.locator('.tv-watch-coverage').innerText(), /Route leaks\s+Rate limited \(429\)/);
+  await page.locator('#tv-content .tv-watch-empty[data-state=incomplete]').waitFor();
+  assert.match(
+    await page.locator('#tv-content .tv-watch-coverage').innerText(),
+    /Route leaks\s+Rate limited \(429\)/
+  );
   await capture('artifacts/network-after-partial.png');
   report = structuredClone(empty);
   report.northAmerica.limited = true;
   await refresh(report);
-  await page.locator('.tv-watch-empty[data-state=partial]').waitFor();
-  assert.match(await page.locator('.tv-watch-empty').innerText(), /loaded so far/);
+  await page.locator('#tv-content .tv-watch-empty[data-state=partial]').waitFor();
+  assert.match(await page.locator('#tv-content .tv-watch-empty').innerText(), /loaded so far/);
   report = structuredClone(empty);
   report.radarConfigured = false;
   report.northAmerica.available = false;
   await refresh(report);
-  await page.locator('.tv-watch-empty[data-state=disconnected]').waitFor();
+  await page.locator('#tv-content .tv-watch-empty[data-state=disconnected]').waitFor();
   await capture('artifacts/network-after-unavailable.png');
   await refresh(empty);
-  await page.locator('.tv-watch-empty[data-state=empty]').waitFor();
+  await page.locator('#tv-content .tv-watch-empty[data-state=empty]').waitFor();
   await refresh(empty, true);
-  await page.locator('.tv-watch-empty[data-state=stale]').waitFor();
+  await page.locator('#tv-content .tv-watch-empty[data-state=stale]').waitFor();
   assert.match(await page.locator('#tv-content').innerText(), /previous observations/);
   await capture('artifacts/network-after-stale.png');
   await refresh(empty);
-  await page.locator('.tv-watch-empty[data-state=empty]').waitFor();
+  await page.locator('#tv-content .tv-watch-empty[data-state=empty]').waitFor();
   assert.equal(
     await page
       .locator('#tv-content')
@@ -195,7 +198,7 @@ export async function verifyNetworkStates(browser) {
     const scene = cycle[Math.floor(step / 4) % 5];
     await page.locator(`#tv-board[data-scene="${scene}"]`).waitFor();
     if (scene === 'weather' || scene === 'network') {
-      // The selected page updates before the visible report finishes its dissolve.
+      // The selected page updates before a queued report takes its turn on the track.
       await page.waitForFunction(scene => {
         const board = document.getElementById('tv-board');
         const step = board.querySelector(`[data-tv-channel="${scene}"] [aria-current="step"]`);
@@ -232,7 +235,7 @@ export async function verifyNetworkStates(browser) {
   failed = true;
   const unavailable = await open();
   await unavailable.clock.fastForward(5000);
-  assert.match(await unavailable.locator('.tv-watch-empty').innerText(), /retry automatically/);
+  assert.match(await unavailable.locator('#tv-content .tv-watch-empty').innerText(), /retry automatically/);
   await unavailable.screenshot({ path: 'artifacts/network-after-error.png', animations: 'disabled' });
   await unavailable.close();
   failed = false;

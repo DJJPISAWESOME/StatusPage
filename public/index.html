@@ -33,6 +33,7 @@
     <link rel="modulepreload" href="/network-report.js" />
     <link rel="modulepreload" href="/board-weather.js" />
     <link rel="modulepreload" href="/board-weather-motion.js" />
+    <link rel="modulepreload" href="/board-motion.js" />
     <link rel="modulepreload" href="/network-channel.js" />
     <link rel="modulepreload" href="/diagnostics.js" />
     <link rel="modulepreload" href="/board-sound.js" />
@@ -423,7 +424,9 @@
           ><button id="tv-exit" class="outline-button" type="button">Exit board ×</button>
         </div>
       </header>
-      <div id="tv-content" class="tv-content"></div>
+      <div class="tv-report-stage">
+        <div class="tv-report-track"><div id="tv-content" class="tv-content"></div></div>
+      </div>
       <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="tv-radio-dock">
         <section id="tv-ticker" class="tv-ticker" aria-label="News headlines">

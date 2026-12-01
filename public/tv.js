@@ -1,5 +1,6 @@
 import { createPageMotion } from './motion.js';
-import { reconcileForecastCards, weatherCardEntrance } from './board-weather-motion.js';
+import { boardSequence, slideReports } from './board-motion.js';
+import { forecastSlot, reconcileForecastCards } from './board-weather-motion.js';
 import {
   servicePageDuration,
   SERVICE_ROUNDS,
@@ -74,41 +75,38 @@ export function initTV({ api, setAudioDuck }) {
   const screen = $('tv-board'),
     viewport = $('tv-content');
   let content = viewport;
-  const pageMotion = createPageMotion(viewport, { entrance: weatherCardEntrance });
+  const pageMotion = createPageMotion(viewport, { sequence: boardSequence });
   let displayedPage,
     displayedGroups = new Set(),
     tuningEffects = [],
-    channelCut;
+    endSlide,
+    queuedPage = false;
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const rail = node('div', 'tv-tune-rail'),
     sweep = node('i', 'tv-tune-sweep');
   rail.setAttribute('aria-hidden', 'true');
   rail.append(sweep);
   screen.querySelector('.tv-header').append(rail);
-  const curtain = node('div', 'tv-report-curtain');
-  curtain.hidden = true;
-  curtain.setAttribute('aria-hidden', 'true');
-  viewport.after(curtain);
   function stopTuningCue() {
     for (const effect of tuningEffects) effect.cancel();
     tuningEffects = [];
   }
-  function skipChannelCut(settle = true) {
-    const cut = channelCut;
-    channelCut = undefined;
-    if (cut) {
-      cut.effect.cancel();
-      curtain.hidden = true;
-      if (settle && cut.pending && active) cut.commit();
+  function finishSlide() {
+    endSlide?.();
+    endSlide = undefined;
+    if (queuedPage && active) {
+      queuedPage = false;
+      changePage();
     }
-    stopTuningCue();
   }
-  motionPreference.addEventListener('change', () => {
-    if (motionPreference.matches) skipChannelCut();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) skipChannelCut();
-  });
+  function settleMotion() {
+    if (motionPreference.matches || document.hidden) {
+      stopTuningCue();
+      finishSlide();
+    }
+  }
+  motionPreference.addEventListener('change', settleMotion);
+  document.addEventListener('visibilitychange', settleMotion);
   function playTuningCue() {
     stopTuningCue();
     const selected = screen.querySelector('[data-tv-channel].selected');
@@ -129,56 +127,6 @@ export function initTV({ api, setAudioDuck }) {
         { id: 'board-tune', duration: 460, easing: 'cubic-bezier(.2,.62,.28,1)' }
       )
     );
-  }
-  // Animate one flat surface. A report can contain hundreds of live elements;
-  // capturing or blending the entire report is particularly costly on a 4K TV.
-  function transitionReport(commit, channelChanged) {
-    if (channelCut) {
-      // Keep the current motion continuous. If the curtain is already opening,
-      // reverse from its current position and switch to the latest selection.
-      channelCut.commit = commit;
-      if (!channelCut.pending) {
-        channelCut.pending = true;
-        channelCut.effect.reverse();
-      }
-      return;
-    }
-    const turn = { pending: true, commit };
-    channelCut = turn;
-    Object.assign(curtain.style, {
-      top: `${viewport.offsetTop}px`,
-      left: `${viewport.offsetLeft}px`,
-      width: `${viewport.offsetWidth}px`,
-      height: `${viewport.offsetHeight}px`
-    });
-    curtain.dataset.cut = channelChanged ? 'channel' : 'page';
-    curtain.hidden = false;
-    const covered = channelChanged ? { transform: 'translateX(0%)' } : { opacity: 1 };
-    const start = channelChanged ? { transform: 'translateX(-100%)' } : { opacity: 0 };
-    const end = channelChanged ? { transform: 'translateX(100%)' } : start;
-    function play(frames, duration) {
-      const effect = curtain.animate(frames, {
-        id: 'board-report-transition',
-        duration,
-        easing: 'cubic-bezier(.4,0,.3,1)',
-        fill: 'both'
-      });
-      effect.onfinish = () => {
-        if (channelCut !== turn) return;
-        if (!turn.pending) {
-          channelCut = undefined;
-          curtain.hidden = true;
-          effect.cancel();
-          return;
-        }
-        turn.pending = false;
-        turn.commit();
-        turn.effect = play([covered, end], channelChanged ? 235 : 175);
-        effect.cancel();
-      };
-      return effect;
-    }
-    turn.effect = play([start, covered], channelChanged ? 190 : 110);
   }
   const radio = document.querySelector('.radio-bar'),
     radioHome = radio.parentNode;
@@ -618,15 +566,18 @@ export function initTV({ api, setAudioDuck }) {
             : 'The provider has not posted details yet.');
       if (body) card.append(node('blockquote', 'tv-issue-body mc-quote', body));
       const facts = node('dl', 'mc-focus-facts');
-      const fact = (label, value) => {
+      const fact = (label, value, stamp) => {
         if (!value) return;
         const item = node('div', '');
-        item.append(node('dt', '', label), node('dd', '', value));
+        const reading = node('dd', '', value);
+        if (stamp) reading.dataset.motionValue = stamp;
+        item.append(node('dt', '', label), reading);
         facts.append(item);
       };
       fact(
         lead?.kind === 'maintenance' ? 'Window' : 'Open for',
-        lead?.startedAt ? elapsed(lead.startedAt) : null
+        lead?.startedAt ? elapsed(lead.startedAt) : null,
+        lead?.startedAt
       );
       fact('Stage', sentence(lead?.status));
       const parts = lead?.components?.length ? lead.components : affectedNames;
@@ -643,9 +594,11 @@ export function initTV({ api, setAudioDuck }) {
           ? ago(lead.updatedAt)
           : service.lastSuccessAt
             ? `checked ${ago(service.lastSuccessAt)}`
-            : null
+            : null,
+        lead?.updatedAt || service.lastSuccessAt
       );
-      if (service.held) fact('Check', `failed · status from ${ago(service.lastSuccessAt)}`);
+      if (service.held)
+        fact('Check', `failed · status from ${ago(service.lastSuccessAt)}`, service.lastSuccessAt);
       card.append(facts);
       spot.append(card);
     } else {
@@ -1242,27 +1195,29 @@ export function initTV({ api, setAudioDuck }) {
   const motionTargets = {
     services: {
       groups: '.tv-verdict, .mc-layer, .mc-spotlight, .mc-context',
-      values: '.tv-verdict .tv-title, .mc-chip-svc, .tv-issue-title'
+      values:
+        '.tv-verdict .tv-title, .mc-layer-health, .mc-chip-svc, .tv-issue-service, .tv-issue-title, .tv-issue-body, .mc-focus-facts dd, .mc-queue li, .tv-calm strong, .tv-note li'
     },
     weather: {
       groups:
-        '.tv-heading, .mc-local > section, .tv-hour, .tv-model-legend, .tv-model-chart, .mc-model-table, .mc-day, .mc-week-watch, .mc-coast > section, .tv-empty',
+        '.tv-heading, .mc-local > section, .tv-hour, .tv-model-legend, .tv-model-chart, .mc-model-table, .mc-day, .mc-week-watch, .mc-coast > section, .tv-weather-alert, .tv-empty',
       values:
-        '.mc-local-temp, .mc-local-condition, .mc-local-stat strong, .mc-local-facts dd, .mc-wind-from, .tv-hour-temp, .tv-hour-condition, .tv-hour-rain, .tv-hour-wind, .mc-day-sky > span, .mc-day-high strong, .mc-day-low strong, .mc-day-rain > strong, .mc-day-rain > small, .mc-day-wind > strong, .tv-model-line, .mc-model-row:not(.mc-model-head), .mc-tide, .mc-alerts .mc-alert, .tv-weather-alert'
+        '.mc-local-temp, .mc-local-condition, .mc-local-stat strong, .mc-local-facts dd, .mc-wind-from, .tv-hour-temp, .tv-hour-condition, .tv-hour-rain, .tv-hour-wind, .mc-note, .mc-day-sky > span, .mc-day-high strong, .mc-day-low strong, .mc-day-rain > strong, .mc-day-rain > small, .mc-day-wind > strong, .tv-model-line, .mc-model-row:not(.mc-model-head), .mc-tide, .mc-alerts .mc-alert, .tv-weather-alert'
     },
     power: {
       groups: '.tv-heading, .tv-power-details, .tv-map-panel',
-      values: '.tv-power-count, .tv-power-town'
+      values: '.tv-power-count, .tv-power-town, .tv-outage-pin, .tv-map-status'
     },
     network: {
       groups:
-        '.tv-heading, .tv-route, .mc-diag > section, .mc-diag-center, .mc-diag-side, .tv-probe, .tv-asn-card, .tv-watch-path, .tv-watch-event, .tv-watch-empty, .tv-content > .tv-watch-coverage',
+        '.tv-heading, .tv-route, .mc-diag .mc-weather-box, .tv-probe, .tv-asn-card, .tv-watch-route, .tv-watch-path, .tv-watch-event, .tv-watch-empty, .tv-content > .tv-watch-warning, .tv-content > .tv-watch-coverage, .tv-watch-sources',
       values:
-        '.tv-route > span:not(.tv-route-line), .mc-stats b, .mc-check b, .tv-probe-metrics strong, .tv-watch-coverage strong, .tv-asn-status, .tv-asn-card > p:first-of-type, .tv-watch-path > strong, .tv-watch-route, .tv-watch-event, .tv-watch-empty h2'
+        '.tv-route > span:not(.tv-route-line), .mc-stats b, .mc-check b, .mc-fact b, .tv-probe-metrics strong, .tv-probe-sample, .tv-watch-coverage strong, .tv-asn-status, .tv-asn-card > p, .tv-watch-path > strong, .tv-watch-path > p, .tv-watch-route, .tv-watch-event, .tv-watch-empty h2'
     },
     news: {
       groups: '.mc-masthead, .mc-breaking, .mc-related, .mc-lead, .mc-watch, .mc-section, .mc-paper-empty',
-      values: '.mc-breaking > span, .mc-lead h2, .mc-story strong, .mc-related > span'
+      values:
+        '.mc-breaking > span, .mc-lead h2, .mc-lead > p, .mc-watch-item, .mc-story strong, .mc-related > span'
     }
   };
   const channelRenderers = { services, weather, power: outage, network: connection, news: newsDesk };
@@ -1272,7 +1227,7 @@ export function initTV({ api, setAudioDuck }) {
     const page = { weather: weatherPage, network: networkPage, news: newsPage }[sceneId] ?? 0;
     return `${sceneId}/${page}`;
   }
-  function applyPageMotion(navigated, blending = false) {
+  function applyPageMotion(navigated, lead = 0) {
     const key = pageKey();
     const targets = motionTargets[sceneId],
       fields = targets.values.split(', '),
@@ -1289,7 +1244,7 @@ export function initTV({ api, setAudioDuck }) {
         element.dataset.serviceId ||
         '';
       const metricLabel = element.matches(
-        '.mc-stats b, .mc-local-stat strong, .mc-local-facts dd, .tv-probe-metrics strong, .tv-watch-coverage strong'
+        '.mc-stats b, .mc-fact b, .mc-focus-facts dd, .mc-local-stat strong, .mc-local-facts dd, .tv-probe-metrics strong, .tv-watch-coverage strong'
       )
         ? element.previousElementSibling?.textContent
         : '';
@@ -1320,9 +1275,8 @@ export function initTV({ api, setAudioDuck }) {
       if (!displayedGroups.has(identity)) arrivals.push(element);
     }
     if (displayedPage !== key) {
-      const incoming = blending ? groups.filter(group => group.matches('.mc-day, .tv-hour')) : groups;
-      pageMotion.enter(key, { groups: incoming, values });
-      if (navigated) playTuningCue();
+      pageMotion.enter(key, { groups, values, lead });
+      if (navigated && displayedPage?.split('/')[0] !== sceneId) playTuningCue();
     } else if (arrivals.length) {
       // Feeds can finish after the channel is already on air. Introduce the arriving
       // sections or a new lead story. Readings inside them start at their baseline.
@@ -1331,7 +1285,7 @@ export function initTV({ api, setAudioDuck }) {
         if (arrivals.some(section => section.contains(reading.element ?? reading))) existing.delete(id);
       pageMotion.refresh(key, { values: existing });
       pageMotion.seed(key, { values });
-      pageMotion.reveal(arrivals);
+      pageMotion.reveal(arrivals, values);
     } else pageMotion.refresh(key, { values });
     displayedPage = key;
     displayedGroups = nextGroups;
@@ -1346,21 +1300,37 @@ export function initTV({ api, setAudioDuck }) {
     }
   }
   function changePage(render = channelRenderers[sceneId]) {
-    const sameReport = displayedPage === pageKey();
-    const blend = !!displayedPage && !motionPreference.matches && !document.hidden && !!curtain.animate;
-    function commit() {
-      if (sameReport) {
-        refreshPage();
-        return;
-      }
-      screen.dataset.scene = sceneId;
-      render();
-      if (sceneId === 'services') fitSpotlight();
-      content.scrollTop = 0;
-      applyPageMotion(true, blend);
+    const key = pageKey();
+    if (displayedPage === key) {
+      queuedPage = false;
+      return refreshPage();
     }
-    if (!blend || (sameReport && !channelCut?.pending)) return commit();
-    transitionReport(commit, displayedPage.split('/')[0] !== sceneId);
+    if (endSlide) {
+      // Let the visible slide land, then go directly to the latest selection.
+      queuedPage = true;
+      return;
+    }
+    function show(lead = 0) {
+      screen.dataset.scene = sceneId;
+      viewport.dataset.report = key;
+      render();
+      syncReportSky();
+      if (sceneId === 'services') fitSpotlight();
+      viewport.scrollTop = 0;
+      viewport.scrollLeft = 0;
+      applyPageMotion(true, lead);
+    }
+    if (!displayedPage || motionPreference.matches || document.hidden || !viewport.animate) return show();
+    const release = pageMotion.freeze();
+    const removeOld = slideReports(viewport, displayedPage, key, show, finishSlide);
+    endSlide = () => {
+      removeOld();
+      release();
+    };
+  }
+  function syncReportSky() {
+    if (screen.dataset.conditions) viewport.dataset.conditions = screen.dataset.conditions;
+    else delete viewport.dataset.conditions;
   }
   // Stage a refresh offscreen. Identical sections and their animations, focus and
   // scroll positions stay attached, while a changed section keeps its new handlers.
@@ -1407,7 +1377,7 @@ export function initTV({ api, setAudioDuck }) {
         previous.className === fresh.className &&
         previous.dataset.motionContent === fresh.dataset.motionContent &&
         fresh.matches(
-          '.mc-stack-view, .mc-stack, .mc-layer, .mc-chips-row, .mc-paper, .mc-front, .mc-lead, .mc-sections, .mc-world-columns, .mc-section, .mc-local, .mc-week-layout, .mc-coast, .tv-power-layout, .mc-diag, .mc-diag-center, .mc-diag-side, .tv-asn-grid, .tv-watch-paths, .tv-watch-events'
+          '.mc-stack-view, .mc-stack, .mc-layer, .mc-chips-row, .mc-paper, .mc-front, .mc-lead, .mc-sections, .mc-world-columns, .mc-section, .mc-local, .mc-week-layout, .mc-coast, .mc-local > section, .mc-weather-box, .mc-latency, .mc-fact, .mc-check, .mc-stats, .tv-power-details, .tv-power-layout, .mc-diag, .mc-diag-center, .mc-diag-side, .tv-asn-grid, .tv-watch-paths, .tv-watch-events'
         );
       if (wrapper) keepPageSections(previous, fresh);
       else previous.replaceWith(fresh);
@@ -1415,7 +1385,7 @@ export function initTV({ api, setAudioDuck }) {
     for (const extra of old.slice(nextCount)) extra.remove();
   }
   function refreshPage() {
-    if (channelCut?.pending) return;
+    if (displayedPage !== pageKey()) return;
     const next = document.createElement('div');
     content = next;
     try {
@@ -1424,6 +1394,7 @@ export function initTV({ api, setAudioDuck }) {
       content = viewport;
     }
     keepPageSections(viewport, next);
+    syncReportSky();
     if (sceneId === 'services') fitSpotlight();
     if (sceneId === 'weather' && weatherPage === 2) updateWeatherTime();
     applyPageMotion(false);
@@ -1648,7 +1619,7 @@ export function initTV({ api, setAudioDuck }) {
         node('span', 'tv-hour-rain', `${number(hourly.precipitation_probability?.[i], '%')} precip.`),
         node('small', 'tv-hour-wind', `Wind ${number(hourly.wind_speed_10m?.[i], ' mph')}`)
       );
-      grid.append(card);
+      grid.append(forecastSlot(card));
     }
     content.append(grid);
   }
@@ -1717,7 +1688,7 @@ export function initTV({ api, setAudioDuck }) {
         rain.append(node('small', '', `${amount.toFixed(2)} in`));
       detail.append(rain, metric('Gusts', number(daily.wind_gusts_10m_max?.[i], ' mph'), 'mc-day-wind'));
       row.append(date, sky, temperature, detail);
-      list.append(row);
+      list.append(forecastSlot(row));
     }
     const box = node('aside', 'mc-weather-box mc-week-watch');
     box.append(node('h3', '', 'Watch for'));
@@ -2072,7 +2043,7 @@ export function initTV({ api, setAudioDuck }) {
   const diag = createDiagnostics({
     onChange: () => {
       const target = content.querySelector('.mc-diag');
-      if (active && sceneId === 'network' && target && !channelCut?.pending) {
+      if (active && sceneId === 'network' && target && displayedPage === pageKey()) {
         paintDiagnostics(target);
         applyPageMotion(false);
       }
@@ -2525,7 +2496,6 @@ export function initTV({ api, setAudioDuck }) {
   addEventListener(
     'resize',
     () => {
-      if (active) skipChannelCut();
       fitDisplay();
       if (active && sceneId === 'services') refreshPage();
     },
@@ -2580,7 +2550,9 @@ export function initTV({ api, setAudioDuck }) {
     pageMotion.reset();
     displayedPage = undefined;
     displayedGroups.clear();
-    skipChannelCut(false);
+    queuedPage = false;
+    finishSlide();
+    stopTuningCue();
     radioHome.insertBefore(radio, radioAnchor.nextSibling);
     active = false;
     ++probeVersion;

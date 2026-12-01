@@ -2,7 +2,7 @@
 const activeEffects = new Set();
 let preference;
 
-export function createPageMotion(root, { entrance } = {}) {
+export function createPageMotion(root, { entrance, sequence } = {}) {
   if (!preference) {
     preference = matchMedia('(prefers-reduced-motion: reduce)');
     function stopHiddenMotion() {
@@ -25,12 +25,12 @@ export function createPageMotion(root, { entrance } = {}) {
     snapshot = undefined;
   }
 
-  function animate(element, id, index = 0) {
+  function animate(element, id, index = 0, recipe, lead = 0) {
     if (!root.contains(element) || !element.animate) return;
-    const entering = id === 'page-enter';
+    const entering = id !== 'data-change';
     const playing = entering ? entrances : highlights;
     playing.get(element)?.cancel();
-    const recipe = entering && entrance?.(element, index);
+    recipe ??= entering && entrance?.(element, index);
     let frames;
     if (entering) {
       // Lift the whole tile as a single surface. Its labels, focus ring and shadow
@@ -43,14 +43,16 @@ export function createPageMotion(root, { entrance } = {}) {
       const highlight = { boxShadow: `inset 0 -2px 0 ${tint}` };
       frames = [highlight, { ...highlight, offset: 0.35 }, {}];
     }
-    const effect = element.animate(frames, {
+    const timing = {
       duration: entering ? 330 : 900,
       delay: entering ? Math.min(index, 4) * 16 : 0,
       easing: entering ? 'cubic-bezier(.35,0,.25,1)' : 'ease-out',
       fill: 'backwards',
       ...recipe?.timing,
       id
-    });
+    };
+    timing.delay += lead;
+    const effect = element.animate(frames, timing);
     playing.set(element, effect);
     activeEffects.add(effect);
     const release = () => {
@@ -61,14 +63,16 @@ export function createPageMotion(root, { entrance } = {}) {
     effect.oncancel = release;
   }
 
-  function reveal(groups) {
+  function reveal(groups, values, lead = 0) {
     if (preference.matches || document.hidden) return;
     // Read visibility for the whole batch before starting any effects.
     const visible = [...new Set(groups)].filter(group => group?.getClientRects().length);
-    visible.forEach((group, index) => animate(group, 'page-enter', index));
+    if (sequence) {
+      for (const cue of sequence(visible, values)) animate(cue.element, cue.id, 0, cue, lead);
+    } else visible.forEach((group, index) => animate(group, 'page-enter', index));
   }
 
-  function update(key, { groups = [], values } = {}, action) {
+  function update(key, { groups = [], values, lead = 0 } = {}, action) {
     if (key !== page) {
       reset();
       page = key;
@@ -76,7 +80,7 @@ export function createPageMotion(root, { entrance } = {}) {
     const entrance = action === 'enter' && !entered;
     if (entrance) entered = true;
     const canAnimate = !preference.matches && !document.hidden;
-    if (entrance) reveal(groups);
+    if (entrance) reveal(groups, values, lead);
     if (!values) return;
     const next = new Map();
     const changed = new Set();
@@ -106,6 +110,17 @@ export function createPageMotion(root, { entrance } = {}) {
     refresh: (key, view) => update(key, view, 'refresh'),
     seed: (key, view) => update(key, view, 'seed'),
     reveal,
+    // The departing report keeps its current pose until it leaves the screen.
+    // Release its effects separately when the slide finishes or is interrupted.
+    freeze() {
+      const effects = [...entrances.values(), ...highlights.values()];
+      for (const effect of effects) effect.pause();
+      entrances.clear();
+      highlights.clear();
+      return () => {
+        for (const effect of effects) effect.cancel();
+      };
+    },
     reset
   };
 }

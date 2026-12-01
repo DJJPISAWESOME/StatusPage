@@ -62,31 +62,38 @@ async function verifyScrollingCards(page, pushUnchanged) {
   await page.setViewportSize({ width: 1440, height: 1100 });
 }
 
+async function verifySlide(page, backwards = false) {
+  const frames = await boardFrames(page.locator('.tv-report-track'), 'board-report-slide');
+  const middle = frames.filter(f => Math.abs(f.live) > f.width * 0.05 && Math.abs(f.live) < f.width * 0.95);
+  assert.ok(middle.length >= 2, 'Both reports travel across the field on multiple rendered frames');
+  for (const f of middle) {
+    assert.ok(f.twoReports && (backwards ? f.old > 0 && f.live < 0 : f.old < 0 && f.live > 0));
+    assert.ok(Math.abs(Math.abs(f.old - f.live) - f.width) < 1, 'The reports share an edge');
+    assert.equal(f.footer, frames[0].footer);
+    assert.equal(f.header, frames[0].header);
+  }
+}
+async function verifyForecastOrder(card, count) {
+  const result = await card.evaluate(
+    el => window.motionStarts.findLast(s => s.element === el && s.animation.id === 'page-enter')?.sequence
+  );
+  assert.deepEqual(
+    result?.order,
+    Array.from({ length: count }, (_, index) => index)
+  );
+  assert.equal(result.simultaneous, 1, 'Only one face turns at a time');
+  assert.ok(result.settled, 'Every face finishes flat and fully visible');
+}
 async function verifyHourlyTurn(page, hourlyData) {
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
-  await page.locator('.mc-local-now').waitFor();
-  await page.locator('.tv-report-curtain').waitFor({ state: 'hidden' });
-  await page.evaluate(() => {
-    const field = document.getElementById('tv-content');
-    const previous = field.firstElementChild;
-    window.weatherSwapCovered = new Promise(resolve => {
-      const observer = new MutationObserver(() => {
-        if (previous.isConnected) return;
-        observer.disconnect();
-        const curtain = document.querySelector('.tv-report-curtain');
-        resolve(!curtain.hidden && Number(getComputedStyle(curtain).opacity) > 0.98);
-      });
-      observer.observe(field, { childList: true });
-    });
-  });
+  await page.locator('#tv-content .mc-local-now').waitFor();
+  await verifySlide(page);
   const hourly = page.getByRole('button', { name: '02 Hour by hour', exact: true });
   await hourly.press('Enter');
-  await page.locator('.tv-hour').first().waitFor();
-  const card = page.locator('.tv-hour').first();
-  assert.ok(
-    await page.evaluate(() => window.weatherSwapCovered),
-    'The report swaps only when the fade covers it'
-  );
+  const card = page.locator('#tv-content .tv-hour').first();
+  await card.waitFor();
+  await verifySlide(page);
+  await verifyForecastOrder(card, 6);
   const frames = await boardFrames(card, 'page-enter');
   const stamp = Number(await card.getAttribute('data-hour'));
   const index = hourlyData.time.indexOf(stamp);
@@ -98,11 +105,54 @@ async function verifyHourlyTurn(page, hourlyData) {
     'The weather card visibly turns, then rests face up'
   );
   assert.ok(
-    frames.every(frame => frame.readable && frame.opacity >= 0.65 && frame.text === expected),
-    'The current forecast stays readable throughout the turn'
+    frames.every(frame => frame.text === expected) && frames.at(-1).readable && frames.at(-1).opacity === 1,
+    'The real forecast lands fully readable and retains its temperature throughout the turn'
   );
   assert.equal(await hourly.evaluate(el => el === document.activeElement), true);
   return { card: await card.elementHandle(), index };
+}
+
+async function verifyReportData(page) {
+  // Exercise each real report button. The forecast faces carry all their data
+  // in a single turn; other reports introduce their individual readings too.
+  const rundown = [
+    ['services/0', 'Show services channel', '.mc-layer', '.mc-chip-svc'],
+    ['weather/0', 'Show weather channel', '.mc-local-now', '.mc-local-temp'],
+    ['weather/1', '02 Hour by hour', '.tv-hour'],
+    ['weather/2', '03 AI temperature outlook', '.tv-model-chart', '.tv-model-line'],
+    ['weather/3', '04 The week ahead', '.mc-day'],
+    ['weather/4', '05 Alerts, coast & sky', '.mc-coast > section', '.mc-tide'],
+    ['power/0', 'Test power', '.tv-map-panel', '.tv-power-count'],
+    ['network/0', 'Show network channel', '.mc-facts-box', '.mc-fact b'],
+    ['network/1', '02 Your ASNs', '.tv-asn-card', '.tv-asn-status'],
+    ['network/2', '03 Upstream watch', '.tv-watch-path', '.tv-watch-path > strong'],
+    ['network/3', '04 North America', '.tv-watch-event'],
+    ['news/0', 'Show news channel', '.mc-lead', '.mc-lead h2'],
+    ['news/1', '02 National & Rhode Island', '.mc-world-national', '.mc-story strong']
+  ];
+  for (const [report, name, panel, reading] of rundown) {
+    await page.getByRole('button', { name, exact: true }).press('Enter');
+    await page.waitForFunction(
+      ([report, panel, reading]) => {
+        const started = (id, selector) =>
+          window.motionStarts.some(
+            cue => cue.report === report && cue.animation.id === id && cue.element.matches(selector)
+          );
+        return (
+          document.getElementById('tv-content').dataset.report === report &&
+          started('page-enter', panel) &&
+          (!reading || started('reading-enter', reading))
+        );
+      },
+      [report, panel, reading]
+    );
+    if (panel === '.tv-hour' || panel === '.mc-day') {
+      await verifyForecastOrder(page.locator('#tv-content ' + panel).first(), panel === '.tv-hour' ? 6 : 7);
+    }
+  }
+  await page.locator('.tv-report-track > [inert]').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: '01 Tech front page', exact: true }).press('Enter');
+  await verifySlide(page, true);
 }
 
 const port = process.env.SIGNAL_STATUS_PORT || '4174';
@@ -111,7 +161,7 @@ let browser;
 const deadline = setTimeout(() => {
   preview.kill();
   process.exit(1);
-}, 30000);
+}, 60000);
 try {
   await new Promise((resolve, reject) => {
     preview.stdout.once('data', resolve);
@@ -126,7 +176,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
   const starts = await observeMotion(page, [
     { id: 'page-enter', target: '.tv-verdict', reading: '.tv-title' },
-    { id: 'page-enter', target: '.tv-hour:first-child', reading: '.tv-hour-temp' },
+    { id: 'page-enter', target: '.tv-forecast-slot:first-child > .tv-hour', reading: '.tv-hour-temp' },
     { id: 'data-change', target: '.tv-tile[data-service-id=openai]', reading: '.tv-tile-name' }
   ]);
   const errors = [];
@@ -252,16 +302,17 @@ try {
   await page.getByRole('button', { name: 'Show network channel', exact: true }).press('Enter');
   await page.waitForFunction(() =>
     document
-      .querySelector('.tv-report-curtain')
+      .querySelector('.tv-report-track')
       .getAnimations()
-      .some(effect => effect.id === 'board-report-transition' && effect.playState === 'running')
+      .some(effect => effect.id === 'board-report-slide' && effect.playState === 'running')
   );
   for (const channel of ['news', 'weather']) {
     await page.getByRole('button', { name: `Show ${channel} channel`, exact: true }).press('Enter');
   }
   const week = page.getByRole('button', { name: '04 The week ahead', exact: true });
   await week.press('Enter');
-  await page.locator('.mc-day').first().waitFor();
+  await page.locator('#tv-content .mc-day').first().waitFor();
+  await verifyForecastOrder(page.locator('#tv-content .mc-day').first(), 7);
   assert.ok(
     await page.evaluate(() =>
       window.motionStarts.every(
@@ -273,6 +324,10 @@ try {
     ),
     'Rapid channel changes release the previous reports'
   );
+  // Interrupt a running page change with a queued destination.
+  await page.getByRole('button', { name: '02 Hour by hour', exact: true }).press('Enter');
+  await page.locator('.tv-report-track > [inert]').waitFor({ state: 'attached' });
+  await week.press('Enter');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForFunction(
     () =>
@@ -283,7 +338,7 @@ try {
   );
   assert.equal(await week.evaluate(el => el === document.activeElement), true);
   assert.ok(
-    await page.locator('.tv-report-curtain').isHidden(),
+    !(await page.locator('.tv-report-track > [inert]').count()),
     'Reduced motion releases the current transition'
   );
   assert.equal(await page.locator('.mc-day-high strong').first().textContent(), '71°');
@@ -311,6 +366,7 @@ try {
   assert.equal(await page.evaluate(() => innerWidth), 390);
   await verifyBoardReveal(page);
   const direct = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await observeMotion(direct);
   const sheetReady = Promise.withResolvers();
   await direct.route('**/mission-control.css', async route => {
     await sheetReady.promise;
@@ -330,7 +386,7 @@ try {
       const r = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     }),
-    'The transitioning report leaves channel controls reachable'
+    'The moving reports leave channel controls reachable'
   );
   assert.equal(
     await direct.locator('.tv-tune-rail').evaluate(el => getComputedStyle(el).pointerEvents),
@@ -345,6 +401,7 @@ try {
     })),
     { fullscreen: false, playingRadio: false, alerts: 'false', savedAlerts: null }
   );
+  await verifyReportData(direct);
   await direct.locator('#tv-exit').click();
   await direct.locator('#board').waitFor();
   assert.equal(direct.url(), `http://127.0.0.1:${port}/?source=preview#services`);

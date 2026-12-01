@@ -1,42 +1,48 @@
-// Turn forecast columns from the right. Phone-sized daily rows use the top
-// edge. Only the transform runs per frame, with a stationary first and last pose.
-export function weatherCardEntrance(card, groupIndex) {
-  if (!card.matches('.tv-hour, .mc-day')) return null;
-  const topHinge = card.matches('.mc-day') && matchMedia('(max-width: 1000px)').matches;
-  const axis = topHinge ? 'X' : 'Y';
-  const origin = topHinge ? 'center top' : 'right center';
-  const index = Array.prototype.indexOf.call(card.parentElement.children, card);
+// The face opens from its left edge. Its slot is already on the Board while it
+// waits; the next face starts only after the previous one lies flat.
+export function weatherCardEntrance(card, delay) {
   return {
+    element: card,
+    id: 'page-enter',
     frames: [
-      { transform: `perspective(960px) rotate${axis}(-32deg)`, transformOrigin: origin },
-      { transform: `perspective(960px) rotate${axis}(0deg)`, transformOrigin: origin }
+      { transform: 'perspective(1100px) rotateY(68deg)', opacity: 0 },
+      { opacity: 1, offset: 0.34 },
+      { transform: 'perspective(1100px) rotateY(0deg)', opacity: 1 }
     ],
-    timing: { duration: 540, delay: Math.min(index, groupIndex, 6) * 26, easing: 'cubic-bezier(.33,0,.28,1)' }
+    timing: { duration: 300, delay, easing: 'cubic-bezier(.36,0,.22,1)' }
   };
 }
 
-const forecastSlot = card => card.dataset.hour ?? card.dataset.date;
+export function forecastSlot(card) {
+  const slot = document.createElement('div');
+  slot.className = 'tv-forecast-slot';
+  slot.append(card);
+  return slot;
+}
+
+const slotKey = slot => slot.firstElementChild.dataset.hour ?? slot.firstElementChild.dataset.date;
 
 // Retain the face of a card when just one of its readings changes. At an hour
 // or date rollover the common cards stay mounted while the strip gains a slot.
 export function reconcileForecastCards(grid, nextGrid, updateContents) {
-  const nextCards = Array.from(nextGrid.children);
-  const slots = new Set(nextCards.map(forecastSlot));
+  const nextSlots = Array.from(nextGrid.children);
+  const keys = new Set(nextSlots.map(slotKey));
   const mounted = new Map();
-  for (const card of Array.from(grid.children)) {
-    const slot = forecastSlot(card);
-    if (slots.has(slot)) mounted.set(slot, card);
-    else card.remove();
+  for (const slot of Array.from(grid.children)) {
+    const key = slotKey(slot);
+    if (keys.has(key)) mounted.set(key, slot);
+    else slot.remove();
   }
   if (grid.style.cssText !== nextGrid.style.cssText) grid.style.cssText = nextGrid.style.cssText;
-  for (const [index, fresh] of nextCards.entries()) {
-    const previous = mounted.get(forecastSlot(fresh));
-    if (previous && !previous.isEqualNode(fresh)) {
+  for (const [index, freshSlot] of nextSlots.entries()) {
+    const slot = mounted.get(slotKey(freshSlot)) ?? freshSlot;
+    const previous = slot.firstElementChild,
+      fresh = freshSlot.firstElementChild;
+    if (previous !== fresh && !previous.isEqualNode(fresh)) {
       previous.className = fresh.className;
       previous.ariaCurrent = fresh.ariaCurrent;
       updateContents(previous, fresh);
     }
-    const card = previous ?? fresh;
-    if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] ?? null);
+    if (grid.children[index] !== slot) grid.insertBefore(slot, grid.children[index] ?? null);
   }
 }

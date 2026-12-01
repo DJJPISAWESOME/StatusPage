@@ -383,8 +383,7 @@
   transform-origin: left center;
   backface-visibility: hidden;
 }
-.tv-hour:first-child,
-.tv-extended-day:first-child {
+.tv-forecast-slot:first-child > :is(.tv-hour, .tv-extended-day) {
   background: #244a65cc;
 }
 .tv-hour h2,
@@ -468,7 +467,6 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 1;
-  animation: tv-chart-draw 1.5s 0.3s ease-out both;
 }
 .tv-model-line.tv-model-1 {
   stroke-width: 3;
@@ -662,14 +660,7 @@
     stroke-opacity: 0;
   }
 }
-@keyframes tv-chart-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
+
 @keyframes tv-bar-grow {
   from {
     transform: scaleX(0);
@@ -1690,32 +1681,31 @@
   visibility: hidden;
   pointer-events: none;
 }
-.tv-board[data-conditions] {
-  transition: background 1.4s ease;
+.tv-content[data-conditions] {
   background: linear-gradient(120deg, #163d59, #386986);
 }
-.tv-board[data-conditions='sunny'] {
+.tv-content[data-conditions='sunny'] {
   background:
     radial-gradient(ellipse at 78% 20%, #997b48 0, transparent 48%), linear-gradient(125deg, #143957, #326385);
 }
-.tv-board[data-conditions='night'],
-.tv-board[data-conditions='night-cloudy'] {
+.tv-content[data-conditions='night'],
+.tv-content[data-conditions='night-cloudy'] {
   background: linear-gradient(125deg, #070f29, #1e345b);
 }
-.tv-board[data-conditions='cloudy'],
-.tv-board[data-conditions='fog'] {
+.tv-content[data-conditions='cloudy'],
+.tv-content[data-conditions='fog'] {
   background: linear-gradient(125deg, #263e51, #516976);
 }
-.tv-board[data-conditions='rain'],
-.tv-board[data-conditions='storm'] {
+.tv-content[data-conditions='rain'],
+.tv-content[data-conditions='storm'] {
   background: linear-gradient(125deg, #122b42, #344b65);
 }
-.tv-board[data-conditions='snow'] {
+.tv-content[data-conditions='snow'] {
   background: linear-gradient(125deg, #203d59, #526e85);
 }
 .tv-weather-effects {
-  position: fixed;
-  inset: 100px 0 100px;
+  position: absolute;
+  inset: 0;
   pointer-events: none;
   overflow: hidden;
   z-index: -1;
@@ -1735,12 +1725,12 @@
 .tv-weather-effects i:nth-child(3n) {
   animation-duration: 1.8s;
 }
-.tv-board[data-conditions='rain'] .tv-weather-effects i,
-.tv-board[data-conditions='storm'] .tv-weather-effects i {
+.tv-content[data-conditions='rain'] .tv-weather-effects i,
+.tv-content[data-conditions='storm'] .tv-weather-effects i {
   opacity: 0.4;
   transform: rotate(14deg);
 }
-.tv-board[data-conditions='snow'] .tv-weather-effects i {
+.tv-content[data-conditions='snow'] .tv-weather-effects i {
   opacity: 0.65;
   width: 6px;
   height: 6px;
@@ -1748,20 +1738,20 @@
   animation: tv-weather-snow 11s linear infinite;
   animation-delay: calc(var(--i) * -0.8s);
 }
-.tv-board[data-conditions='cloudy'] .tv-weather-effects,
-.tv-board[data-conditions='partly-cloudy'] .tv-weather-effects,
-.tv-board[data-conditions='night-cloudy'] .tv-weather-effects,
-.tv-board[data-conditions='fog'] .tv-weather-effects {
+.tv-content[data-conditions='cloudy'] .tv-weather-effects,
+.tv-content[data-conditions='partly-cloudy'] .tv-weather-effects,
+.tv-content[data-conditions='night-cloudy'] .tv-weather-effects,
+.tv-content[data-conditions='fog'] .tv-weather-effects {
   background:
     radial-gradient(ellipse at 20% 20%, #c9d9e32b, transparent 48%),
     radial-gradient(ellipse at 80% 50%, #e8f1ff26, transparent 55%);
   animation: tv-weather-clouds 24s ease-in-out infinite alternate;
 }
-.tv-board[data-conditions='sunny'] .tv-weather-effects {
+.tv-content[data-conditions='sunny'] .tv-weather-effects {
   background: radial-gradient(circle at 80% 18%, #ffdc8380 0, transparent 45%);
   animation: tv-weather-glow 9s ease-in-out infinite alternate;
 }
-.tv-board[data-conditions='night'] .tv-weather-effects {
+.tv-content[data-conditions='night'] .tv-weather-effects {
   background-image: radial-gradient(circle, #fff7 1px, transparent 2px);
   background-size: 150px 125px;
 }
