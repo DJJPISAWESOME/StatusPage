@@ -60,14 +60,15 @@ export default defineConfig({
       stdout: 'ignore'
     },
     {
-      command: `npx vite build --logLevel warn && npx vite preview --port ${WEB_PORT} --strictPort`,
+      command: `npx vite build --logLevel warn && npx vite preview --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
       url: `http://127.0.0.1:${WEB_PORT}/`,
       // Always build afresh: a stale preview would test old code.
       reuseExistingServer: false,
       timeout: 120_000,
       stdout: 'ignore',
-      // The synthetic API has no WebSocket, so the proxy logs every reconnect attempt.
-      stderr: 'ignore'
+      // The synthetic API has no WebSocket, so the proxy logs every reconnect attempt. In CI the
+      // output is kept, so a server that fails to start says why.
+      stderr: process.env.CI ? 'pipe' : 'ignore'
     }
   ]
 });
