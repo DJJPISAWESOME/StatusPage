@@ -10,14 +10,7 @@
 <script lang="ts">
   import { WARREN } from '$legacy/board-weather.js';
   import { asnLabel, launchPending, networkReportState, reportPage } from '$legacy/network-report.js';
-  import {
-    pathHops,
-    timelineDays,
-    launchSteps,
-    securitySteps,
-    ongoing,
-    type Row
-  } from '$legacy/network-board.js';
+  import { pathHops, timelineDays, launchSteps, ongoing, type Row } from '$legacy/network-board.js';
   import { feedDiagnostic, timelineSection } from '$legacy/network-channel.js';
   import type { DiagnosticsState } from '$legacy/diagnostics.js';
   import { useSignal } from '$lib/signal.svelte';
@@ -373,7 +366,7 @@
       />
     </div>
     <ol class="steps net-steps">
-      {#each [...launchSteps(ok, launch), ...securitySteps(ok.security?.[launch.asn])] as step (step.title)}
+      {#each launchSteps(ok, launch) as step (step.title)}
         <li class="step net-step" data-state={step.state}>
           <span class="label">
             {step.state === 'done' ? '✓' : step.state === 'blocked' ? '!' : '…'}
