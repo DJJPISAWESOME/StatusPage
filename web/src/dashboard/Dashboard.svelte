@@ -14,6 +14,7 @@
   import Connection from './sections/Connection.svelte';
   import NetworkWatch from './sections/NetworkWatch.svelte';
   import IntegrationHealth from './sections/IntegrationHealth.svelte';
+  import LocalNetwork from './sections/LocalNetwork.svelte';
   import History from './sections/History.svelte';
   import RadioBar from '../components/RadioBar.svelte';
   import SettingsDialog from './dialogs/SettingsDialog.svelte';
@@ -89,12 +90,16 @@
   <Band onsettings={() => settings?.open()} onlocation={() => location?.open()} />
   <div class="content">
     <main id="main">
+      <!-- On our network (only where the server runs local checks) follows Today, or leads
+           when Today is hidden. -->
+      {#if !order.includes('overview')}<LocalNetwork />{/if}
       {#each order as id (id)}
         {#if id === 'services'}
           <Services onservice={serviceId => service?.open(serviceId)} />
         {:else}
           {@const Section = SECTIONS[id]}
           <Section />
+          {#if id === 'overview'}<LocalNetwork />{/if}
         {/if}
       {/each}
       <footer class="page-footer">

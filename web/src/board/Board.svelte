@@ -34,6 +34,7 @@
   import Notice from '../components/Notice.svelte';
   import ServicesPage from './pages/ServicesPage.svelte';
   import UptimePage from './pages/UptimePage.svelte';
+  import LocalPage from './pages/LocalPage.svelte';
   import WeatherPage from './pages/WeatherPage.svelte';
   import PowerPage from './pages/PowerPage.svelte';
   import NetworkPage from './pages/NetworkPage.svelte';
@@ -61,7 +62,8 @@
     issueCount: () => summary.issues.length,
     networkPages: () => networkPages,
     powerActive: () => !!(power.data?.available && power.data.active),
-    reportPages: () => Math.max(1, Math.ceil(reports.length / reportSize))
+    reportPages: () => Math.max(1, Math.ceil(reports.length / reportSize)),
+    localPage: () => !!signal.local.report
   });
   const context = $derived({
     online: diag.online,
@@ -191,15 +193,19 @@
   const forecast = $derived(boardWeather.forecast);
   const pill = $derived.by(() => {
     const names = summary.issues.map((x: Json) => x.service.name);
+    // Local root causes ride along: "· 2 on our network".
+    const local = signal.local.report?.rootCauses?.length || 0;
     return {
       tone: !services.length ? 'unknown' : summary.verdict.tone,
-      text: !services.length
-        ? 'Services · connecting'
-        : names.length
-          ? `${names.length} need${names.length === 1 ? 's' : ''} attention · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
-          : summary.counts.unknown
-            ? `No known issues · ${summary.counts.unknown} unconfirmed`
-            : `All ${services.length} services operational`
+      text: `${
+        !services.length
+          ? 'Services · connecting'
+          : names.length
+            ? `${names.length} need${names.length === 1 ? 's' : ''} attention · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
+            : summary.counts.unknown
+              ? `No known issues · ${summary.counts.unknown} unconfirmed`
+              : `All ${services.length} services operational`
+      }${local ? ` · ${local} on our network` : ''}`
     };
   });
   const localWeather = $derived(
@@ -273,6 +279,8 @@
           {#if engine.scene === 'services'}
             {#if engine.onUptime}
               <UptimePage {services} {summary} />
+            {:else if engine.onLocal}
+              <LocalPage />
             {:else}
               <ServicesPage {engine} {summary} {groups} {verdict} />
             {/if}

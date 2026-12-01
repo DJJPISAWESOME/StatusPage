@@ -54,6 +54,22 @@ export async function calm(context: BrowserContext): Promise<void> {
     data.towns = [];
     data.locations = [];
   });
+  await local(context, 'calm');
+}
+
+/**
+ * Local checks (/api/local) in a scenario of the fixture: default, battery (the Bristol building
+ * on battery and Aspen down), calm, or off (a 404, as from the Cloudflare Worker).
+ */
+export async function local(context: BrowserContext, scenario: string): Promise<void> {
+  await context.route(
+    url => url.pathname === '/api/local',
+    async (route: Route) => {
+      const url = new URL(route.request().url());
+      url.searchParams.set('scenario', scenario);
+      await route.fulfill({ response: await route.fetch({ url: url.href }) });
+    }
+  );
 }
 
 /** Names of the services the problem state takes down. */

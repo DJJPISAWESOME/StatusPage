@@ -40,6 +40,15 @@
     status.connect();
     void signal.connection.load();
     void signal.cloud.refresh();
+    // Local checks: every minute while shown, only where the server has them. The Worker
+    // answers 404, and then this never asks again (each request counts on the free plan).
+    let localTimer: ReturnType<typeof setInterval> | undefined;
+    void signal.local.refresh().then(() => {
+      if (signal.local.report)
+        localTimer = setInterval(() => {
+          if (!document.hidden || signal.board) void signal.local.refresh();
+        }, 60000);
+    });
     void weather.start();
     signal.startUpdates();
     signal.resume(handoff);
@@ -79,6 +88,7 @@
       clearInterval(minute);
       clearInterval(weatherTimer);
       clearInterval(cloudTimer);
+      clearInterval(localTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('fullscreenchange', onFullscreen);
       removeEventListener('offline', onOffline);

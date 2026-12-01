@@ -6,6 +6,7 @@
   import { boardSummary } from '$shared/board-services.js';
   import { useSignal } from '$lib/signal.svelte';
   import { servicesSentence } from '$lib/sentences/services';
+  import { withLocal } from '$lib/sentences/local';
   import { safeUrl } from '$lib/format';
   import { logoClick } from '$lib/train';
   import { SITE } from '$lib/site';
@@ -15,7 +16,11 @@
   const signal = useSignal();
   const { status, radio, weather } = signal;
   const summary = $derived(boardSummary(status.services, status.now));
-  const said = $derived(servicesSentence(summary, signal.causeOf));
+  const said = $derived(withLocal(servicesSentence(summary, signal.causeOf), summary, signal.local.report));
+  // When a local root cause leads the sentence, its section is the first action.
+  const localLeads = $derived(
+    !!signal.local.report?.rootCauses?.length && said.headline === signal.local.report.rootCauses[0].headline
+  );
   const first = $derived(summary.issues[0]?.service);
   const NAV = [
     ['#overview', 'Today'],
@@ -115,11 +120,18 @@
         />
       </div>
       <div class="actions">
+        {#if localLeads}<a class="ink" href="#local-network">See our network</a>{/if}
         {#if first && safeUrl(first.homepage)}
-          <a class="ink" href={safeUrl(first.homepage)} target="_blank" rel="noopener noreferrer">
+          <a
+            class={localLeads ? 'soft' : 'ink'}
+            href={safeUrl(first.homepage)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Open {first.name} status
           </a>
         {/if}
+        {#if signal.local.report && !localLeads}<a class="soft" href="#local-network">On our network</a>{/if}
         <a class="soft" href="#services">All services</a>
       </div>
     </div>

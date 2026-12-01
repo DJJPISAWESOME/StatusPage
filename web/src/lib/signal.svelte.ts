@@ -12,7 +12,8 @@ import {
   PowerStore,
   BoardWeatherStore,
   KevStore,
-  CloudHealthStore
+  CloudHealthStore,
+  LocalStore
 } from './stores/feeds.svelte';
 import { WatchStore } from './stores/watch.svelte';
 import { WeekHistoryStore } from './stores/history.svelte';
@@ -33,6 +34,8 @@ export class Signal {
   news = new NewsStore();
   kev = new KevStore();
   cloud = new CloudHealthStore();
+  /** Checks inside the district's network (Rust server only; empty elsewhere). */
+  local = new LocalStore();
   /** The possible cause behind a troubled service (its cloud in trouble), or null. */
   causeOf = $derived<CauseOf>(
     causeResolver(this.status.boardServices, this.cloud.data, s => effective(s, this.status.now))

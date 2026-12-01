@@ -14,6 +14,7 @@
   import { useFrame } from '$lib/board/frame.svelte';
   import { LABELS, sentence as capital } from '$lib/format';
   import { servicesSentence, issueSentence } from '$lib/sentences/services';
+  import { withLocal } from '$lib/sentences/local';
   import { kevItems } from '$lib/news';
   import type { BoardEngine } from '$lib/board/engine.svelte';
   import type { Card } from '$lib/sentences/types';
@@ -37,12 +38,12 @@
   const signal = useSignal();
   const frame = useFrame();
   const issues: Json[] = $derived(summary.issues);
-  const index = $derived(engine.servicePage - 1);
+  const index = $derived(engine.servicePage - engine.issueOffset);
   const focus = $derived(index >= 0 ? issues[index] : null);
   const said = $derived(
     focus
       ? issueSentence(focus, index, issues.length, layerOf(focus.service).name, signal.causeOf)
-      : servicesSentence(summary, signal.causeOf)
+      : withLocal(servicesSentence(summary, signal.causeOf), summary, signal.local.report)
   );
   $effect(() => frame.set(said.field));
 

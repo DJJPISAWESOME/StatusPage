@@ -1,7 +1,8 @@
 // The Board's rotation engine, separate from how channels are drawn. Five channels air for three
 // minutes each (Power only while the utility reports outages, or while testing it). Inside a
 // channel, pages advance on their own clock:
-//   Services: the overview, one page per issue, then the 7-day Uptime page, sharing 3 minutes.
+//   Services: the overview, "On our network" (where the server runs local checks), one page
+//             per issue, then the 7-day Uptime page, sharing 3 minutes.
 //   Weather: five pages, 36 seconds each, holding on the last.
 //   Network: a page every 45 seconds (the launch page only while a network is still pending);
 //            the timeline's report list turns every 15 seconds.
@@ -32,6 +33,7 @@ export const NETWORK_STEP = 45_000;
 export const REPORT_STEP = 15_000;
 export const UPTIME_PAGE = 'Uptime · 7 days';
 export const SERVICES_OVERVIEW = 'Overview';
+export const LOCAL_PAGE = 'On our network';
 
 export interface EngineInputs {
   /** Services needing attention, each with its own page. */
@@ -42,6 +44,8 @@ export interface EngineInputs {
   powerActive: () => boolean;
   /** Pages of reports on the routing timeline. */
   reportPages: () => number;
+  /** True when the server reports local checks (the "On our network" page). */
+  localPage?: () => boolean;
 }
 
 export class BoardEngine {
@@ -75,10 +79,22 @@ export class BoardEngine {
   get channels(): Channel[] {
     return CHANNELS.filter(id => id !== 'power' || this.powerTest || this.#in.powerActive());
   }
+  /** Whether the Services channel has its "On our network" page. */
+  get hasLocal(): boolean {
+    return !!this.#in.localPage?.();
+  }
+  /** Index of the first issue page in the Services channel. */
+  get issueOffset(): number {
+    return this.hasLocal ? 2 : 1;
+  }
+  get onLocal(): boolean {
+    return this.scene === 'services' && this.hasLocal && this.servicePage === 1;
+  }
   servicePages(): string[] {
     const issues = this.#in.issueCount();
     return [
       SERVICES_OVERVIEW,
+      ...(this.hasLocal ? [LOCAL_PAGE] : []),
       ...Array.from({ length: issues }, (_, i) => `Issue ${i + 1} of ${issues}`),
       UPTIME_PAGE
     ];
@@ -236,7 +252,7 @@ export class BoardEngine {
   }
   /** Shows issue i (0-based) of the Services channel. */
   showIssue(i: number): void {
-    this.servicePage = i + 1;
+    this.servicePage = i + this.issueOffset;
     this.turn++;
   }
 

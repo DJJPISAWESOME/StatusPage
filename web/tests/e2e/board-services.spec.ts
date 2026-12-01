@@ -15,7 +15,8 @@ test('the overview: one sentence on the attention field, with the day in cards',
   await expect(cards.filter({ hasText: 'Schools' })).toContainText('2 Hour Delay');
   await expect(content.locator('.queue button')).toHaveCount(4);
   await expect(page.locator('#tv-overview')).toHaveText(/4 need attention · Cloudflare/);
-  await expect(page.locator('[data-tv-channel=services] .tv-channel-segment')).toHaveCount(6);
+  // Overview, On our network, four issues and Uptime.
+  await expect(page.locator('[data-tv-channel=services] .tv-channel-segment')).toHaveCount(7);
 });
 
 test('one page per issue, with what it affects; the queue jumps to one', async ({ page }) => {
@@ -43,7 +44,7 @@ test('a possible cause is named on the issue page', async ({ page }) => {
 
 test('the Uptime page shows seven days per service from history', async ({ page }) => {
   await openBoard(page);
-  await page.getByRole('button', { name: /^06 Uptime/ }).click();
+  await page.getByRole('button', { name: /^07 Uptime/ }).click();
   const content = page.locator('#tv-content');
   await expect(content.locator('h1')).toHaveText(/^\d+\.\d% uptime this week\.$/);
   await expect(content).toContainText('Lowest:');

@@ -1,7 +1,7 @@
 // Shared feeds read by both the dashboard and the Board: news, closings, this connection's edge
 // details, regional power outages and the 7-day service history. Each keeps the last good answer
 // when a refresh fails and says so, instead of blanking the screen.
-import { api, type Json } from '../api';
+import { api, ApiError, type Json } from '../api';
 import { WARREN } from '$shared/board-weather.js';
 
 export class NewsStore {
@@ -101,6 +101,30 @@ export class KevStore {
     } catch {
       this.data = this.data?.available ? { ...this.data, refreshFailed: true } : { available: false };
     }
+  }
+}
+
+/**
+ * Local monitoring (/api/local): checks the Rust server runs inside the district's network.
+ * The Cloudflare Worker has no such route, so a 404 (or { configured: false }) means "not
+ * configured" and nothing is shown. A failed refresh keeps the last answer, marked stale.
+ */
+export class LocalStore {
+  /** null while loading; { configured: false } when there is nothing to show. */
+  data = $state.raw<Json | null>(null);
+  async refresh(): Promise<void> {
+    try {
+      const data = await api('/api/local');
+      this.data = data?.configured ? data : { configured: false };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) this.data = { configured: false };
+      else if (this.data?.configured) this.data = { ...this.data, refreshFailed: true };
+      else this.data = { configured: false };
+    }
+  }
+  /** The report when local checks are configured, else null. */
+  get report(): Json | null {
+    return this.data?.configured ? this.data : null;
   }
 }
 
