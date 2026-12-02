@@ -48,6 +48,9 @@ function versionFile(): Plugin {
   return {
     name: 'signal-version',
     apply: 'build',
+    // After every other plugin, so the CSS and index.html are in the bundle too: a style-only
+    // change must still give a new version, or open pages never pick it up.
+    enforce: 'post',
     generateBundle(_options, bundle) {
       const hash = createHash('sha256');
       for (const name of Object.keys(bundle).sort()) {
