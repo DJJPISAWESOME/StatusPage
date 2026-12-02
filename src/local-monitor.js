@@ -159,6 +159,7 @@ export function publicView(stored, record, env, now = Date.now()) {
     updatedAt: Number.isFinite(confirmed) ? new Date(confirmed).toISOString() : null,
     lastUpdatedAt: record?.lastSeenAt || stored.receivedAt || null,
     timeZone: doc.timeZone,
+    title: doc.title || null,
     components: delayed ? blank(doc.components) : doc.components,
     buildings: delayed ? blank(doc.buildings) : doc.buildings,
     planned: doc.planned.filter(p => Date.parse(p.end) > now),

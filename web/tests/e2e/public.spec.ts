@@ -71,9 +71,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await open(page);
     await expect(page.locator('#headline')).toHaveText('Wi-Fi is having problems at Harbor High School.');
     await expect(page.locator('header.band')).toHaveAttribute('data-field', 'problem');
-    await expect(page.locator('#detail')).toContainText(
-      'Latest update: Wi-Fi is down at Harbor High School'
-    );
+    await expect(page.locator('#detail')).toContainText('Latest update: Wi-Fi is down at Harbor High School');
     const wifi = page.locator('#services .row', { hasText: 'Wi-Fi' });
     await expect(wifi).toHaveAttribute('data-state', 'outage');
     await expect(wifi).toContainText('Having problems');

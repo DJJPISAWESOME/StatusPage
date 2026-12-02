@@ -28,6 +28,8 @@
     updatedAt?: string | null;
     lastUpdatedAt?: string | null;
     timeZone?: string;
+    /** `[public] title` on the district's server (default "District status"). */
+    title?: string | null;
     components: Row[];
     buildings: Row[];
     planned: Planned[];
@@ -51,6 +53,10 @@
       : publicSentence(data, now)
   );
   const tz = $derived(data?.timeZone || 'America/New_York');
+  const title = $derived(data?.title || 'District status');
+  $effect(() => {
+    document.title = title;
+  });
   const open = $derived((data?.updates || []).filter(u => u.state !== 'resolved'));
   const past = $derived((data?.updates || []).filter(u => u.state === 'resolved'));
 
@@ -97,7 +103,7 @@
 <div class="page">
   <header class="band field-{said.field}" data-field={said.field}>
     <div class="inner">
-      <p class="brand"><img src="/icon.svg" alt="" width="22" height="22" /> District status</p>
+      <p class="brand"><img src="/icon.svg" alt="" width="22" height="22" /> {title}</p>
       <div class="say" aria-live="polite" aria-busy={!loaded}>
         <h1 id="headline">{loaded ? said.headline : 'Checking…'}</h1>
         {#if loaded && said.detail}<p class="detail" id="detail">{said.detail}</p>{/if}

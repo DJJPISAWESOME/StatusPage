@@ -47,7 +47,8 @@ function hubWith(env = {}) {
   const db = new Map();
   const writes = [];
   const sent = [];
-  let init;
+  let init,
+    alarm = null;
   const ctx = {
     storage: {
       async get(k) {
@@ -61,9 +62,12 @@ function hubWith(env = {}) {
         }
       },
       async getAlarm() {
-        return null;
+        return alarm;
       },
-      async setAlarm() {}
+      async setAlarm(t) {
+        writes.push('alarm');
+        alarm = t;
+      }
     },
     blockConcurrencyWhile(fn) {
       init = fn();
@@ -104,6 +108,7 @@ function hubWith(env = {}) {
     sent,
     env: fullEnv,
     ready: () => init,
+    alarm: () => alarm,
     at: t => (now = t),
     beat: async (
       t,
@@ -266,6 +271,11 @@ test('budget: a day of check-ins is one row a minute; the public summary is writ
     const r = await h.beat(T0 + m * MIN, payload);
     assert.equal(r.status, 200);
     if (m % 5 === 0) await h.hub.watchLocal(T0 + m * MIN + 1000);
+    // The silence alarm fires when due, as Cloudflare runs it.
+    if (h.alarm() && h.alarm() <= T0 + m * MIN + 30000) {
+      h.at(h.alarm());
+      await h.hub.alarm();
+    }
   }
   const count = key => h.writes.filter(w => w === key).length;
   assert.equal(count('localMonitor'), 1440);
@@ -273,7 +283,9 @@ test('budget: a day of check-ins is one row a minute; the public summary is writ
   assert.equal(count('public'), 3);
   assert.equal(count('snapshot'), 0);
   // Well within the Free plan's 100,000 rows a day, beside the rest of Signal (< 12,000).
-  assert.ok(h.writes.length < 1500);
+  // The silence alarm: written about once per LOCAL_SILENT_MINUTES (288 a day at 5 minutes).
+  assert.ok(count('alarm') <= 300, `${count('alarm')} alarm writes`);
+  assert.ok(h.writes.length < 1800);
   assert.equal(h.sent.length, 0);
 });
 
@@ -540,4 +552,42 @@ test('the Worker routes: signed POST /api/heartbeat and open GET /api/public', a
   // The dashboard's snapshot names the local monitor's state.
   const status = await (await worker.fetch(new Request('https://signal.test/api/status'), env)).json();
   assert.equal(status.localMonitor.state, 'ok');
+});
+
+test('an alarm at the silence deadline sends the email on time, without waiting for the cron', async () => {
+  const h = hubWith();
+  await h.ready();
+  await h.beat(T0);
+  assert.equal(h.alarm(), T0 + 5 * MIN + 1000, 'due when it would count as silent');
+  // Later check-ins only read the alarm.
+  const alarms = () => h.writes.filter(w => w === 'alarm').length;
+  await h.beat(T0 + MIN);
+  await h.beat(T0 + 2 * MIN);
+  assert.equal(alarms(), 1);
+  // It fires while check-ins still arrive: nothing is sent; it moves to the new deadline.
+  h.at(T0 + 5 * MIN + 1000);
+  await h.hub.alarm();
+  assert.equal(h.sent.length, 0);
+  assert.equal(h.alarm(), T0 + 7 * MIN + 1000);
+  // Then silence: the alarm fires on time and the one email goes out.
+  h.at(T0 + 7 * MIN + 1000);
+  await h.hub.alarm();
+  assert.equal(h.sent.length, 1);
+  assert.equal(monitorState(h.hub.local, h.env, T0 + 7 * MIN + 1000).state, 'silent');
+  // About one alarm write per silence period: ~288 rows a day at the default 5 minutes.
+  assert.equal(alarms(), 2);
+});
+
+test('the page title comes along when the district sets one', () => {
+  assert.equal(sanitizePublic(doc({ title: 'Harbor Schools status' })).title, 'Harbor Schools status');
+  assert.equal('title' in sanitizePublic(doc()), false);
+  assert.throws(() => sanitizePublic(doc({ title: 'status.district.example' })));
+  const stored = {
+    receivedAt: new Date(T0).toISOString(),
+    doc: sanitizePublic(doc({ title: 'Harbor Schools status' }))
+  };
+  assert.equal(
+    publicView(stored, { lastSeenAt: new Date(T0).toISOString() }, {}, T0 + MIN).title,
+    'Harbor Schools status'
+  );
 });

@@ -7,6 +7,7 @@ import {
   fingerprint,
   heartbeatFacts,
   isSilent,
+  silentAfterMs,
   monitorState,
   publicView,
   sendMonitorEmail
@@ -325,6 +326,7 @@ export class StatusHub {
         ...(offered.rejected ? { publicReason: offered.rejected } : {})
       });
     });
+    await this.armLocal();
     if (recovered) {
       this.broadcast();
       // Outside the critical section: a slow mail server never holds up check-ins.
@@ -354,20 +356,37 @@ export class StatusHub {
     await this.ctx.storage.put('localMonitor', record);
     this.broadcast();
   }
+  /**
+   * Keeps an alarm due when the local server would count as silent (its last check-in plus
+   * LOCAL_SILENT_MINUTES, plus a second), so the email goes out on time rather than at the next
+   * cron. Each check-in only reads the alarm; it is written again when it fires (about once per
+   * LOCAL_SILENT_MINUTES while check-ins arrive) or when none is set.
+   */
+  async armLocal() {
+    if (!this.local.lastSeenAt || this.local.silent) return;
+    const due = Date.parse(this.local.lastSeenAt) + silentAfterMs(this.env) + 1000;
+    const current = await this.ctx.storage.getAlarm();
+    // An alarm in the past is the one firing now (or a stale one): replace it.
+    if (!current || current <= this.now() || current > due) await this.ctx.storage.setAlarm(due);
+  }
   async alarm() {
     const pending = (await this.ctx.storage.get('pending')) || {};
-    try {
-      if (Object.keys(pending).length) await this.enqueue(Object.keys(pending), true);
-      await this.ctx.blockConcurrencyWhile(async () => {
-        const latest = (await this.ctx.storage.get('pending')) || {};
-        for (const [id, version] of Object.entries(pending)) if (latest[id] === version) delete latest[id];
-        await this.ctx.storage.put('pending', latest);
-        if (Object.keys(latest).length) await this.ctx.storage.setAlarm(Date.now() + 1000);
-      });
-    } catch (error) {
-      await this.ctx.storage.setAlarm(Date.now() + 30000);
-      throw error;
-    }
+    if (Object.keys(pending).length)
+      try {
+        await this.enqueue(Object.keys(pending), true);
+        await this.ctx.blockConcurrencyWhile(async () => {
+          const latest = (await this.ctx.storage.get('pending')) || {};
+          for (const [id, version] of Object.entries(pending)) if (latest[id] === version) delete latest[id];
+          await this.ctx.storage.put('pending', latest);
+          if (Object.keys(latest).length) await this.ctx.storage.setAlarm(Date.now() + 1000);
+        });
+      } catch (error) {
+        await this.ctx.storage.setAlarm(Date.now() + 30000);
+        throw error;
+      }
+    // The local server's silence: alert now if it is due, else wait for the new deadline.
+    await this.watchLocal();
+    await this.armLocal();
   }
   webSocketMessage(socket, message) {
     if (message !== 'ping') socket.close(1008, 'Read-only connection');

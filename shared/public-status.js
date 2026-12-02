@@ -109,7 +109,7 @@ function row(value, where) {
  * names the field, never echoing its text) on anything unexpected.
  */
 export function sanitizePublic(doc) {
-  only(doc, ['generatedAt', 'timeZone', 'components', 'buildings', 'planned', 'updates'], 'public');
+  only(doc, ['generatedAt', 'timeZone', 'title', 'components', 'buildings', 'planned', 'updates'], 'public');
   check(isTime(doc.generatedAt), 'public.generatedAt is not a time');
   check(
     typeof doc.timeZone === 'string' && /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/.test(doc.timeZone),
@@ -167,7 +167,17 @@ export function sanitizePublic(doc) {
       entries
     };
   });
-  return { generatedAt: doc.generatedAt, timeZone: doc.timeZone, components, buildings, planned, updates };
+  // The page's title (`[public] title`), when it isn't the default.
+  const title = doc.title === undefined ? undefined : text(doc.title, LIMITS.name, 'public.title');
+  return {
+    generatedAt: doc.generatedAt,
+    timeZone: doc.timeZone,
+    ...(title ? { title } : {}),
+    components,
+    buildings,
+    planned,
+    updates
+  };
 }
 
 // ------------------------------------------------------------------ how the page says it
