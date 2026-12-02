@@ -246,7 +246,7 @@ export function publicSentence(data, now = Date.now()) {
   const buildings = data.buildings || [];
   const open = (data.updates || []).filter(u => u.state !== 'resolved');
   const latest = open[0];
-  const note = latest ? ` Latest update: ${latest.title}` : '';
+  const note = latest ? ` Latest update: ${latest.title}${/[.!?]$/.test(latest.title) ? '' : '.'}` : '';
   for (const [state, field, verb, many, at] of [
     ['outage', 'problem', 'is having problems', 'are having problems', 'There are problems at'],
     [

@@ -126,6 +126,11 @@ test('a heartbeat signed with the key inside the window is accepted', async () =
   assert.equal(signature, `sha256=${createHmac('sha256', KEY).update(`${ts}.${body}`).digest('hex')}`);
   const h = headers({ 'X-Signal-Timestamp': String(ts), 'X-Signal-Signature': signature });
   assert.equal(await verifyHeartbeat(h, body, KEY, T0), ts);
+  // The same vector is in the local server's tests (server/src/cloud/link.rs).
+  assert.equal(
+    await signHeartbeat(KEY, 1796222520, body),
+    'sha256=db0b2b0f9cd0c7259ede8b02dd4db4e98e097afecfd20fab9187116673eb0d92'
+  );
   assert.equal(await verifyHeartbeat(h, body, KEY, T0 + 4 * MIN), ts);
 });
 
