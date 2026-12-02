@@ -98,6 +98,9 @@
   --tint-operational: #bfe8cf;
   --tint-degraded: #f6c768;
   --tint-outage: #f19c8f;
+  /* Badge text on the two strong tints: ink, so it reads at 4.5:1 or better. */
+  --on-tint-degraded: #1b1407;
+  --on-tint-outage: #1b1407;
   --tint-maintenance: #cfe0f2;
   --tint-unknown: #ece4d4;
   /* Charts: ink lines, muted model colours, soft fills, no gridline clutter. */
@@ -139,6 +142,8 @@
   --tint-operational: #1f4a33;
   --tint-degraded: #5e4511;
   --tint-outage: #6a281f;
+  --on-tint-degraded: #f6c768;
+  --on-tint-outage: #f4a99d;
   --tint-maintenance: #23354d;
   --tint-unknown: #2b251c;
   --chart-ink: rgb(243 237 226 / 0.8);

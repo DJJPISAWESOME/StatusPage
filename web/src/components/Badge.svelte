@@ -27,12 +27,12 @@
   .tone-degraded,
   .tone-watch {
     background: var(--tint-degraded);
-    color: var(--status-degraded);
+    color: var(--on-tint-degraded);
   }
   .tone-outage,
   .tone-bad {
     background: var(--tint-outage);
-    color: var(--status-outage);
+    color: var(--on-tint-outage);
   }
   .tone-maintenance {
     background: var(--tint-maintenance);
