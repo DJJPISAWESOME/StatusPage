@@ -328,7 +328,7 @@ test('the public summary is checked field by field and refused whole on any surp
     []
   ];
   for (const d of bad) assert.throws(() => sanitizePublic(d));
-  assert.equal(leak('Planned work until 4:00 a.m. at Mt. Hope High School, e.g. Wi-Fi.'), null);
+  assert.equal(leak('Planned work until 4:00 a.m. at Harbor High School, e.g. Wi-Fi.'), null);
   assert.equal(leak('Contact it@example.org'), 'an email address');
   assert.equal(leak('AS402280 is down'), 'a network number');
   assert.equal(leak('aa:bb:cc:dd:ee:ff'), 'a hardware address');

@@ -13,7 +13,7 @@ const row = (name, state = 'operational', extra = {}) => ({
 export function fixturePublic(scenario = 'calm') {
   const components = [row('Internet'), row('Wi-Fi'), row('Google Workspace'), row('Aspen'), row('Phones')];
   const buildings = [
-    row('Mt. Hope High School'),
+    row('Harbor High School'),
     row('Kickemuit Middle School'),
     row('Hugh Cole School'),
     row('Colt Andrews School')
@@ -45,17 +45,17 @@ export function fixturePublic(scenario = 'calm') {
   if (scenario === 'empty')
     return { configured: false, delayed: false, components: [], buildings: [], planned: [], updates: [] };
   if (scenario === 'problem') {
-    components[1] = row('Wi-Fi', 'outage', { since: ago(25), at: ['Mt. Hope High School'] });
+    components[1] = row('Wi-Fi', 'outage', { since: ago(25), at: ['Harbor High School'] });
     components[4] = row('Phones', 'degraded', { since: ago(10) });
-    buildings[0] = row('Mt. Hope High School', 'outage', { since: ago(25) });
+    buildings[0] = row('Harbor High School', 'outage', { since: ago(25) });
     return {
       ...base,
       updates: [
         {
           id: 2,
-          title: 'Wi-Fi is down at Mt. Hope High School',
+          title: 'Wi-Fi is down at Harbor High School',
           state: 'identified',
-          components: ['Wi-Fi', 'Mt. Hope High School'],
+          components: ['Wi-Fi', 'Harbor High School'],
           createdAt: ago(20),
           updatedAt: ago(5),
           resolvedAt: null,
