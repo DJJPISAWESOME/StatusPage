@@ -5,6 +5,7 @@ Signal is a status dashboard and a full-screen display board for a Rhode Island 
 The UI is one app (`web/`, Svelte 5) with two views in the "Ambient" design: every view leads with one plain sentence ("Google Workspace is down.") on a field whose colour is the state (green: calm, amber: attention, red: problem; the weather pages paint the sky), with soft cards for the facts.
 
 - **Dashboard:** the everyday page for one person at a desk: service status with incident detail, history, weather and the AI models, news, network checks and the radio. Light and dark themes.
+- **Public status page** (`/public`): for families and staff, fed by the district's local server (see [below](#local-server-heartbeat-and-public-status-page)).
 - **Board:** a rotating, full-screen display for desktop monitors, large-format displays and projectors, always in the light design. It is not designed for phones.
 
 ## Contents
@@ -16,6 +17,7 @@ The UI is one app (`web/`, Svelte 5) with two views in the "Ambient" design: eve
 - [Architecture](#architecture)
 - [Updates after a deploy](#updates-after-a-deploy)
 - [Free plan budget](#free-plan-budget)
+- [Local server heartbeat and public status page](#local-server-heartbeat-and-public-status-page)
 - [Data sources](#data-sources)
 - [API](#api)
 - [Run locally](#run-locally)
@@ -235,12 +237,33 @@ Signal is designed to run on the [Cloudflare Workers Free plan](https://develope
 | 30 s CPU per Durable Object request          | The largest jobs take well under a second.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 50 subrequests per invocation                | Status collection is budgeted at 48: 34 services, plus one for Adobe and one for Microsoft 365 with Graph, leave about 12 for retries. News uses 16, KEV 1, cloud health 2, weather 6 (one request for both AI models), a cold network-watch run at most 48, the BGP route at most 5. Upstream redirects are not followed.                                                                                                                                                                  |
 | 100,000 Worker requests a day                | About 3,400 per board and 2,900 per open dashboard a day: news every 2 minutes; network watch, route and power every 5; weather every 15; radio now-playing every minute while playing. Diagnostics time a static file, which is free and not counted. Status arrives over a WebSocket. **Through the Pages proxy each API call counts twice** (the Pages Function and the Worker); serving from the Worker's own URL halves it. Roughly 14 boards fit through Pages, or about 29 directly. |
-| 100,000 Durable Object requests a day        | Cron refreshes (288), WebSocket connections and Jobs cache misses: about 1,600 a day per active Cloudflare data center. Usually under 10,000 in total.                                                                                                                                                                                                                                                                                                                                      |
+| 100,000 Durable Object requests a day        | Heartbeats (1,440), public-page cache misses (at most one per Cloudflare location per 30 seconds), cron refreshes (288), WebSocket connections and Jobs cache misses: about 1,600 a day per active Cloudflare data center. Usually under 10,000 in total.                                                                                                                                                                                                                                   |
 | 13,000 GB-s of Durable Object duration a day | WebSockets hibernate. Collection and jobs keep objects awake for a few seconds at a time: under 2,000 GB-s a day.                                                                                                                                                                                                                                                                                                                                                                           |
-| 100,000 rows written a day                   | The snapshot, changed history intervals and alarms: under 12,000 a day.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 100,000 rows written a day                   | The snapshot, changed history intervals and alarms: under 12,000 a day. The local server's heartbeat adds one row a minute (1,440 a day) and the public summary only when it changes.                                                                                                                                                                                                                                                                                                       |
 | 5 Cron Triggers per account                  | One.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 If you add a feature that fetches or parses something large, make it a job (see [Working on the code](#working-on-the-code)) rather than doing the work in the Worker.
+
+## Local server heartbeat and public status page
+
+The district's on-premises Signal server (the private repository) checks in with this Worker every minute and brings the public status page's summary with it.
+
+**Protocol.** `POST /api/heartbeat` with `X-Signal-Timestamp: <Unix seconds>` and `X-Signal-Signature: sha256=<hex HMAC-SHA-256 of "<timestamp>.<body>">` under `LOCAL_HEARTBEAT_KEY`; the body is `{ v: 1, sentAt, version, uptimeSeconds, health: { status, problems, attention }, public? }`. The timestamp must be within five minutes and newer than the last accepted one (no replays); the signature is checked with WebCrypto's `verify` (constant time). Answers: 200 `{ ok, public: "stored" | "unchanged" | "rejected" | "none" }`, 401 (signature or clock), 409 (replay), 503 (no key). `src/local-monitor.js` holds the rules; the same signing vector is in both repositories' tests.
+
+**Silence.** `StatusHub` keeps one small record (`localMonitor`) that each check-in rewrites. The 5-minute cron checks it: after `LOCAL_SILENT_MINUTES` without a check-in, `/api/status` carries `localMonitor.state: "silent"` and the dashboard and Board lead with "The district's local monitor hasn't reported since 9:42 AM." (attention; an outage keeps the lead and mentions it), and **one** email goes out through the `send_email` binding. The first check-in after that sends **one** recovery email. Detection takes up to one cron period beyond the threshold. Without the binding nothing is sent and `localMonitor.email` says why.
+
+**Public summary.** Validated again here (`shared/public-status.js`): only known fields and states, names and text without addresses, host names, links, email addresses, interface names, AS numbers or markup. Anything else rejects the whole summary (the last good one stays, and soon reads as delayed). It is stored only when it changes. `GET /api/public` serves it; when the local server is silent, or the summary is more than 15 minutes old, `delayed` is true and every state is `unknown`, so the page says "Status updates are delayed" rather than showing stale green.
+
+**The page** (`/public`, `web/public.html`, `web/src/public/PublicPage.svelte`) is a small entry of its own: no radio, Board or charts, about 40 kB gzipped, same CSP. One plain sentence on the state's field ("Everything is working.", "Wi-Fi is having problems at Warren HS.", "Planned work on Phones until 4:00 AM."), then services, schools and buildings, planned work and updates; phone first, light and dark with the device, refreshed every two minutes while visible. A separate entry (rather than a route in the dashboard app) keeps families' phones from downloading the dashboard, and gives a clean URL Cloudflare serves without a Worker request (`public.html` → `/public`). The district's own server serves the very same page inside the network for when the internet is down.
+
+**Budget.** 1,440 Worker and DO requests and 1,440 rows a day for heartbeats; `/api/public` is cached at each location for 30 seconds and skips the rate limiter (a school's shared address must not lock families out), so a crowd costs Worker requests only: about one per open page every two minutes.
+
+**Setup (once):**
+
+1. `npx wrangler secret put LOCAL_HEARTBEAT_KEY` with a random value of 32+ characters (`openssl rand -hex 32`); put the same value in the local server's `/etc/signal/signal.env` as `SIGNAL_CLOUD_KEY`, and set `[cloud] url` there to this Worker's address (its `workers.dev` URL or a custom domain route; the Pages site works too, since it forwards `/api/*`).
+2. Optional vars in `wrangler.jsonc`: `LOCAL_SILENT_MINUTES`, `LOCAL_TIMEZONE`.
+3. Email: in the Cloudflare dashboard, enable **Email Routing** on a domain you own, add the IT address under **Destination addresses** and confirm it from that inbox. Then set `LOCAL_MONITOR_EMAIL_FROM` (an address on that domain) and `LOCAL_MONITOR_EMAIL_TO` (the verified address), and add `"send_email": [{ "name": "LOCAL_MONITOR_EMAIL", "destination_address": "<the verified address>" }]` to `wrangler.jsonc`. Deploy. Without these steps everything else works and no email is sent.
+4. Link the page from the district's website: `https://<your site>/public`.
 
 ## Data sources
 
@@ -284,6 +307,8 @@ All routes are `GET` unless noted, and all are same-origin.
 | `/api/news`                                                       | News: vendor & security front page (lead, sections, watch list), national and Rhode Island top stories, breaking stories with major flags                                                                                  |
 | `/api/radio`                                                      | Now-playing metadata                                                                                                                                                                                                       |
 | `/api/local`                                                      | On-premises server only: local checks by group, with state, reason, latency, since, certificate days, cause and root causes; `{"configured": false}` without checks. The Worker answers 404, which the app treats the same |
+| `GET /api/public`                                                 | The public status page's data: components, buildings, planned work and updates (30 days). Open to any origin, cached 30 seconds, no secrets; states are blanked while the local server is silent                           |
+| `POST /api/heartbeat`                                             | The local server's signed check-in (see [below](#local-server-heartbeat-and-public-status-page))                                                                                                                           |
 | `POST /api/webhooks/<service>`                                    | Signed provider webhooks (see [docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                                                                                                                        |
 
 ## Run locally
@@ -351,16 +376,20 @@ The district's on-premises version (one Rust server with local monitoring, reach
 
 ## Configuration and secrets
 
-| Name                                   | Type   | Purpose                                                                                                                                                  |
-| -------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WEATHER_CONTACT`                      | var    | Contact URL sent to NWS in the User-Agent                                                                                                                |
-| `WEBHOOK_SERVICES`                     | var    | Comma-separated service ids updated by webhook (a matching secret of 32+ characters is required). They are re-checked hourly instead of every 5 minutes. |
-| `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS` | secret | Webhook HMAC secrets and Statuspage callback tokens ([docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                               |
-| `RADAR_API_TOKEN`                      | secret | Cloudflare Radar read token for the Network channel; without it, Radar feeds show as unavailable                                                         |
-| `OPEN_METEO_API_KEY`                   | secret | Only for commercial Open-Meteo use, since the free endpoint is non-commercial                                                                            |
-| `M365_TENANT_ID`, `M365_CLIENT_ID`     | secret | Optional Microsoft Graph app registration for the tenant's Microsoft 365 service health (with `M365_CLIENT_SECRET`; see below)                           |
-| `M365_CLIENT_SECRET`                   | secret | The app registration's client secret                                                                                                                     |
-| `KEV_STACK`                            | var    | Optional: the district's stack for CISA KEV, comma-separated `Vendor` or `Vendor:product` (default in `src/kev.js`)                                      |
+| Name                                                 | Type    | Purpose                                                                                                                                                  |
+| ---------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WEATHER_CONTACT`                                    | var     | Contact URL sent to NWS in the User-Agent                                                                                                                |
+| `WEBHOOK_SERVICES`                                   | var     | Comma-separated service ids updated by webhook (a matching secret of 32+ characters is required). They are re-checked hourly instead of every 5 minutes. |
+| `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS`               | secret  | Webhook HMAC secrets and Statuspage callback tokens ([docs/WEBHOOKS.md](docs/WEBHOOKS.md))                                                               |
+| `RADAR_API_TOKEN`                                    | secret  | Cloudflare Radar read token for the Network channel; without it, Radar feeds show as unavailable                                                         |
+| `OPEN_METEO_API_KEY`                                 | secret  | Only for commercial Open-Meteo use, since the free endpoint is non-commercial                                                                            |
+| `M365_TENANT_ID`, `M365_CLIENT_ID`                   | secret  | Optional Microsoft Graph app registration for the tenant's Microsoft 365 service health (with `M365_CLIENT_SECRET`; see below)                           |
+| `M365_CLIENT_SECRET`                                 | secret  | The app registration's client secret                                                                                                                     |
+| `LOCAL_HEARTBEAT_KEY`                                | secret  | The local server's heartbeat key (32+ characters; the same value as its `SIGNAL_CLOUD_KEY`). Without it `/api/heartbeat` answers 503                     |
+| `LOCAL_SILENT_MINUTES`, `LOCAL_TIMEZONE`             | var     | Minutes of silence before the alert (default 5, 2 to 1440); the time zone for times in the email                                                         |
+| `LOCAL_MONITOR_EMAIL_FROM`, `LOCAL_MONITOR_EMAIL_TO` | var     | The alert email's sender (on a domain with Email Routing) and verified destination                                                                       |
+| `LOCAL_MONITOR_EMAIL`                                | binding | `send_email` binding for those emails (optional; without it no email, and `/api/status` says so)                                                         |
+| `KEV_STACK`                                          | var     | Optional: the district's stack for CISA KEV, comma-separated `Vendor` or `Vendor:product` (default in `src/kev.js`)                                      |
 
 Set secrets with `npx wrangler secret put <NAME>`. Never put them in Pages variables or in client code.
 
