@@ -14,6 +14,7 @@ if (/mbta/i.test(readFileSync('src/catalog.js', 'utf8'))) throw new Error('Trans
 // What Cloudflare serves: the built app with its headers, Pages routing and version file.
 for (const file of [
   'index.html',
+  'public.html',
   '_headers',
   '_routes.json',
   'version.json',

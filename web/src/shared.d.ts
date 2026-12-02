@@ -279,3 +279,18 @@ declare module '$shared/ai-outlook.js' {
     count?: number
   ) => { tone: 'agree' | 'split'; kind: string; text: string }[];
 }
+declare module '$shared/public-status.js' {
+  export const STATES: string[];
+  export const UPDATE_STATES: string[];
+  export const STATE_WORDS: Record<string, string>;
+  export const UPDATE_WORDS: Record<string, string>;
+  export const leak: (text: string) => string | null;
+  export const sanitizePublic: (doc: Any) => Any;
+  export const clock: (value: Any, timeZone?: string, now?: number) => string;
+  export const stateWords: (row: Any, timeZone?: string, now?: number) => string;
+  export const worst: (rows: Any[]) => Any[];
+  export const publicSentence: (
+    data: Any,
+    now?: number
+  ) => { field: 'calm' | 'attention' | 'problem' | 'neutral'; headline: string; detail: string };
+}

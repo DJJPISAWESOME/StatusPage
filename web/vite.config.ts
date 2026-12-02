@@ -43,6 +43,25 @@ function lifetimeShim(): Plugin {
   };
 }
 
+// The public status page is its own small entry (public.html). Cloudflare serves it at /public;
+// `vite preview` and `vite dev` get the same clean URL here.
+function publicPath(): Plugin {
+  const rewrite = (req: { url?: string }, _res: unknown, next: () => void) => {
+    if (req.url === '/public' || req.url?.startsWith('/public?'))
+      req.url = req.url.replace('/public', '/public.html');
+    next();
+  };
+  return {
+    name: 'signal-public-path',
+    configureServer(server) {
+      server.middlewares.use(rewrite);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewrite);
+    }
+  };
+}
+
 // version.json: a hash of the built files. Open pages poll it and update themselves after a deploy.
 function versionFile(): Plugin {
   return {
@@ -68,7 +87,7 @@ function versionFile(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [lifetimeShim(), svelte(), versionFile()],
+  plugins: [lifetimeShim(), publicPath(), svelte(), versionFile()],
   resolve: {
     // Component tests mount Svelte in jsdom, which needs Svelte's browser build.
     conditions: process.env.VITEST ? ['browser'] : undefined,
@@ -100,6 +119,8 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     cssCodeSplit: false,
     rolldownOptions: {
+      // The dashboard and Board (index.html), and the public status page (public.html).
+      input: { index: resolve(here, 'index.html'), public: resolve(here, 'public.html') },
       output: {
         // ECharts changes rarely: its own chunk keeps its hashed name (and the browser's cached
         // copy) across deploys, so an update only downloads the app's own code.

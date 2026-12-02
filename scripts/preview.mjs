@@ -18,6 +18,7 @@ import {
   fixtureHistory,
   fixtureLocal
 } from '../test/fixtures.mjs';
+import { fixturePublic, fixtureMonitor } from '../test/public-fixtures.mjs';
 const root = resolve('web/dist');
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -44,7 +45,10 @@ const headers = existsSync(resolve(root, '_headers'))
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   let data;
-  if (url.pathname === '/api/status') data = fixtureStatus();
+  if (url.pathname === '/api/status')
+    data = { ...fixtureStatus(), localMonitor: fixtureMonitor(url.searchParams.get('monitor') || 'ok') };
+  // The public status page; ?scenario=calm|problem|planned|delayed|empty.
+  else if (url.pathname === '/api/public') data = fixturePublic(url.searchParams.get('scenario') || 'calm');
   else if (url.pathname === '/api/location')
     data = {
       latitude: 41.82,
@@ -132,7 +136,13 @@ const server = createServer(async (req, res) => {
     return;
   }
   try {
-    const file = resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    const file = resolve(
+      root,
+      '.' +
+        decodeURIComponent(
+          url.pathname === '/' ? '/index.html' : url.pathname === '/public' ? '/public.html' : url.pathname
+        )
+    );
     if (!file.startsWith(root + sep) || /\/_(headers|routes\.json)$/.test(file)) throw Error();
     const body = await readFile(file);
     res.writeHead(200, { ...headers, 'Content-Type': types[extname(file)] || 'text/plain' });
