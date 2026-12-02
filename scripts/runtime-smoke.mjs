@@ -7,6 +7,7 @@ import { createHmac } from 'node:crypto';
 await mkdir('artifacts', { recursive: true });
 const persistence = await mkdtemp(resolve('artifacts/runtime-'));
 const secret = 'runtime-test-secret-not-for-production-123456';
+const heartbeatKey = 'runtime-heartbeat-key-not-for-production-123456';
 const options = convertV4MiniflareOptions({
   host: '127.0.0.1',
   port: 0,
@@ -26,7 +27,11 @@ const options = convertV4MiniflareOptions({
         STATUS_HUB: { className: 'StatusHub', useSQLite: true },
         JOBS: { className: 'Jobs', useSQLite: true }
       },
-      bindings: { WEBHOOK_SERVICES: '', WEBHOOK_SECRETS: JSON.stringify({ cloudflare: secret }) },
+      bindings: {
+        WEBHOOK_SERVICES: '',
+        WEBHOOK_SECRETS: JSON.stringify({ cloudflare: secret }),
+        LOCAL_HEARTBEAT_KEY: heartbeatKey
+      },
       outboundService: () => new Response('Test upstream unavailable', { status: 503 })
     }
   ]
@@ -107,6 +112,32 @@ try {
       headers: { 'X-Signal-Timestamp': stamp, 'X-Signal-Id': id, 'X-Signal-Signature': 'sha256=' + signature }
     });
   assert.equal((await (await post()).json()).duplicate, false);
+  // The local server's heartbeat: signed, stored in SQLite, and the public summary it carries.
+  const beat = JSON.stringify({
+    v: 1,
+    version: 'runtime',
+    uptimeSeconds: 1,
+    health: { status: 'ok' },
+    public: {
+      generatedAt: new Date().toISOString(),
+      timeZone: 'America/New_York',
+      components: [{ name: 'Wi-Fi', state: 'operational', since: null, until: null }],
+      buildings: [],
+      planned: [],
+      updates: []
+    }
+  });
+  const beatStamp = String(Math.floor(Date.now() / 1000));
+  const heartbeat = sig =>
+    mf.dispatchFetch('https://signal.test/api/heartbeat', {
+      method: 'POST',
+      body: beat,
+      headers: { 'X-Signal-Timestamp': beatStamp, 'X-Signal-Signature': sig }
+    });
+  assert.equal((await heartbeat('sha256=' + '0'.repeat(64))).status, 401);
+  const beatSig = 'sha256=' + createHmac('sha256', heartbeatKey).update(`${beatStamp}.${beat}`).digest('hex');
+  assert.equal((await (await heartbeat(beatSig)).json()).public, 'stored');
+  assert.equal((await heartbeat(beatSig)).status, 409);
   // Song requests were removed; the old endpoints must not answer.
   assert.equal((await mf.dispatchFetch('https://signal.test/api/requests')).status, 404);
   await mf.dispose();
@@ -115,12 +146,18 @@ try {
   assert.equal((await (await post()).json()).duplicate, true);
   const after = await (await mf.dispatchFetch('https://signal.test/api/status')).json();
   assert.equal(after.webhookActivity.cloudflare.count, 1);
+  const publicPage = await mf.dispatchFetch('https://signal.test/api/public');
+  assert.equal(publicPage.headers.get('Access-Control-Allow-Origin'), '*');
+  const publicData = await publicPage.json();
+  assert.equal(publicData.delayed, false);
+  assert.equal(publicData.components[0].name, 'Wi-Fi');
+  assert.equal(after.localMonitor.state, 'ok');
   const persisted = await (
     await mf.dispatchFetch('https://signal.test/api/history?service=cloudflare')
   ).json();
   assert.ok(persisted.rows.length > 0);
   console.log(
-    'Runtime passed: web app assets, visitor geo, collection, WebSocket, jobs Durable Object, SQL history, authenticated webhook deduplication across restart.'
+    'Runtime passed: web app assets, visitor geo, collection, WebSocket, jobs Durable Object, SQL history, authenticated webhook deduplication across restart, signed heartbeat and public summary.'
   );
 } finally {
   clearTimeout(watchdog);

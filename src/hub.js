@@ -2,6 +2,15 @@ import { History } from './history.js';
 import { SERVICES } from './catalog.js';
 import { collectServices } from './collection.js';
 import { json, secretMap } from './security.js';
+import {
+  acceptPublic,
+  fingerprint,
+  heartbeatFacts,
+  isSilent,
+  monitorState,
+  publicView,
+  sendMonitorEmail
+} from './local-monitor.js';
 // A failed check keeps the last confirmed status for up to 15 minutes from the first
 // failure, clearly marked as held, instead of flipping the service to unknown.
 // Providers' status pages fail briefly far more often than their services do.
@@ -60,10 +69,21 @@ export class StatusHub {
     this.state = { services: {}, updatedAt: null, history: [], lastPollAt: 0, receipts: {} };
     this.queue = Promise.resolve();
     this.history = ctx.storage.sql ? new History(ctx.storage.sql) : null;
+    // The district's local server (src/local-monitor.js): its last check-in, and the public
+    // summary it sent. Kept apart from the snapshot so a check-in rewrites one small record.
+    this.local = {};
+    this.published = null;
+    this.deps = {};
     ctx.blockConcurrencyWhile(async () => {
       this.state = (await ctx.storage.get('snapshot')) || this.state;
+      this.local = (await ctx.storage.get('localMonitor')) || {};
+      this.published = (await ctx.storage.get('public')) || null;
     });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+  /** The clock (tests set `deps.now`). */
+  now() {
+    return this.deps.now ? this.deps.now() : Date.now();
   }
   webhookServices() {
     const secrets = { ...secretMap(this.env.WEBHOOK_SECRETS), ...secretMap(this.env.STATUSPAGE_TOKENS) };
@@ -81,6 +101,7 @@ export class StatusHub {
       updatedAt: this.state.updatedAt,
       history: this.state.history,
       retentionDays: 30,
+      localMonitor: monitorState(this.local, this.env, this.now()),
       webhookActivity: this.state.webhookActivity || {},
       services: SERVICES.map(
         ({ url, parser, limit, timeout, linkBase, pointsOfPresence, onlyComponents, ...s }) => ({
@@ -158,6 +179,9 @@ export class StatusHub {
       Object.entries(this.state.receipts).filter(([, time]) => now - time < 600000)
     );
     await this.ctx.storage.put('snapshot', this.state);
+    this.broadcast();
+  }
+  broadcast() {
     const payload = JSON.stringify(this.snapshot());
     for (const socket of this.ctx.getWebSockets()) {
       try {
@@ -194,7 +218,11 @@ export class StatusHub {
           before: Number(url.searchParams.get('before') || 0)
         }) || { rows: [], totals: [] }
       );
+    if (url.pathname === '/heartbeat' && request.method === 'POST')
+      return this.heartbeat(await request.json());
+    if (url.pathname === '/public') return json(publicView(this.published, this.local, this.env, this.now()));
     if (url.pathname === '/refresh') {
+      await this.watchLocal();
       if (
         Object.keys((await this.ctx.storage.get('pending')) || {}).length &&
         !(await this.ctx.storage.getAlarm())
@@ -234,6 +262,97 @@ export class StatusHub {
     }
     if (!this.state.updatedAt) this.ctx.waitUntil(this.enqueue());
     return json(this.snapshot());
+  }
+  /**
+   * One accepted check-in from the local server (signature and window already checked by the
+   * Worker). Rejects a timestamp that isn't newer than the last (a replay), rewrites the one
+   * record, stores the public summary only when it changed, and sends the recovery email when
+   * the server had been silent.
+   */
+  async heartbeat({ timestamp, payload }) {
+    let answer,
+      recovered = false;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const now = this.now();
+      if (!Number.isSafeInteger(timestamp) || timestamp <= (this.local.lastTimestamp || 0)) {
+        answer = json({ error: 'Replayed or out-of-order heartbeat' }, 409);
+        return;
+      }
+      let facts;
+      try {
+        facts = heartbeatFacts(payload);
+      } catch (error) {
+        answer = json({ error: error.message }, 400);
+        return;
+      }
+      const wasSilent = !!this.local.silent;
+      recovered = wasSilent;
+      const record = {
+        ...this.local,
+        ...facts,
+        lastTimestamp: timestamp,
+        lastSeenAt: new Date(now).toISOString(),
+        firstSeenAt: this.local.firstSeenAt || new Date(now).toISOString()
+      };
+      const offered = acceptPublic(payload.public);
+      let publicResult = 'none';
+      const writes = {};
+      if (offered.doc) {
+        const hash = await fingerprint(offered.doc);
+        record.publicSeenAt = record.lastSeenAt;
+        record.publicRejected = null;
+        publicResult = 'unchanged';
+        if (hash !== this.published?.hash) {
+          this.published = { hash, receivedAt: record.lastSeenAt, doc: offered.doc };
+          writes.public = this.published;
+          publicResult = 'stored';
+        }
+      } else if (offered.rejected) {
+        record.publicRejected = offered.rejected;
+        publicResult = 'rejected';
+      }
+      if (wasSilent) {
+        record.silent = false;
+        record.recovery = { pending: true };
+      }
+      writes.localMonitor = record;
+      await this.ctx.storage.put(writes);
+      this.local = record;
+      answer = json({
+        ok: true,
+        receivedAt: record.lastSeenAt,
+        public: publicResult,
+        ...(offered.rejected ? { publicReason: offered.rejected } : {})
+      });
+    });
+    if (recovered) {
+      this.broadcast();
+      // Outside the critical section: a slow mail server never holds up check-ins.
+      const sending = this.sendRecovery();
+      this.ctx.waitUntil(sending);
+      if (this.deps.awaitEmail) await sending;
+    }
+    return answer;
+  }
+  async sendRecovery() {
+    const result = await sendMonitorEmail('recovery', this.local, this.env, this.deps, this.now());
+    // Only the email's own fields change; a newer check-in's record is kept.
+    this.local = { ...this.local, recovery: result, emailError: result.error || null };
+    await this.ctx.storage.put('localMonitor', this.local);
+  }
+  /**
+   * Run by the cron: once the local server has been silent past LOCAL_SILENT_MINUTES, mark it
+   * (the snapshot says so) and send one email. The recovery email goes from `heartbeat`.
+   */
+  async watchLocal(now = this.now()) {
+    if (!this.local.lastSeenAt || this.local.silent || !isSilent(this.local, now, this.env)) return;
+    const record = { ...this.local, silent: true, silentSince: this.local.lastSeenAt };
+    record.alert = await sendMonitorEmail('alert', record, this.env, this.deps, now);
+    record.recovery = null;
+    record.emailError = record.alert.error || null;
+    this.local = record;
+    await this.ctx.storage.put('localMonitor', record);
+    this.broadcast();
   }
   async alarm() {
     const pending = (await this.ctx.storage.get('pending')) || {};

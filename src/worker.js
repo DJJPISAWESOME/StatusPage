@@ -5,9 +5,57 @@ import { radioMetadata } from './radio.js';
 import { networkNames, WATCHED_ASNS } from './network-watch.js';
 import { addressBlock } from './bgp.js';
 import { runJob } from './jobs.js';
+import { verifyHeartbeat, heartbeatKey } from './local-monitor.js';
 export { StatusHub } from './hub.js';
 export { Jobs } from './jobs.js';
 const hub = env => env.STATUS_HUB.get(env.STATUS_HUB.idFromName('global-v2'));
+const PUBLIC_HEADERS = {
+  'Cache-Control': 'public, max-age=30',
+  'Access-Control-Allow-Origin': '*',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+  Vary: 'Accept-Encoding'
+};
+async function publicStatus(request, env, cache = globalThis.caches?.default) {
+  if (request.method === 'OPTIONS')
+    return new Response(null, {
+      status: 204,
+      headers: { ...PUBLIC_HEADERS, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' }
+    });
+  if (request.method !== 'GET' && request.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
+  const key = new Request('https://signal-cache.invalid/public-v1');
+  const hit = cache && (await cache.match(key));
+  if (hit)
+    return new Response(hit.body, {
+      status: 200,
+      headers: { ...Object.fromEntries(hit.headers), ...PUBLIC_HEADERS }
+    });
+  const data = await (await hub(env).fetch('https://hub/public')).json();
+  const response = json(data, 200, PUBLIC_HEADERS);
+  if (cache) await cache.put(key, response.clone());
+  return response;
+}
+async function heartbeat(request, env) {
+  if (request.method !== 'POST') throw new HttpError(405, 'POST required');
+  if (!heartbeatKey(env)) throw new HttpError(503, 'Heartbeats are not set up');
+  if (
+    env.API_LIMITER &&
+    !(await env.API_LIMITER.limit({ key: `heartbeat:${request.headers.get('CF-Connecting-IP') || 'local'}` }))
+      .success
+  )
+    return json({ error: 'Too many requests. Try again shortly.' }, 429, { 'Retry-After': '60' });
+  const body = await readLimited(request, 65536);
+  const timestamp = await verifyHeartbeat(request.headers, body, heartbeatKey(env));
+  let payload;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    throw new HttpError(400, 'Invalid JSON');
+  }
+  return hub(env).fetch('https://hub/heartbeat', {
+    method: 'POST',
+    body: JSON.stringify({ timestamp, payload })
+  });
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -15,6 +63,11 @@ export default {
     // Only /api/* reaches the Worker (run_worker_first); this covers local runs without it.
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
+      // The public status page's data: for anyone, from anywhere (no cookies, no secrets), cached
+      // briefly at each Cloudflare location so a crowd of families costs one Durable Object read.
+      if (path === '/api/public') return await publicStatus(request, env);
+      // The district's local server checking in (signed; see src/local-monitor.js).
+      if (path === '/api/heartbeat') return await heartbeat(request, env);
       const isHook = path.startsWith('/api/webhooks/');
       if (!isHook && request.method !== 'GET') throw new HttpError(405, 'Method not allowed');
       if (!isHook && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin)

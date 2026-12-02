@@ -68,6 +68,15 @@ test('Worker previews isolate status storage and rate limits from production', (
     assert.deepEqual(binding.simple, config.ratelimits.find(p => p.name === binding.name).simple);
   }
   assert.equal(config.previews.vars.WEBHOOK_SERVICES, '');
+  // The local server's heartbeat: the same settings in previews; email stays off until set up.
+  for (const key of [
+    'LOCAL_SILENT_MINUTES',
+    'LOCAL_TIMEZONE',
+    'LOCAL_MONITOR_EMAIL_FROM',
+    'LOCAL_MONITOR_EMAIL_TO'
+  ])
+    assert.equal(config.previews.vars[key], config.vars[key], key);
+  assert.equal(config.send_email, undefined, 'the send_email binding is added once Email Routing is set up');
   assert.equal(config.previews.triggers, undefined); // Cron remains production-only.
   assert.deepEqual(config.migrations, [
     { tag: 'v1', new_sqlite_classes: ['StatusHub'] },
