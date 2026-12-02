@@ -7,6 +7,7 @@
   import { useSignal } from '$lib/signal.svelte';
   import { servicesSentence } from '$lib/sentences/services';
   import { withLocal } from '$lib/sentences/local';
+  import { withMonitor } from '$lib/sentences/monitor';
   import { safeUrl } from '$lib/format';
   import { logoClick } from '$lib/train';
   import { SITE } from '$lib/site';
@@ -16,7 +17,12 @@
   const signal = useSignal();
   const { status, radio, weather } = signal;
   const summary = $derived(boardSummary(status.services, status.now));
-  const said = $derived(withLocal(servicesSentence(summary, signal.causeOf), summary, signal.local.report));
+  const said = $derived(
+    withMonitor(
+      withLocal(servicesSentence(summary, signal.causeOf), summary, signal.local.report),
+      status.raw?.localMonitor
+    )
+  );
   // When a local root cause leads the sentence, its section is the first action.
   const localLeads = $derived(
     !!signal.local.report?.rootCauses?.length && said.headline === signal.local.report.rootCauses[0].headline

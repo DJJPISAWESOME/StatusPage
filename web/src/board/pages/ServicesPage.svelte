@@ -15,6 +15,7 @@
   import { LABELS, sentence as capital } from '$lib/format';
   import { servicesSentence, issueSentence } from '$lib/sentences/services';
   import { withLocal } from '$lib/sentences/local';
+  import { withMonitor } from '$lib/sentences/monitor';
   import { kevItems } from '$lib/news';
   import type { BoardEngine } from '$lib/board/engine.svelte';
   import type { Card } from '$lib/sentences/types';
@@ -43,7 +44,10 @@
   const said = $derived(
     focus
       ? issueSentence(focus, index, issues.length, layerOf(focus.service).name, signal.causeOf)
-      : withLocal(servicesSentence(summary, signal.causeOf), summary, signal.local.report)
+      : withMonitor(
+          withLocal(servicesSentence(summary, signal.causeOf), summary, signal.local.report),
+          signal.status.raw?.localMonitor
+        )
   );
   $effect(() => frame.set(said.field));
 
