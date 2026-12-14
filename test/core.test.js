@@ -440,7 +440,7 @@ test('radio metadata reads an ICY block and cancels the audio stream', async () 
       }),
       { headers: { 'icy-metaint': '16' } }
     );
-  const result = await radioMetadata('river', mock, null);
+  const result = await radioMetadata('river', mock, null, () => null);
   assert.equal(result.title, 'Artist — Song');
   assert.equal(cancelled, true);
 });
@@ -472,13 +472,17 @@ test('radio metadata preserves apostrophes and normalizes station-specific song 
     { title: "Guns N’ Roses — Don't Cry", artist: 'Guns N’ Roses', song: "Don't Cry" }
   );
   assert.equal(
-    parseRadioTitle("StreamTitle='Artist    -   Rock &amp; Roll';", { id: 'wocn' }).title,
+    parseRadioTitle("StreamTitle='Artist    -   Rock &amp; Roll';", { id: 'river' }).title,
     'Artist — Rock & Roll'
   );
-  // Cape Cod's X sends "Song - Artist".
+  // Cape Cod Q's and Ocean 104.7 send "Song - Artist" (checked against the live streams).
   assert.equal(
-    parseRadioTitle("StreamTitle='Santeria - Sublime';", { id: 'x1023', songFirst: true }).title,
+    parseRadioTitle("StreamTitle='Santeria - Sublime';", { id: 'wqrc', songFirst: true }).title,
     'Sublime — Santeria'
+  );
+  assert.equal(
+    parseRadioTitle("StreamTitle='Kodachrome - Paul Simon';", { id: 'wocn', songFirst: true }).title,
+    'Paul Simon — Kodachrome'
   );
 });
 test('Adobe product histories ignore dismissed events and identify active Creative Cloud products', async () => {

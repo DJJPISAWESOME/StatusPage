@@ -2,4 +2,3 @@ node_modules
 artifacts
 package-lock.json
 .claude
-server/target

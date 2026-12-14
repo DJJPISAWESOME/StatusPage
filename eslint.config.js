@@ -4,7 +4,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/**', 'artifacts/**', '.claude/**', 'server/target/**'] },
+  { ignores: ['node_modules/**', 'artifacts/**', '.claude/**'] },
   js.configs.recommended,
   {
     files: ['public/**/*.js'],

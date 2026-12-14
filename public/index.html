@@ -25,22 +25,37 @@
     <link rel="modulepreload" href="/enhancements.js" />
     <link rel="modulepreload" href="/radio-player.js" />
     <link rel="modulepreload" href="/stations.js" />
+    <link rel="modulepreload" href="/board-radio.js" />
     <link rel="modulepreload" href="/closings.js" />
     <link rel="modulepreload" href="/board-status.js" />
     <link rel="modulepreload" href="/board-services.js" />
-    <link rel="modulepreload" href="/power-map.js" />
     <link rel="modulepreload" href="/network-relevance.js" />
     <link rel="modulepreload" href="/network-report.js" />
     <link rel="modulepreload" href="/board-weather.js" />
-    <link rel="modulepreload" href="/network-board.js" />
-    <link rel="modulepreload" href="/network-channel.js" />
-    <link rel="modulepreload" href="/diagnostics.js" />
-    <link rel="modulepreload" href="/board-sound.js" />
     <link rel="modulepreload" href="/board-alerts.js" />
+    <link rel="modulepreload" href="/board-incident.js" />
+    <link rel="modulepreload" href="/board-health.js" />
+    <link rel="modulepreload" href="/board-display.js" />
+    <link rel="modulepreload" href="/board-rotation.js" />
     <link rel="modulepreload" href="/weather-icons.js" />
+    <link rel="modulepreload" href="/board-dom.js" />
+    <link rel="modulepreload" href="/board-sound.js" />
     <link rel="modulepreload" href="/news-desk.js" />
     <link rel="modulepreload" href="/dependencies.js" />
+    <link rel="modulepreload" href="/board-feeds.js" />
+    <link rel="modulepreload" href="/board-ch-services.js" />
+    <link rel="modulepreload" href="/board-outlook.js" />
+    <link rel="modulepreload" href="/board-events.js" />
+    <link rel="modulepreload" href="/board-ch-outlook.js" />
     <link rel="modulepreload" href="/ai-outlook.js" />
+    <link rel="modulepreload" href="/board-ch-weather.js" />
+    <link rel="modulepreload" href="/power-map.js" />
+    <link rel="modulepreload" href="/board-ch-power.js" />
+    <link rel="modulepreload" href="/diagnostics.js" />
+    <link rel="modulepreload" href="/network-board.js" />
+    <link rel="modulepreload" href="/network-channel.js" />
+    <link rel="modulepreload" href="/board-ch-network.js" />
+    <link rel="modulepreload" href="/board-ch-news.js" />
     <link rel="modulepreload" href="/tv.js" />
     <link rel="modulepreload" href="/dashboard-extras.js" />
     <link rel="modulepreload" href="/easter-train.js" />
@@ -363,6 +378,10 @@
         </main>
         <div class="radio-bar" aria-label="Radio player">
           <div class="radio-art" aria-hidden="true">r<span>92.5</span></div>
+          <div class="radio-now" aria-hidden="true">
+            <img id="radio-cover" alt="" width="72" height="72" hidden />
+            <div><strong id="radio-song"></strong><span id="radio-artist"></span></div>
+          </div>
           <div class="radio-info">
             <label for="station" class="tiny-label">SOUNDTRACK YOUR DAY</label
             ><select id="station" aria-label="Radio station"></select
@@ -392,9 +411,9 @@
           <img class="tv-brand-mark" src="/icon.svg" alt="" width="46" height="46" /><strong>Signal</strong>
         </div>
         <div class="tv-program" aria-label="Channel lineup">
-          <span data-tv-channel="services">Services</span><span data-tv-channel="weather">Weather</span
-          ><span data-tv-channel="power">Power</span><span data-tv-channel="network">Network</span
-          ><span data-tv-channel="news">News</span>
+          <span data-tv-channel="services">Services</span><span data-tv-channel="outlook">Outlook</span
+          ><span data-tv-channel="weather">Weather</span><span data-tv-channel="power">Power</span
+          ><span data-tv-channel="network">Network</span><span data-tv-channel="news">News</span>
         </div>
         <div class="tv-top-summary" aria-label="At a glance">
           <span id="tv-overview"></span><span id="tv-local-weather"></span>
@@ -412,7 +431,17 @@
           ><button id="tv-skip" class="outline-button" type="button">Next channel ↗</button
           ><button id="tv-exit" class="outline-button" type="button">Exit board ×</button>
         </div>
+        <div class="tv-rail" aria-hidden="true"><i id="tv-rail"></i></div>
       </header>
+      <div id="tv-incident" class="tv-incident" role="alert" hidden>
+        <span class="tv-incident-icon" aria-hidden="true">!</span>
+        <div><strong class="tv-incident-title"></strong><span class="tv-incident-where"></span></div>
+        <button id="tv-incident-resume" class="outline-button" type="button">
+          Resume rotation for 15 min
+        </button>
+      </div>
+      <div id="tv-stale" class="tv-stale" role="status" hidden></div>
+      <div id="tv-display" class="tv-display" role="group" aria-label="Display options"></div>
       <div id="tv-content" class="tv-content"></div>
       <div id="tv-notifications" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="tv-radio-dock">

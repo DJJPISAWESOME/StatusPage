@@ -19,7 +19,6 @@ It has two views:
 - [API](#api)
 - [Run locally](#run-locally)
 - [Deploy](#deploy)
-- [Running on a local server](#running-on-a-local-server)
 - [Configuration and secrets](#configuration-and-secrets)
 - [Working on the code](#working-on-the-code)
 - [Testing](#testing)
@@ -66,11 +65,18 @@ Press **Board** to open it. The board is designed at 1920×1080 and scales up un
 - **Header:** channel tabs with a progress bar, a status pill naming the services that need attention, Warren, RI weather, and the clock.
 - **Footer:** the radio, a news ticker and a countdown to the next channel.
 
+**Incident mode.** While any service is in an outage, or three or more are degraded, the board stops rotating, jumps to Services and shows a banner naming what is down and how long. **Resume rotation for 15 min** snoozes it; a further outage ends the snooze early.
+
+**Looking after itself.** A bar appears when the status data is more than 10 minutes old, and the page reloads itself (at most every 30 minutes) after 25 minutes without fresh data. After a sleep or a frozen timer, every feed refreshes. The layout drifts a few pixels every five minutes against burn-in, and the screen dims between 10 PM and 6 AM unless an incident is open.
+
+**Display options.** The control bar's **Large text**, **High contrast** and **Colorblind-safe** buttons are saved in the browser, or forced with `?display=large,contrast,colorblind`. The colorblind palette uses blue, yellow, orange and magenta; status icons differ in shape as well.
+
 Channels rotate every three minutes. Select a channel name to jump to it. **Next channel**, **Exit board**, **Sound alerts**, **Test alert**, **Test power** and **Test breaking** sit in a control bar that fades out when the mouse is idle. Reduced-motion settings turn off the animations.
 
 | Channel      | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Services** | A verdict ("1 outage and 2 degraded services") above two views. **Layer stack:** the 34 services as chips in four layers, from Classroom apps down through Identity, devices & productivity and Cloud infrastructure to Network & DNS; each chip has a 7-day history bar, and a layer with a problem lights up with a one-line summary. **Spotlight:** one issue at a time with the provider's latest update quoted, its layer, how long it has been open, its stage, what it affects and when it was updated, a possible cause when its cloud is in trouble, plus a queue of the other issues. Below: coming maintenance, failed checks, problems resolved this week and notices outside the US.                                                                                                               |
+| **Outlook**  | Two pages. **Reliability this week:** every service as seven day cells (oldest first, each the worst state that lasted five minutes or more) and its share of confirmed time that was operational, least reliable first, from `/api/history?days=7&daily=1`. **Coming up:** scheduled maintenance, the next Patch Tuesday and your own dates (`BOARD_EVENTS` in `public/board-events.js`) for the next three weeks.                                                                                                                                                                                                                                                                                                                                                                                             |
 | **Weather**  | Five pages for Warren, RI. **Local conditions:** nine readings, the rest of today and tomorrow, daylight and air quality. **Hour by hour.** **AI model outlook:** what the AI models say in plain words, then up to 15 days from ECMWF AIFS and NOAA AIGFS: each model's daily high and low as lines, its rain and snow as bars, and a dot a day for whether they agree. **The week ahead:** 7 days plus a "Watch for" panel. **Alerts & sky:** NWS alerts beside air quality, fine particles, UV, gusts, sunrise, sunset, daylight and rain today.                                                                                                                                                                                                                                                             |
 | **Power**    | Appears only while Rhode Island Energy reports outages in Warren or Bristol. It shows the official affected-customer count by town and the utility's outage map. A town total is not proof that a particular address has lost power.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Network**  | **At a glance:** one verdict, then three columns: this display (latency, loss, reachability, DNS over HTTPS, Cloudflare edge), our networks (AS25710, AS32145, AS402280) and upstreams and the region. It never says healthy while any source is still unknown. **The path:** this display → our network → upstreams in BGP (with each one's share of collector paths) → Cloudflare edge → the internet. **Routing timeline:** seven days of Cloudflare Radar outages, route leaks and possible hijacks as lanes for each network, our upstreams and North America, with the reports beneath. **Launch control:** a checklist for AS402280 that ticks itself from RIPE RIS data; it leaves the rotation once the network is announced. There is no speed test. Routing detections do not prove customer impact. |
@@ -169,10 +175,13 @@ The stations are listed in `public/stations.js`:
 
 - 92.5 The River (the default)
 - 105.7 WROR
-- Cape Cod's X 102.3 (back with live audio since late November 2026; it sends "Song – Artist", which Signal reverses)
+- Cape Cod Q's 99.9 (WQRC, formerly Cape Cod's X; checked against the live stream, it sends "Song – Artist", which Signal reverses)
+- Ocean 104.7 (WOCN; also "Song – Artist")
 - 94HJY
 
-Ocean 104.7 (WOCN) is not listed: its stream answers only inside the station's own web player.
+Cape Cod Q's and Ocean 104.7 stream from Salt Air Broadcasting (`stream.saltairbroadcasting.com`).
+
+On the board the radio bar shows the song and artist large, with cover art when Apple's iTunes Search finds a match for both names (`stream.saltairbroadcasting.com`-style metadata plus `itunes.apple.com`, looked up by the Worker and cached with the track; the browser loads the picture from `*.mzstatic.com`). If a station stays down after its retries, the board moves to the next station and says so.
 
 The station, play state and volume are remembered in this browser. If a stream drops, it reconnects up to three times with backoff, then tries the station's fallback stream. Each new stream fades in. Now-playing text comes from the stream's metadata through `/api/radio` when the station provides it. Audio streams directly from the broadcaster.
 
@@ -234,7 +243,7 @@ If you add a feature that fetches or parses something large, make it a job (see 
 
 ## Data sources
 
-Every upstream host Signal contacts, all from the server (the Worker or the Rust server), never from the browser, except the radio streams, the map tiles and the dashboard's own connection checks:
+Every upstream host Signal contacts, all from the server (the Worker), never from the browser, except the radio streams, the map tiles and the dashboard's own connection checks:
 
 | Host                                                                                                           | Why                                                                                                                                    |
 | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -250,7 +259,8 @@ Every upstream host Signal contacts, all from the server (the Worker or the Rust
 | `outagemap.rienergy.com`                                                                                       | Rhode Island Energy outages in Warren and Bristol                                                                                      |
 | `www.ribroadcasters.com`                                                                                       | School closings and delays                                                                                                             |
 | `stat.ripe.net`                                                                                                | Network watch, BGP upstreams, routing security                                                                                         |
-| Radio metadata hosts (`[radio]` in the config, `public/stations.js`)                                           | Now-playing text                                                                                                                       |
+| `itunes.apple.com`                                                                                             | Optional cover art for the radio's now-playing track (song and artist only)                                                            |
+| Radio metadata hosts (`public/stations.js`; `stream.saltairbroadcasting.com` for Cape Cod Q's and Ocean 104.7) | Now-playing text                                                                                                                       |
 
 No longer contacted: `feeds.megaphone.fm` (ABC newscast), `marine-api.open-meteo.com`, `api.tidesandcurrents.noaa.gov`, `kubra.io` (National Grid MA/NY), `www.rienergy.com`, `i-ready.status.io` (now its status.io API), `www.cisa.gov/cybersecurity-advisories` (now 403), `feeds.npr.org`, `www.pbs.org`, `rhodeislandcurrent.com`, `www.theverge.com`, `feeds.arstechnica.com`, `techcrunch.com`, `api.theregister.com`, `www.edsurge.com` and `chromereleases.googleblog.com` (now via feedburner).
 
@@ -308,91 +318,6 @@ Both projects are required, because Pages cannot host a Durable Object or a Cron
 
 Worker preview builds get isolated Durable Object storage and their own rate-limit namespace, and do not run the production Cron.
 
-To move off Cloudflare, see [Running on a local server](#running-on-a-local-server).
-
-## Running on a local server
-
-`server/` is a standalone Rust server (`signal-server`) that replaces the Worker, the Durable Objects and Pages with one process and no Cloudflare dependency. It serves `public/` unchanged, with the same API paths, parameters, status codes and JSON shapes.
-
-- **One process:** the API, `/api/live` WebSockets, the 5-minute status collection (aligned to the clock, like the cron), the webhook re-check queue and the static files.
-- **One cache:** an in-process cache with the same time-to-live values as the Worker, and one shared fetch for simultaneous requests. It replaces the Cache API and the Jobs object.
-- **SQLite:** history and the latest snapshot are kept in `signal.sqlite3` in the data directory, so a restart resumes where it left off.
-- **Code layout:** `server/src/` has a module per domain: `providers/` (catalog and status-page parsers), `news`, `weather`, `power`, `closings`, `radio`, `network/` (RIPE, BGP, Radar, report, routing security), `hub/` (collection and live updates), `history`, `jobs` and `cache`, `http/` (outbound client and request security), `config`, `routes` and `statics`. Each data source is a `Job` in `server/src/jobs.rs`, so a new source is a module plus a `Job`.
-
-### Build
-
-Install Rust (stable, edition 2024; `rustup` is the easiest way), then:
-
-```bash
-cd server
-cargo build --release
-```
-
-The binary is `server/target/release/signal-server`.
-
-### Configure
-
-Copy `server/signal.example.toml` to `server/signal.toml` and edit it. Every setting is optional and documented in the example:
-
-- `[server]`: listen address, `public_dir`, `data_dir`, `public_origin`, whether to trust reverse-proxy headers, the per-address rate limit and live-connection caps.
-- `[location]`: the place `/api/location` answers with (Cloudflare used each visitor's IP address).
-- `[status]`: refresh period, webhook-mode services, fetch concurrency.
-- `[network]`: watched networks (AS402280's launch entry included), the edge label and the site's public address.
-- `[radio]`: stations and the hosts their streams may redirect to. Keep them in step with `public/stations.js`.
-- `[kev]`: the district's software stack for CISA KEV (`stack`, as `Vendor` or `Vendor:product`).
-- `[http]`: User-Agent and an optional extra CA bundle. `HTTPS_PROXY` and `NO_PROXY` are honored.
-
-Secrets are read only from the environment, never from the file: `WEBHOOK_SECRETS`, `STATUSPAGE_TOKENS`, `RADAR_API_TOKEN` (optional), `M365_TENANT_ID`, `M365_CLIENT_ID` and `M365_CLIENT_SECRET` (optional) and `OPEN_METEO_API_KEY` (only for commercial use). Their formats are the same as for the Worker.
-
-### Run
-
-```bash
-cd server
-WEBHOOK_SECRETS='{"cloudflare":"…"}' ./target/release/signal-server --config signal.toml
-```
-
-Then open `http://127.0.0.1:8787`. Without `--config`, `signal.toml` in the working directory is used if it exists, and the defaults otherwise. `RUST_LOG=debug` gives more detail.
-
-For a permanent install, `server/deploy/signal.service` is a hardened systemd unit. Its header lists the install steps: a `signal` system user, the binary in `/usr/local/bin`, the config in `/etc/signal/signal.toml`, secrets in `/etc/signal/signal.env` (mode 0600) and the database in `/var/lib/signal`.
-
-### Reverse proxy and TLS
-
-The server speaks plain HTTP and should listen on `127.0.0.1`. Put a TLS-terminating reverse proxy (Caddy, nginx) in front of it and:
-
-- set `public_origin` to the address browsers use, for example `https://signal.example.org`, so same-origin checks and WebSockets match;
-- set `trust_proxy_headers = true` so rate limits and connection caps apply per visitor (from `X-Forwarded-For`), not to the proxy;
-- forward WebSocket upgrades for `/api/live`;
-- optionally pass `X-Forwarded-HTTP-Version` and `X-Forwarded-TLS-Version` (for nginx, `$server_protocol` and `$ssl_protocol`) to fill in the Connection panel.
-
-Caddy does all of this with `reverse_proxy 127.0.0.1:8787` plus `header_up` lines for the two optional headers.
-
-### Backups
-
-All state is in `signal.sqlite3` (WAL mode) in the data directory. Back it up while the server runs with `sqlite3 /var/lib/signal/signal.sqlite3 ".backup /backups/signal-$(date +%F).sqlite3"`, or stop the service and copy the file together with any `-wal` and `-shm` files. Losing it loses only history; the dashboard refills within one refresh.
-
-### Differences from the Cloudflare deployment
-
-- **Visitor location:** `/api/location` answers with the configured `[location]`, with `source: "configured"`, instead of each visitor's IP location.
-- **Connection panel (`/api/network`):** there is no Cloudflare edge, so `colo` is the optional `edge_label` (otherwise null) and `region` is null. ASN, organization and country come from RIPEstat for the visitor's /24 or /48 block. Browsers on the local network have private addresses, so the site's public address stands in (from `public_address`, or RIPEstat's `whats-my-ip`, cached an hour). `protocol` is the HTTP version of the connection to this server, and `tls` is filled in only when a trusted reverse proxy passes it on.
-- **This display's route (`/api/network-route`):** uses the same RIPEstat lookup instead of `request.cf`. As before, only the address block is ever sent to RIPE.
-- **Cloudflare Radar** stays optional through `RADAR_API_TOKEN`. Without it, Radar feeds and cloud health report "Radar feed not configured", as before.
-- **Caching:** one in-memory cache per server instead of one per Cloudflare location. It is empty after a restart. The status snapshot and history are persisted.
-- **Collection:** no free-plan subrequest budget, so a round never skips retries for budget reasons. Concurrency (default 4) and the single retry of transient failures are kept.
-- **Rate limit:** a fixed 60-second window per address (`rate_limit_per_minute`, default 60), counted in this process.
-- **Static files:** headers from `public/_headers` are applied to every static response, and files starting with `_` or `.` are not served. Responses carry `Cache-Control: public, max-age=0, must-revalidate`. `/version.json` is computed by the server from `public/` and the server's own sources, recomputed at most every 10 seconds, so `npm run build` is not needed for update checks.
-- **Radio stations** are read from the config file, not from `public/stations.js`.
-
-### Checks
-
-```bash
-cd server
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-```
-
-The tests cover every parser with fixtures and start the router in-process against a mocked upstream server. They never use the network. CI runs them in the `rust` job.
-
 ## Configuration and secrets
 
 | Name                                   | Type   | Purpose                                                                                                                                                  |
@@ -415,7 +340,7 @@ Without credentials, Microsoft 365 shows Microsoft's public enterprise status po
 1. In the Microsoft Entra admin center, go to **App registrations > New registration**. Name it "Signal service health", single tenant, no redirect URI.
 2. Under **API permissions**, add **Microsoft Graph > Application permissions > ServiceHealth.Read.All**, then **Grant admin consent**. Nothing else is needed; the app cannot read mail, files or users.
 3. Under **Certificates & secrets**, create a client secret and note its expiry (renew it before then).
-4. Store the three values as secrets: `npx wrangler secret put M365_TENANT_ID` (the Directory ID), `M365_CLIENT_ID` (the Application ID) and `M365_CLIENT_SECRET`. For the Rust server, put them in the environment (`/etc/signal/signal.env`).
+4. Store the three values as secrets: `npx wrangler secret put M365_TENANT_ID` (the Directory ID), `M365_CLIENT_ID` (the Application ID) and `M365_CLIENT_SECRET`.
 
 Signal then gets a token with the client-credentials flow and reads `GET https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/healthOverviews?$expand=issues` every 5 minutes: two requests per check. Open incidents set the state; advisories are notices. The service dialog says "Coverage: tenant" or "Coverage: public". Never commit these values.
 
@@ -469,6 +394,7 @@ SIGNAL_START_PREVIEW=1 BROWSER=chromium npm run test:ui
 
 ```bash
 SIGNAL_START_PREVIEW=1 npm run test:status-ui
+npm run test:visual
 ```
 
 What each command covers:
@@ -478,9 +404,10 @@ What each command covers:
 - **test:runtime:** real workerd and SQLite with failing upstreams, WebSockets and webhook replay across a restart.
 - **test:ui:** Playwright flows for the dashboard and every board channel and page, with axe WCAG checks. Run it with `BROWSER=firefox` or `BROWSER=webkit` to test the other engines after installing them with `npx playwright install --with-deps firefox webkit`.
 - **test:status-ui:** stale and delayed snapshots are rejected.
+- **test:visual:** screenshot regression tests. Ten Board scenes (every channel at 1920×1080, Services also at 1366×768, 4K and phone width, plus an all-clear Services) are rendered with fixed data at a frozen time and compared with the images in `test/visual/`. Text is drawn with a bundled Inter, and both images are blurred slightly before comparing, so a machine's anti-aliasing does not count but moved, resized or recoloured elements do. A scene fails when more than 1% of its pixels differ (`VISUAL_MAX_DIFF` changes the limit; `VISUAL_BLUR` and `VISUAL_TOLERANCE` tune the blur and the colour tolerance). Failures write `<scene>.actual.png` and `<scene>.diff.png` to `artifacts/visual/`, which CI uploads. After an intended design change, run `UPDATE=1 npm run test:visual`, look at the new images, and commit them. Chromium only. If CI still disagrees with images made elsewhere, take the `actual` images from the CI artifact.
 - **test:live** (`npm run test:live`): probes the real providers and writes `artifacts/live-check.json`. It exits nonzero when a source is down.
 
-CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backend checks, the Rust server's checks, and the browser suite on Chromium, Firefox and WebKit.
+CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backend checks, and the browser suite on Chromium, Firefox and WebKit.
 
 ## Source map
 
@@ -507,7 +434,6 @@ CI (`.github/workflows/quality.yml`) runs the lint and format checks, the backen
 | `public/diagnostics.js`, `network-*.js`, `power-map.js`           | Network diagnostics, network-watch pages, power map                                              |
 | `public/radio-player.js`, `radio-control.js`, `stations.js`       | Stream recovery, volume and ducking, stations                                                    |
 | `public/_headers`                                                 | CSP and security headers                                                                         |
-| `server/`                                                         | Standalone Rust server for running on a local server (see above)                                 |
 | `test/`, `scripts/`                                               | Unit tests, fixtures, preview server, runtime/browser/live checks                                |
 | `eslint.config.js`, `.prettierrc.json`                            | Lint rules and code formatting                                                                   |
 | `docs/WEBHOOKS.md`, `docs/network-relevance.md`                   | Webhook setup; which network reports the Board shows and why                                     |

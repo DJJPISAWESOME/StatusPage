@@ -4,6 +4,7 @@ import { hotSwap } from './hot-swap.js';
 import { initEnhancements } from './enhancements.js';
 import { RadioRecovery } from './radio-player.js';
 import { STATIONS } from './stations.js';
+import { failoverStation } from './board-radio.js';
 import { initTV } from './tv.js';
 import { initDashboardExtras } from './dashboard-extras.js';
 import { installTrain } from './easter-train.js';
@@ -902,11 +903,31 @@ function selectedStation() {
   return STATIONS.find(s => s.id === $('station').value) || STATIONS[0];
 }
 let metadataFor = null;
+// The board's radio bar shows the song and artist large, with the cover when the Worker found one.
+function showTrack(station, d) {
+  const bar = document.querySelector('.radio-bar'),
+    song = $('radio-song'),
+    artist = $('radio-artist'),
+    cover = $('radio-cover');
+  if (!song) return;
+  const known = !!d?.available;
+  bar.dataset.track = String(known);
+  song.textContent = known ? d.song || d.title : station.name;
+  artist.textContent = known ? d.artist || station.name : `${station.frequency} FM · live`;
+  if (known && d.artwork && /^https:\/\/[^/]+\.mzstatic\.com\//.test(d.artwork)) {
+    if (cover.src !== d.artwork) cover.src = d.artwork;
+    cover.hidden = false;
+  } else {
+    cover.hidden = true;
+    cover.removeAttribute('src');
+  }
+}
 function setStation() {
   const s = selectedStation();
   store.set('station', s.id);
   $('station-site').href = s.site;
   $('station-site').textContent = 'Station ↗';
+  showTrack(s, null);
   document
     .querySelector('.radio-art')
     .replaceChildren(document.createTextNode(s.id === 'river' ? 'r' : '♫'), el('span', '', s.frequency));
@@ -926,8 +947,34 @@ const recovery = new RadioRecovery(
     document.querySelector('.radio-bar').dataset.playing = String(recovery.active);
     paintPlay();
   },
-  { onConnecting: () => radioOut.connecting(), onPlaying: () => radioOut.playing(), signal: lifetime }
+  {
+    onConnecting: () => radioOut.connecting(),
+    onPlaying: () => {
+      radioOut.playing();
+      // Once a station holds for half a minute, an earlier failure no longer counts against the others.
+      clearTimeout(failoverReset);
+      failoverReset = setTimeout(() => (failedStations = []), 30000);
+    },
+    onGiveUp: failover,
+    signal: lifetime
+  }
 );
+// On the board nobody is there to press play again: when a station stays down after its own retries and
+// fallback stream, move to the next station and say so, instead of leaving the room silent.
+let failedStations = [],
+  failoverReset;
+function failover() {
+  if (!document.body.classList.contains('board-mode')) return;
+  const from = selectedStation();
+  failedStations.push(from.id);
+  const to = failoverStation(STATIONS, from.id, failedStations);
+  if (!to) return;
+  $('station').value = to.id;
+  setStation();
+  recovery.start(to);
+  paintPlay();
+  $('radio-state').textContent = `${from.name} is unavailable · switched to ${to.name}`;
+}
 $('radio-play').addEventListener('click', () => {
   if (recovery.active) {
     recovery.stop();
@@ -960,10 +1007,12 @@ async function nowPlaying() {
       $('radio-state').textContent = d.available
         ? d.title
         : `${station.name} · Live radio · track info unavailable`;
+      showTrack(station, d);
     }
   } catch {
     if (playingStation()?.id === id && !audio.paused) {
       $('radio-state').textContent = `${station.name} · Live radio · track info unavailable`;
+      showTrack(station, null);
     }
   } finally {
     if (metadataFor === id) metadataFor = null;

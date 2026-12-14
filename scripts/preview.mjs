@@ -48,6 +48,23 @@ createServer(async (req, res) => {
       since: now - days * 86400000,
       until: now,
       nextCursor: null,
+      // Seven day buckets for the Outlook channel: a clean week, except for one service with a bad day.
+      ...(url.searchParams.get('daily') === '1'
+        ? {
+            daily: Object.fromEntries(
+              fixtureStatus().services.map(({ id }) => [
+                id,
+                Array.from({ length: 7 }, (_, day) =>
+                  id === 'openai' && day === 5
+                    ? { operational: 72000000, degraded: 14400000 }
+                    : id === 'clever' && day === 2
+                      ? { operational: 80000000, outage: 6400000 }
+                      : { operational: 86400000 }
+                )
+              ])
+            )
+          }
+        : {}),
       retentionDays: 30
     };
   } else if (url.pathname === '/api/network-watch') data = fixtureNetworkWatch();

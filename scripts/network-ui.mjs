@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { fixtureNetworkWatch } from '../test/fixtures.mjs';
+import { fixtureNetworkWatch, fixtureStatus } from '../test/fixtures.mjs';
 import { stubExternalProbes } from './stub-network.mjs';
 export async function verifyNetworkStates(browser) {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, colorScheme: 'dark' });
@@ -45,6 +45,14 @@ export async function verifyNetworkStates(browser) {
     );
   });
   await context.route('**/api/asn-names?**', route => route.fulfill({ json: { names: empty.names } }));
+  // A calm status feed: an outage would put the board in incident mode, which stops the channel rotation these checks time.
+  const calm = fixtureStatus();
+  calm.demo = false;
+  for (const service of calm.services) {
+    service.staleAfterMs = 24 * 60 * 60 * 1000;
+    if (service.status === 'outage') service.status = 'operational';
+  }
+  await context.route('**/api/status', route => route.fulfill({ json: calm }));
   // No closings here: their pop-up would cover the channel buttons these checks click.
   await context.route('**/api/closings', route =>
     route.fulfill({ json: { available: true, count: 0, home: [], entries: [] } })
@@ -59,6 +67,10 @@ export async function verifyNetworkStates(browser) {
   async function open() {
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
+    // The controlled clock jumps ahead, which the board's watchdog would answer by reloading; a recent reload quiets it.
+    await page.addInitScript(() =>
+      sessionStorage.setItem('signal:board-watchdog-reload', String(Date.now() + 24 * 3600 * 1000))
+    );
     await page.clock.install();
     await page.goto('http://127.0.0.1:4173');
     await page.waitForSelector('.service-card');
@@ -187,16 +199,30 @@ export async function verifyNetworkStates(browser) {
       .count(),
     0
   );
-  // One complete unattended twelve-minute rotation, including Power and all four network pages.
+  // One complete unattended rotation, including Power and all four network pages. A channel stays up for its
+  // pages x the page time, which the board publishes on each channel's timeline.
   await activate(page, page.getByRole('button', { name: 'Show services channel', exact: true }));
   await page.clock.runFor(100);
   const weatherPositions = new Set(),
     networkPositions = new Set(),
-    cycle = ['services', 'weather', 'power', 'network', 'news'];
-  for (let step = 1; step <= 16; step++) {
-    await page.clock.fastForward(45000);
-    const scene = cycle[Math.floor(step / 4) % 5];
-    assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), scene);
+    spans = await page.evaluate(() =>
+      ['services', 'outlook', 'weather', 'power', 'network', 'news'].map(id => [
+        id,
+        Number(document.querySelector(`[data-tv-channel=${id}] .tv-channel-progress`).dataset.duration) / 1000
+      ])
+    ),
+    total = spans.reduce((sum, [, length]) => sum + length, 0);
+  await page.clock.runFor(22000); // check mid-page, away from the moments a channel changes
+  for (let step = 1; step * 45 + 22 < total; step++) {
+    await page.clock.runFor(45000);
+    let seconds = step * 45 + 22,
+      scene = spans[0][0];
+    for (const [id, length] of spans) {
+      scene = id;
+      if (seconds < length) break;
+      seconds -= length;
+    }
+    assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), scene, `step ${step}`);
     if (scene === 'weather')
       weatherPositions.add(await page.locator('#tv-board').getAttribute('data-weather-page'));
     if (scene === 'network')
