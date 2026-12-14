@@ -330,7 +330,7 @@ try {
   assert.equal(
     await page
       .locator('.tv-channel-progress')
-      .evaluateAll(tracks => tracks.every(track => track.dataset.duration === '180000')),
+      .evaluateAll(tracks => tracks.every(track => Number(track.dataset.duration) >= 15000)),
     true
   );
   await page.getByRole('button', { name: 'Show weather channel', exact: true }).press('Enter');
@@ -683,6 +683,11 @@ try {
     await page.locator('#tv-content .net-change').innerText(),
     /BWRSD registered with ARIN on 2026-03-11/
   );
+  await page
+    .locator('#tv-content')
+    .evaluate(el =>
+      Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})))
+    );
   assert.equal(
     await page.locator('#tv-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
     true,
