@@ -20,7 +20,7 @@ export const STATIONS = [
   {
     id: 'wqrc',
     name: "Cape Cod Q's",
-    frequency: '102.3',
+    frequency: '99.9',
     stream: 'https://stream.saltairbroadcasting.com/WQRC',
     songFirst: true,
     site: 'https://capecodsq.com/'
@@ -30,6 +30,7 @@ export const STATIONS = [
     name: 'Ocean 104.7',
     frequency: '104.7',
     stream: 'https://stream.saltairbroadcasting.com/WOCN',
+    songFirst: true,
     site: 'https://www.ocean1047.com/'
   },
   {
