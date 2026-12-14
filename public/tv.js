@@ -258,6 +258,7 @@ export function initTV({ api, setAudioDuck }) {
       pill = $('tv-overview');
     const issueNames = view.issues.map(x => x.service.name);
     pill.dataset.tone = !list.length ? 'unknown' : view.verdict.tone;
+    screen.dataset.tone = pill.dataset.tone;
     pill.textContent = !list.length
       ? 'Services · connecting'
       : issueNames.length
@@ -474,6 +475,8 @@ export function initTV({ api, setAudioDuck }) {
   }
   function updateProgress() {
     const view = rotation.view();
+    $('tv-rail').style.transform =
+      `scaleX(${Math.min(1, view.elapsedMs / Math.max(1, view.pages * view.pageMs))})`;
     document.querySelectorAll('[data-tv-channel]').forEach(holder => {
       const id = holder.dataset.tvChannel,
         channel = byId(id),
