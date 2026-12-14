@@ -227,10 +227,16 @@ impl Default for RadioConfig {
                     song_first: false,
                 },
                 Station {
-                    id: "x1023".into(),
-                    stream: "https://stream.x1023.fm/HD1".into(),
+                    id: "wqrc".into(),
+                    stream: "https://stream.saltairbroadcasting.com/WQRC".into(),
                     metadata_stream: None,
                     song_first: true,
+                },
+                Station {
+                    id: "wocn".into(),
+                    stream: "https://stream.saltairbroadcasting.com/WOCN".into(),
+                    metadata_stream: None,
+                    song_first: false,
                 },
                 Station {
                     id: "hjy".into(),

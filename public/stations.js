@@ -15,15 +15,22 @@ export const STATIONS = [
     stream: 'https://playerservices.streamtheworld.com/api/livestream-redirect/WRORFM.mp3',
     site: 'https://wror.com/'
   },
-  // Cape Cod's X came back with live audio in late November 2026 (its stream was silent for a time
-  // during the Salt Air Broadcasting purchase). Ocean 104.7 still plays only in its own web player.
+  // Cape Cod's X is now Cape Cod Q's (WQRC) and Ocean 104.7 (WOCN) streams too; both are
+  // Salt Air Broadcasting streams.
   {
-    id: 'x1023',
-    name: "Cape Cod's X",
+    id: 'wqrc',
+    name: "Cape Cod Q's",
     frequency: '102.3',
-    stream: 'https://stream.x1023.fm/HD1',
+    stream: 'https://stream.saltairbroadcasting.com/WQRC',
     songFirst: true,
-    site: 'https://www.x1023.fm/'
+    site: 'https://capecodsq.com/'
+  },
+  {
+    id: 'wocn',
+    name: 'Ocean 104.7',
+    frequency: '104.7',
+    stream: 'https://stream.saltairbroadcasting.com/WOCN',
+    site: 'https://www.ocean1047.com/'
   },
   {
     id: 'hjy',

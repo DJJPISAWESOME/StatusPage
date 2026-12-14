@@ -244,7 +244,7 @@ mod tests {
             "Song"
         );
         assert_eq!(parse_radio_title("StreamTitle='';"), None);
-        // Cape Cod's X sends "Song - Artist".
+        // Cape Cod Q's sends "Song - Artist".
         assert_eq!(
             parse_radio_title("StreamTitle='Santeria - Sublime';")
                 .map(Track::song_first)

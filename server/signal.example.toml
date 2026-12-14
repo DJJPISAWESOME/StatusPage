@@ -83,10 +83,14 @@ id = "wror"
 stream = "https://playerservices.streamtheworld.com/api/livestream-redirect/WRORFM.mp3"
 
 [[radio.stations]]
-id = "x1023"
-stream = "https://stream.x1023.fm/HD1"
+id = "wqrc"
+stream = "https://stream.saltairbroadcasting.com/WQRC"
 # Sends now-playing as "Song - Artist".
 song_first = true
+
+[[radio.stations]]
+id = "wocn"
+stream = "https://stream.saltairbroadcasting.com/WOCN"
 
 [[radio.stations]]
 id = "hjy"
