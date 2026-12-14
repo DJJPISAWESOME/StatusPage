@@ -2,8 +2,8 @@
 // compared with the baseline in test/visual/, and fails when too many pixels differ.
 //   npm run test:visual            compare with the baselines
 //   UPDATE=1 npm run test:visual   write new baselines (review the images before committing them)
-// VISUAL_MAX_DIFF is the share of pixels allowed to differ (default 0.01), to absorb font differences
-// between machines. Failures leave <scene>.actual.png and <scene>.diff.png in artifacts/visual/.
+// VISUAL_MAX_DIFF is the share of pixels allowed to differ (default 0.01) after both images are blurred, to absorb
+// anti-aliasing differences between machines. Failures leave <scene>.actual.png and <scene>.diff.png in artifacts/visual/.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -15,6 +15,10 @@ const FIXED = Date.parse('2026-03-12T15:00:00Z'); // Thursday 11:00 in Warren, R
 const port = process.env.VISUAL_PORT || '4175';
 const maxDiff = Number(process.env.VISUAL_MAX_DIFF || 0.01);
 const update = Boolean(process.env.UPDATE);
+// Both images are blurred a little before the comparison and small colour changes are ignored, so differences in
+// how a machine anti-aliases text do not count, while moved, resized or recoloured elements still do.
+const blurPx = Number(process.env.VISUAL_BLUR || 2);
+const tolerance = Number(process.env.VISUAL_TOLERANCE || 28);
 const baselines = new URL('../test/visual/', import.meta.url);
 const outputs = new URL('../artifacts/visual/', import.meta.url);
 
@@ -72,7 +76,12 @@ try {
   browser = await chromium.launch({
     headless: true,
     executablePath: process.env.CHROME_PATH || undefined,
-    args: ['--mute-audio', '--font-render-hinting=none', ...(process.env.CHROME_PATH ? ['--no-sandbox'] : [])]
+    args: [
+      '--mute-audio',
+      '--font-render-hinting=none',
+      ...(process.env.VISUAL_EXTRA_ARGS?.split(' ') ?? []),
+      ...(process.env.CHROME_PATH ? ['--no-sandbox'] : [])
+    ]
   });
   await mkdir(baselines, { recursive: true });
   await mkdir(outputs, { recursive: true });
@@ -88,7 +97,7 @@ try {
       return;
     }
     const result = await judge.evaluate(
-      async ([a, b]) => {
+      async ([a, b, blur, tolerance]) => {
         const load = src =>
           new Promise((resolve, reject) => {
             const image = new Image();
@@ -104,6 +113,7 @@ try {
           canvas.width = image.width;
           canvas.height = image.height;
           const context = canvas.getContext('2d', { willReadFrequently: true });
+          context.filter = `blur(${blur}px)`;
           context.drawImage(image, 0, 0);
           return context.getImageData(0, 0, image.width, image.height);
         };
@@ -117,7 +127,7 @@ try {
             Math.abs(x.data[i + 1] - y.data[i + 1]),
             Math.abs(x.data[i + 2] - y.data[i + 2])
           );
-          const bad = delta > 24;
+          const bad = delta > tolerance;
           if (bad) differing++;
           out.data.set(
             bad ? [255, 0, 80, 255] : [y.data[i] >> 2, y.data[i + 1] >> 2, y.data[i + 2] >> 2, 255],
@@ -130,7 +140,7 @@ try {
         canvas.getContext('2d').putImageData(out, 0, 0);
         return { share: differing / (x.data.length / 4), diff: canvas.toDataURL('image/png').split(',')[1] };
       },
-      [expected.toString('base64'), actual.toString('base64')]
+      [expected.toString('base64'), actual.toString('base64'), blurPx, tolerance]
     );
     if (result.sizeMismatch) {
       failures.push(
