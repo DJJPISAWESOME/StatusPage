@@ -6,6 +6,7 @@
 // between machines. Failures leave <scene>.actual.png and <scene>.diff.png in artifacts/visual/.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { stubExternalProbes } from './stub-network.mjs';
@@ -34,6 +35,23 @@ const hide = `
   #tv-clock, #tv-date, #tv-next, #tv-countdown, #tv-ticker, #tv-radio-dock .radio-bar,
   .tv-actions, #tv-display, #tv-notifications { visibility: hidden !important; }
 `;
+
+// The app asks for Inter and a handful of system fonts, which differ from machine to machine. The tests ship
+// their own Inter and use it for every family, so text is drawn identically on a laptop and on a CI runner.
+const fontFiles = [
+  [400, 'Visual Inter', 'Inter-Regular'],
+  [500, 'Visual Inter', 'Inter-Medium'],
+  [600, 'Visual Inter', 'Inter-SemiBold'],
+  [700, 'Visual Inter', 'Inter-Bold'],
+  [800, 'Visual Inter', 'Inter-ExtraBold']
+];
+const fontCss =
+  fontFiles
+    .map(
+      ([weight, family, file]) =>
+        `@font-face { font-family: '${family}'; font-weight: ${weight}; font-display: block; src: url(/__visual-fonts/${file}.woff2) format('woff2'); }`
+    )
+    .join('\n') + '\n.tv-board, .tv-board * { font-family: "Visual Inter", sans-serif !important; }';
 
 const preview = spawn(process.execPath, ['--import', './scripts/freeze-time.mjs', 'scripts/preview.mjs'], {
   env: { ...process.env, PORT: port }
@@ -138,6 +156,14 @@ try {
       reducedMotion: 'reduce'
     });
     await stubExternalProbes(context);
+    await context.route('**/__visual-fonts/*.woff2', route =>
+      route.fulfill({
+        contentType: 'font/woff2',
+        body: readFileSync(
+          new URL(`fonts/${new URL(route.request().url()).pathname.split('/').pop()}`, baselines)
+        )
+      })
+    );
     await context.clock.setFixedTime(FIXED);
     const page = await context.newPage();
     const errors = [];
@@ -158,7 +184,11 @@ try {
     await page.waitForSelector('.service-card');
     await page.locator('#board').click();
     await page.waitForSelector('#tv-content .mc-services');
-    await page.addStyleTag({ content: hide });
+    await page.addStyleTag({ content: hide + fontCss });
+    await page.evaluate(
+      weights => Promise.all(weights.map(w => document.fonts.load(`${w} 16px 'Visual Inter'`))),
+      fontFiles.map(f => f[0])
+    );
     if (!scene.incident && (await page.locator('#tv-incident-resume').isVisible()))
       await page.locator('#tv-incident-resume').click();
     if (scene.channel !== 'services')
