@@ -191,7 +191,8 @@ export class StatusHub {
           service: url.searchParams.get('service') || '',
           days: Number(url.searchParams.get('days') || 7),
           status: url.searchParams.get('status') || '',
-          before: Number(url.searchParams.get('before') || 0)
+          before: Number(url.searchParams.get('before') || 0),
+          daily: url.searchParams.get('daily') === '1'
         }) || { rows: [], totals: [] }
       );
     if (url.pathname === '/refresh') {

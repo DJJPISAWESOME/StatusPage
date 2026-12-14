@@ -45,7 +45,8 @@ export default {
         const service = url.searchParams.get('service') || '',
           days = Number(url.searchParams.get('days') || 7),
           status = url.searchParams.get('status') || '',
-          before = Number(url.searchParams.get('before') || 0);
+          before = Number(url.searchParams.get('before') || 0),
+          daily = url.searchParams.get('daily') === '1';
         if (
           (service && !SERVICES.some(s => s.id === service)) ||
           ![1, 7, 30].includes(days) ||
@@ -55,7 +56,7 @@ export default {
         )
           throw new HttpError(400, 'Invalid history filter');
         return hub(env).fetch(
-          `https://hub/history?${new URLSearchParams({ service, days, status, before })}`
+          `https://hub/history?${new URLSearchParams({ service, days, status, before, ...(daily ? { daily: '1' } : {}) })}`
         );
       }
       // Routes that fetch and parse large upstream responses run as jobs (src/jobs.js).

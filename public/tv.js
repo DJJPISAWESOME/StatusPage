@@ -44,9 +44,15 @@ import { weatherInfo, weatherIcon } from './weather-icons.js';
 import { DESK, relatedServices as storyServices, ourKev, kevLine } from './news-desk.js';
 import { possibleCause, causeText } from './dependencies.js';
 import { modelDays, outlookSummary } from './ai-outlook.js';
+import { incidentState, snoozeFor, incidentBanner } from './board-incident.js';
+import { dataFreshness, ageText, watchdogAction, pixelShift, afterHours } from './board-health.js';
+import { DISPLAY_OPTIONS, readDisplay, toggleDisplay, displayClasses } from './board-display.js';
+import { reliabilityRows, reliabilitySummary, uptimeText, agenda } from './board-outlook.js';
+import { BOARD_EVENTS } from './board-events.js';
 const $ = id => document.getElementById(id);
 const SCENES = [
   { id: 'services', ms: 3 * 60_000 },
+  { id: 'outlook', ms: 3 * 60_000 },
   { id: 'weather', ms: 3 * 60_000 },
   { id: 'power', ms: 3 * 60_000 },
   { id: 'network', ms: 3 * 60_000 },
@@ -315,18 +321,21 @@ export function initTV({ api, setAudioDuck }) {
   }
   // 7-day history per service for the reliability bars. Missing history is shown as no data, never as uptime.
   let week = null,
+    daily = null,
     weekVersion = 0,
     weekRefresh;
   async function refreshWeek() {
     if (!active) return;
     const version = ++weekVersion;
     try {
-      const data = await api('/api/history?days=7');
+      const data = await api('/api/history?days=7&daily=1');
       if (!active || version !== weekVersion) return;
       const totals = {};
       for (const row of data.totals || []) (totals[row.service_id] ||= {})[row.status] = row.duration_ms;
       week = totals;
+      daily = data.daily || null;
       if (sceneId === 'services') services();
+      else if (sceneId === 'outlook') outlook();
     } catch {}
   }
   const WEEK_STATES = ['operational', 'degraded', 'outage', 'maintenance', 'unknown'];
@@ -654,6 +663,137 @@ export function initTV({ api, setAudioDuck }) {
       if (!active || spot.scrollHeight <= spot.clientHeight + 1) break;
       spot.classList.add(step);
     }
+  }
+
+  // Outlook: how reliable each service has been this week, and what is coming up.
+  let outlookPage = 0,
+    outlookDeadline = 0;
+  const DAY_LABELS = {
+    operational: 'operational',
+    degraded: 'degraded',
+    outage: 'outage',
+    maintenance: 'maintenance',
+    unknown: 'unconfirmed',
+    none: 'no data'
+  };
+  function outlook() {
+    delete screen.dataset.conditions;
+    title(
+      outlookPages[outlookPage],
+      outlookPage === 0
+        ? 'Last 7 days, oldest day first · least reliable at the top'
+        : 'Maintenance, Patch Tuesday and your own dates'
+    );
+    (outlookPage === 0 ? reliabilityPage : aheadPage)();
+  }
+  function reliabilityPage() {
+    const list = snapshot?.services || [];
+    if (!daily) {
+      content.append(
+        node(
+          'p',
+          'tv-muted',
+          week === null ? 'Loading the 7-day history…' : 'Daily history is not available right now.'
+        )
+      );
+      return;
+    }
+    const rows = reliabilityRows(list, daily),
+      stats = reliabilitySummary(rows);
+    const lead = node('p', 'tv-outlook-lead');
+    lead.textContent = stats.known
+      ? `${stats.perfect} of ${stats.known} services had a clean week${stats.lostMs ? ` · ${duration(stats.lostMs)} of outages and degradation in all` : ''}`
+      : 'No history has been recorded yet.';
+    const days = Array.from({ length: 7 }, (_, i) =>
+      new Date(Date.now() - (6 - i) * 86400000).toLocaleDateString([], {
+        weekday: 'narrow',
+        timeZone: WARREN.timezone
+      })
+    );
+    const grid = node('div', 'tv-outlook-grid');
+    grid.setAttribute('role', 'table');
+    grid.setAttribute('aria-label', 'Reliability by service for the last seven days');
+    const half = Math.ceil(Math.min(rows.length, 34) / 2);
+    for (const part of [rows.slice(0, half), rows.slice(half)]) {
+      const column = node('div', 'tv-outlook-column');
+      const head = node('div', 'tv-outlook-row tv-outlook-head');
+      head.setAttribute('role', 'row');
+      const strip = node('span', 'tv-outlook-days');
+      for (const label of days) strip.append(node('i', '', label));
+      head.append(node('span', '', 'Service'), strip, node('span', 'tv-outlook-uptime', 'Up'));
+      column.append(head);
+      for (const row of part) {
+        const line = node('div', `tv-outlook-row${row.badDays ? ' tv-outlook-bad' : ''}`);
+        line.setAttribute('role', 'row');
+        const cells = node('span', 'tv-outlook-days');
+        row.cells.forEach((state, i) => {
+          const cell = node('i', `tv-day tv-day-${state}`);
+          cell.title = `${days[i]} · ${DAY_LABELS[state]}`;
+          cell.append(
+            node(
+              'b',
+              '',
+              { outage: '!', degraded: '!', maintenance: '↻', operational: '✓', unknown: '?', none: '·' }[
+                state
+              ]
+            )
+          );
+          cells.append(cell);
+        });
+        line.append(
+          node('span', 'tv-outlook-name', row.service.name),
+          cells,
+          node('span', 'tv-outlook-uptime', uptimeText(row.uptime))
+        );
+        line
+          .querySelector('.tv-outlook-days')
+          .setAttribute('aria-label', row.cells.map(c => DAY_LABELS[c]).join(', '));
+        column.append(line);
+      }
+      grid.append(column);
+    }
+    content.append(lead, grid);
+  }
+  function aheadPage() {
+    const view = summary();
+    const items = agenda({ upcoming: view.upcoming, patchTuesday: news?.patchTuesday, events: BOARD_EVENTS });
+    if (!items.length) {
+      content.append(node('p', 'tv-outlook-lead', 'Nothing scheduled in the next three weeks.'));
+      return;
+    }
+    const list = node('ol', 'tv-agenda');
+    const KIND = { maintenance: 'Maintenance', patch: 'Patch', event: 'Date' };
+    let lastDay = '';
+    for (const item of items.slice(0, 9)) {
+      const day = new Date(item.at).toLocaleDateString([], {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: WARREN.timezone
+      });
+      const row = node('li', `tv-agenda-item tv-agenda-${item.kind}`);
+      const when = node('div', 'tv-agenda-when');
+      if (day !== lastDay) when.append(node('strong', '', day));
+      when.append(
+        node(
+          'span',
+          '',
+          item.allDay
+            ? until(new Date(item.at).toISOString(), Date.now(), WARREN.timezone)?.replace(
+                /^now$/,
+                'today'
+              ) || ''
+            : until(new Date(item.at).toISOString(), Date.now(), WARREN.timezone) || ''
+        )
+      );
+      lastDay = day;
+      const what = node('div', 'tv-agenda-what');
+      what.append(node('span', 'tv-agenda-kind', KIND[item.kind]), node('strong', '', item.title));
+      if (item.detail) what.append(node('span', '', item.detail));
+      row.append(when, what);
+      list.append(row);
+    }
+    content.append(list);
   }
 
   // The Signal Desk: vendor and security news from /api/news. Breaking stories come only from official and
@@ -1038,8 +1178,10 @@ export function initTV({ api, setAudioDuck }) {
       ? ['Launch control']
       : [])
   ];
+  const outlookPages = ['Reliability this week', 'Coming up'];
   const channelStep = id =>
     ({
+      outlook: SCENES.find(scene => scene.id === 'outlook').ms / outlookPages.length,
       services: servicePageDuration(SCENES.find(scene => scene.id === 'services').ms, pageCount()),
       weather: SCENES.find(scene => scene.id === 'weather').ms / weatherPages.length,
       network: 45000,
@@ -1047,15 +1189,17 @@ export function initTV({ api, setAudioDuck }) {
       news: SCENES.find(scene => scene.id === 'news').ms / newsPages.length
     })[id];
   function channelPages(id) {
-    return id === 'weather'
-      ? weatherPages
-      : id === 'network'
-        ? networkPages()
-        : id === 'services'
-          ? Array.from({ length: pageCount() }, (_, i) => `Issues page ${i + 1}`)
-          : id === 'news'
-            ? newsPages
-            : ['Local outages'];
+    return id === 'outlook'
+      ? outlookPages
+      : id === 'weather'
+        ? weatherPages
+        : id === 'network'
+          ? networkPages()
+          : id === 'services'
+            ? Array.from({ length: pageCount() }, (_, i) => `Issues page ${i + 1}`)
+            : id === 'news'
+              ? newsPages
+              : ['Local outages'];
   }
   function buildChannelProgress() {
     document.querySelectorAll('[data-tv-channel]').forEach(channel => {
@@ -1116,6 +1260,11 @@ export function initTV({ api, setAudioDuck }) {
             servicePage = i % pages.length;
             serviceTimelineSlot = i;
             changePage(services);
+          }
+          if (id === 'outlook') {
+            outlookPage = i % pages.length;
+            outlookDeadline = now + step;
+            changePage(outlook);
           }
           if (id === 'news') {
             newsPage = i % pages.length;
@@ -1896,6 +2045,8 @@ export function initTV({ api, setAudioDuck }) {
     weatherDeadline = Date.now() + channelStep('weather');
     newsPage = 0;
     newsDeadline = Date.now() + channelStep('news');
+    outlookPage = 0;
+    outlookDeadline = Date.now() + channelStep('outlook');
     screen.dataset.scene = scene.id;
     document.querySelectorAll('[data-tv-channel]').forEach(el => {
       el.classList.toggle('selected', el.dataset.tvChannel === scene.id);
@@ -1906,7 +2057,7 @@ export function initTV({ api, setAudioDuck }) {
     ribbon();
     deadline = Date.now() + scene.ms;
     buildChannelProgress();
-    changePage({ services, weather, power: outage, network: connection, news: newsDesk }[scene.id]);
+    changePage({ services, outlook, weather, power: outage, network: connection, news: newsDesk }[scene.id]);
     deadline = Date.now() + scene.ms;
     clearTimeout(timer);
     timer = setTimeout(next, scene.ms);
@@ -1936,6 +2087,11 @@ export function initTV({ api, setAudioDuck }) {
         changePage(services);
       }
     }
+    if (sceneId === 'outlook' && Date.now() >= outlookDeadline) {
+      outlookPage = (outlookPage + 1) % outlookPages.length;
+      outlookDeadline = Date.now() + channelStep('outlook');
+      changePage(outlook);
+    }
     if (sceneId === 'weather' && Date.now() >= weatherDeadline) weatherTurn();
     if (sceneId === 'news' && Date.now() >= newsDeadline) {
       newsPage = (newsPage + 1) % newsPages.length;
@@ -1943,6 +2099,8 @@ export function initTV({ api, setAudioDuck }) {
       changePage(newsDesk);
     }
     updatePageProgress();
+    watchdog();
+    paintIncident(); // keeps the banner's age current and brings it back when a snooze runs out
     const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     $('tv-next').textContent = $('tv-countdown').textContent =
       `Next channel in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -1958,9 +2116,122 @@ export function initTV({ api, setAudioDuck }) {
       timeZone: WARREN.timezone
     });
   }
+  // Incident-first mode: while a service is down the board stays on the Services channel instead of rotating.
+  let snooze = null,
+    pinnedBefore = false;
+  const incident = () => incidentState(summary(), snooze, Date.now());
+  function paintIncident(fresh = false) {
+    const state = incident(),
+      banner = $('tv-incident');
+    screen.dataset.incident = state.pinned ? (state.outages ? 'outage' : 'degraded') : '';
+    banner.hidden = !state.pinned;
+    if (state.pinned) {
+      const text = incidentBanner(summary());
+      banner.querySelector('.tv-incident-title').textContent = `Incident mode · ${text.headline}`;
+      banner.querySelector('.tv-incident-where').textContent = [text.where, text.open]
+        .filter(Boolean)
+        .join(' · ');
+    }
+    // A new incident takes over the screen at once; after that, people can still look around.
+    if (fresh && state.pinned && !pinnedBefore && active && sceneId !== 'services') {
+      sceneId = 'services';
+      draw();
+    }
+    pinnedBefore = state.pinned;
+  }
+  $('tv-incident-resume').addEventListener('click', () => {
+    snooze = snoozeFor(summary());
+    paintIncident();
+    wake();
+  });
+  // Stale data, a stuck page and burn-in: nobody is watching this screen, so it watches itself.
+  let lastTickAt = 0,
+    lastShiftAt = 0;
+  const reloadKey = 'signal:board-watchdog-reload';
+  function watchdog() {
+    const now = Date.now(),
+      freshness = dataFreshness(snapshot?.updatedAt, now),
+      bar = $('tv-stale');
+    bar.hidden = !(freshness.level === 'stale' || freshness.level === 'dead');
+    bar.dataset.level = freshness.level;
+    if (!bar.hidden)
+      bar.textContent =
+        freshness.level === 'dead'
+          ? `Status data is ${ageText(freshness.ageMs)} old · the connection may be down · reloading soon`
+          : `Status data is ${ageText(freshness.ageMs)} old · showing the last known state`;
+    let lastReloadAt = 0;
+    try {
+      lastReloadAt = Number(sessionStorage.getItem(reloadKey)) || 0;
+    } catch {}
+    const action = watchdogAction({ now, lastTickAt, freshness, lastReloadAt });
+    lastTickAt = now;
+    if (action === 'reload') {
+      try {
+        sessionStorage.setItem(reloadKey, String(now));
+      } catch {}
+      location.reload();
+    } else if (action === 'resync') {
+      void refreshPower();
+      void refreshWeather();
+      void refreshWatch();
+      void refreshNews();
+      void refreshClosings();
+      void refreshWeek();
+    }
+    // Burn-in protection: a few pixels of drift every five minutes, and a dim screen overnight.
+    if (now - lastShiftAt >= 60_000) {
+      lastShiftAt = now;
+      const { x, y } = pixelShift(now);
+      screen.style.setProperty('--tv-shift-x', `${x}px`);
+      screen.style.setProperty('--tv-shift-y', `${y}px`);
+      screen.classList.toggle(
+        'tv-afterhours',
+        afterHours(now, { timeZone: WARREN.timezone }) && !incident().pinned
+      );
+    }
+  }
+  // Readability options, saved in this browser or forced with ?display=large,contrast.
+  const displayKey = 'signal:board-display';
+  let display = [];
+  function paintDisplay() {
+    for (const id of DISPLAY_OPTIONS.map(o => o.id)) screen.classList.remove(...displayClasses([id]));
+    screen.classList.add(...displayClasses(display));
+    for (const button of document.querySelectorAll('#tv-display button'))
+      button.setAttribute('aria-pressed', String(display.includes(button.dataset.option)));
+    fitDisplay();
+  }
+  function loadDisplay() {
+    let stored = [];
+    try {
+      stored = JSON.parse(localStorage.getItem(displayKey) || '[]');
+    } catch {}
+    display = readDisplay(location.search, stored);
+    paintDisplay();
+  }
+  for (const option of DISPLAY_OPTIONS) {
+    const button = node('button', 'outline-button', option.label);
+    button.type = 'button';
+    button.dataset.option = option.id;
+    button.title = option.hint;
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+      display = toggleDisplay(display, option.id);
+      try {
+        localStorage.setItem(displayKey, JSON.stringify(display));
+      } catch {}
+      paintDisplay();
+      wake();
+    });
+    $('tv-display').append(button);
+  }
   function next() {
     const wasTest = powerTest;
     if (sceneId === 'network') rememberNextReport();
+    if (incident().pinned && !wasTest) {
+      sceneId = 'services';
+      draw();
+      return;
+    }
     const scenes = available(),
       at = scenes.findIndex(s => s.id === sceneId);
     sceneId = scenes[(at + 1) % scenes.length].id;
@@ -2011,7 +2282,8 @@ export function initTV({ api, setAudioDuck }) {
   // The board is designed at 1920×1080. Larger TVs and projectors scale the whole
   // layout up uniformly instead of showing 1080p-sized text in a narrow column.
   function fitDisplay() {
-    const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+    // Large text scales the whole layout up another 20%.
+    const scale = Math.min(innerWidth / 1920, innerHeight / 1080) * (display.includes('large') ? 1.2 : 1);
     screen.style.zoom = scale > 1.05 ? String(Math.round(scale * 100) / 100) : '';
   }
   addEventListener(
@@ -2026,6 +2298,9 @@ export function initTV({ api, setAudioDuck }) {
     if (active) return;
     fitDisplay();
     active = true;
+    lastTickAt = 0;
+    lastShiftAt = 0;
+    loadDisplay();
     diag.start();
     sound.start();
     sceneId = 'services';
@@ -2034,6 +2309,7 @@ export function initTV({ api, setAudioDuck }) {
     radioState();
     wake();
     draw();
+    paintIncident();
     ticker = setInterval(tick, 1000);
     void refreshPower();
     void refreshWeather();
@@ -2068,7 +2344,11 @@ export function initTV({ api, setAudioDuck }) {
     clearInterval(weatherRefresh);
     clearTimeout(idleTimer);
     clearTimeout(noticeTimer);
-    screen.classList.remove('tv-idle');
+    screen.classList.remove('tv-idle', 'tv-afterhours');
+    screen.dataset.incident = '';
+    $('tv-incident').hidden = true;
+    $('tv-stale').hidden = true;
+    pinnedBefore = false;
     $('tv-notifications').replaceChildren();
     clearTransition();
     radioHome.insertBefore(radio, radioAnchor.nextSibling);
@@ -2086,6 +2366,7 @@ export function initTV({ api, setAudioDuck }) {
       const result = boardChanges(previousStates, snapshot?.services || []);
       previousStates = result.next;
       announce(result.changes);
+      if (active) paintIncident(true);
     }
     if (
       'forecast' in data &&
@@ -2108,7 +2389,7 @@ export function initTV({ api, setAudioDuck }) {
     if ('network' in data) network = data.network;
     if ('snapshot' in data && active) paintTicker();
     if (active && sceneId !== 'power')
-      ({ services, weather, network: connection, news: newsDesk })[sceneId]();
+      ({ services, outlook, weather, network: connection, news: newsDesk })[sceneId]();
   }
   $('tv-test-power').addEventListener('click', () => {
     powerTest = true;

@@ -1,5 +1,5 @@
 import { STATIONS } from '../public/stations.js';
-import { HttpError, json } from './security.js';
+import { HttpError, json, upstream } from './security.js';
 export function parseRadioTitle(metadata, station) {
   const raw = metadata.match(/StreamTitle='([\s\S]*?)';/i)?.[1];
   if (!raw) return null;
@@ -19,17 +19,54 @@ export function parseRadioTitle(metadata, station) {
   if (parts.length === 2) [artist, song] = station?.songFirst ? [parts[1], parts[0]] : parts;
   return { title: artist && song ? `${artist} — ${song}` : title, artist, song };
 }
+const plain = value =>
+  String(value || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+// Cover art for the board, looked up by song and artist in Apple's public iTunes Search. It is optional and only
+// used when the first hit matches both names, so a wrong cover is never shown.
+export async function artworkFor(track, fetcher = fetch) {
+  if (!track?.artist || !track?.song) return null;
+  try {
+    const term = encodeURIComponent(`${track.artist} ${track.song}`);
+    const data = JSON.parse(
+      await upstream(`https://itunes.apple.com/search?media=music&entity=song&limit=3&term=${term}`, {
+        fetcher,
+        timeout: 2500,
+        limit: 64 * 1024
+      })
+    );
+    const hit = (data.results || []).find(
+      r =>
+        plain(r.trackName).startsWith(plain(track.song)) &&
+        (plain(r.artistName).includes(plain(track.artist)) ||
+          plain(track.artist).includes(plain(r.artistName)))
+    );
+    const url = hit?.artworkUrl100 && new URL(hit.artworkUrl100);
+    return url?.protocol === 'https:' && url.hostname.endsWith('.mzstatic.com')
+      ? url.href.replace(/\/\d+x\d+bb\./, '/300x300bb.')
+      : null;
+  } catch {
+    return null;
+  }
+}
 // A bounded ICY read, only while a listener is playing. Audio itself never passes through this Worker.
-export async function radioMetadata(id, fetcher = fetch, cache = globalThis.caches?.default) {
+export async function radioMetadata(
+  id,
+  fetcher = fetch,
+  cache = globalThis.caches?.default,
+  lookupArtwork = track => artworkFor(track)
+) {
   const station = STATIONS.find(x => x.id === id);
   if (!station) throw new HttpError(404, 'Unknown station');
-  const key = new Request(`https://signal-cache.invalid/radio-v2/${id}`);
+  const key = new Request(`https://signal-cache.invalid/radio-v3/${id}`);
   const hit = cache && (await cache.match(key));
   if (hit) return hit.json();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6500);
   let reader;
-  let result = { station: id, title: null, available: false };
+  let result = { station: id, title: null, available: false, artwork: null };
   try {
     let target = station.metadataStream || station.stream;
     let response;
@@ -85,6 +122,7 @@ export async function radioMetadata(id, fetcher = fetch, cache = globalThis.cach
     if (reader) await reader.cancel().catch(() => {});
     clearTimeout(timer);
   }
+  if (result.available) result.artwork = await lookupArtwork(result);
   if (cache) await cache.put(key, json(result, 200, { 'Cache-Control': 'public, max-age=30' }));
   return result;
 }

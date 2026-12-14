@@ -440,7 +440,7 @@ test('radio metadata reads an ICY block and cancels the audio stream', async () 
       }),
       { headers: { 'icy-metaint': '16' } }
     );
-  const result = await radioMetadata('river', mock, null);
+  const result = await radioMetadata('river', mock, null, () => null);
   assert.equal(result.title, 'Artist — Song');
   assert.equal(cancelled, true);
 });

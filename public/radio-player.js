@@ -7,11 +7,13 @@ export class RadioRecovery {
       clearTimer = clearTimeout,
       onConnecting = () => {},
       onPlaying = () => {},
+      onGiveUp = () => {},
       signal
     } = {}
   ) {
     this.onConnecting = onConnecting;
     this.onPlaying = onPlaying;
+    this.onGiveUp = onGiveUp;
     this.audio = audio;
     this.onState = onState;
     this.setTimer = (fn, ms) => setTimer(fn, ms);
@@ -113,6 +115,7 @@ export class RadioRecovery {
     if (this.attempt >= 3) {
       this.stop();
       this.onState('Stream unavailable · retry or open station');
+      this.onGiveUp();
       return;
     }
     this.attempt++;

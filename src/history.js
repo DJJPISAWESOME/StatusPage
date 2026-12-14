@@ -65,7 +65,7 @@ export class History {
   prune(now = Date.now()) {
     this.sql.exec('DELETE FROM intervals WHERE end_ms IS NOT NULL AND end_ms < ?', now - RETENTION_MS);
   }
-  query({ service = '', days = 7, status = '', before = 0 } = {}, now = Date.now()) {
+  query({ service = '', days = 7, status = '', before = 0, daily = false } = {}, now = Date.now()) {
     const since = now - days * 86400000;
     const clauses = ['start_ms<=?', 'COALESCE(end_ms,last_seen_ms+ttl_ms)>?'];
     const args = [now, since];
@@ -106,9 +106,37 @@ export class History {
       rows,
       nextCursor: found.length > 100 ? rows.at(-1).id : null,
       totals,
+      ...(daily ? { daily: this.daily(days, now) } : {}),
       since,
       until: now,
       retentionDays: 30
     };
+  }
+  // Time per state in each of the last `days` 24-hour buckets (the newest ends now), for every service:
+  // { [service_id]: [{ operational: ms, outage: ms, … }, …] }, oldest bucket first. Gaps stay uncounted.
+  daily(days = 7, now = Date.now()) {
+    const day = 86400000,
+      since = now - days * day,
+      result = {};
+    const rows = this.sql.exec(
+      'SELECT service_id,status,start_ms,COALESCE(end_ms,last_seen_ms+ttl_ms) AS stop_ms FROM intervals WHERE start_ms<=? AND COALESCE(end_ms,last_seen_ms+ttl_ms)>?',
+      now,
+      since
+    );
+    for (const row of rows) {
+      const buckets = (result[row.service_id] ||= Array.from({ length: days }, () => ({})));
+      const from = Math.max(row.start_ms, since),
+        to = Math.min(row.stop_ms, now);
+      for (let i = Math.max(0, Math.floor((from - since) / day)); i < days; i++) {
+        const lo = Math.max(from, since + i * day),
+          hi = Math.min(to, since + (i + 1) * day);
+        if (hi <= lo) {
+          if (lo >= to) break;
+          continue;
+        }
+        buckets[i][row.status] = (buckets[i][row.status] || 0) + (hi - lo);
+      }
+    }
+    return result;
   }
 }

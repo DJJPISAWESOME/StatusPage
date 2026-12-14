@@ -2857,3 +2857,351 @@
     font-size: 13px;
   }
 }
+
+/* ---- Incident mode, stale-data bar, display options, burn-in shift and the Outlook channel ---- */
+/* Not the header or dock themselves: a transform would trap the fixed control bar inside them. */
+.tv-board > .tv-content,
+.tv-header > :not(.tv-actions),
+#tv-radio-dock > * {
+  translate: var(--tv-shift-x, 0) var(--tv-shift-y, 0);
+}
+.tv-board.tv-afterhours {
+  filter: brightness(0.55);
+}
+.tv-incident {
+  z-index: 3;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 4vw;
+  background: linear-gradient(90deg, #5a1119, #3b0d14);
+  border-bottom: 3px solid var(--bad);
+  color: #fff;
+}
+.tv-board[data-incident='degraded'] .tv-incident {
+  background: linear-gradient(90deg, #5a4210, #3b2c0a);
+  border-bottom-color: var(--warn);
+}
+.tv-incident-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--bad);
+  color: #1a0508;
+  font-size: 26px;
+  font-weight: 800;
+  animation: tv-incident-pulse 2s ease-in-out infinite;
+}
+.tv-board[data-incident='degraded'] .tv-incident-icon {
+  background: var(--warn);
+}
+.tv-incident > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 18px;
+}
+.tv-incident-title {
+  font-size: clamp(20px, 1.8vw, 32px);
+  letter-spacing: 0.01em;
+}
+.tv-incident-where {
+  font-size: clamp(16px, 1.4vw, 24px);
+  color: #ffd9dc;
+}
+.tv-incident .outline-button {
+  flex: none;
+  color: #fff;
+  border-color: #ffffff88;
+}
+.tv-board[data-incident] {
+  box-shadow: inset 0 0 0 4px #f8717155;
+}
+.tv-board[data-incident='degraded'] {
+  box-shadow: inset 0 0 0 4px #fbbf2455;
+}
+.tv-board[data-incident=''] {
+  box-shadow: none;
+}
+@keyframes tv-incident-pulse {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-incident-icon {
+    animation: none;
+  }
+}
+.tv-stale {
+  z-index: 3;
+  flex: none;
+  padding: 6px 4vw;
+  background: #4a3a0b;
+  border-bottom: 2px solid var(--warn);
+  color: #ffe9a8;
+  font-size: clamp(15px, 1.3vw, 22px);
+  text-align: center;
+}
+.tv-stale[data-level='dead'] {
+  background: #5a1119;
+  border-bottom-color: var(--bad);
+  color: #ffd9dc;
+}
+.tv-display {
+  position: absolute;
+  z-index: 6;
+  right: 4vw;
+  bottom: 96px;
+  display: flex;
+  gap: 8px;
+  transition: opacity 0.3s;
+}
+.tv-display .outline-button[aria-pressed='true'] {
+  background: var(--mc-accent);
+  color: #04202b;
+  border-color: var(--mc-accent);
+}
+.tv-idle .tv-display {
+  opacity: 0;
+  pointer-events: none;
+}
+.tv-idle .tv-display:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Display options */
+.tv-board.tv-opt-contrast {
+  --mc-bg: #000;
+  --mc-ink: #fff;
+  --mc-muted: #f2f2f2;
+  --tv-ink: #fff;
+  --tv-muted: #f2f2f2;
+  --tv-gold: #ffe14d;
+  --mc-line: #fff;
+  --ok: #4dff9e;
+  --warn: #ffe14d;
+  --bad: #ff6b6b;
+  --maint: #7cc4ff;
+  --unk: #e6e6e6;
+  --nodata: #8a8a8a;
+  background: #000;
+}
+.tv-board.tv-opt-contrast :is(.tv-header, #tv-radio-dock, .tv-note, .mc-layer, .tv-issue, .tv-tile) {
+  background: #000;
+  border-color: #fff;
+}
+.tv-board.tv-opt-contrast :focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+}
+/* Okabe-Ito colors stay distinct for the common kinds of color blindness; status icons already differ in shape. */
+.tv-board.tv-opt-colorblind {
+  --ok: #56b4e9;
+  --warn: #f0e442;
+  --bad: #e69f00;
+  --maint: #cc79a7;
+  --unk: #b8b8b8;
+}
+.tv-board.tv-opt-colorblind .tv-outage,
+.tv-board.tv-opt-colorblind .tv-day-outage {
+  --status: #e69f00;
+}
+.tv-board.tv-opt-colorblind .tv-degraded {
+  --status: #f0e442;
+}
+.tv-board.tv-opt-colorblind .tv-operational {
+  --status: #56b4e9;
+}
+.tv-board.tv-opt-colorblind .tv-maintenance {
+  --status: #cc79a7;
+}
+.tv-board.tv-opt-colorblind .tv-day-outage b {
+  text-decoration: underline;
+}
+
+/* The Outlook channel */
+.tv-outlook-lead {
+  flex: none;
+  margin: 0;
+  font-size: clamp(18px, 1.7vw, 30px);
+  color: var(--tv-ink);
+}
+.tv-outlook-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.4vw;
+  align-content: start;
+}
+.tv-outlook-column {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tv-outlook-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.6em;
+  align-items: center;
+  gap: 14px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: clamp(14px, 1.15vw, 21px);
+}
+.tv-outlook-row.tv-outlook-bad {
+  background: #ffffff10;
+}
+.tv-outlook-head {
+  color: var(--tv-muted);
+  font-size: clamp(12px, 0.9vw, 16px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.tv-outlook-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-outlook-uptime {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tv-outlook-days {
+  display: flex;
+  gap: 4px;
+}
+.tv-outlook-days > i {
+  width: 1.9em;
+  text-align: center;
+  font-style: normal;
+}
+.tv-day {
+  display: grid;
+  place-items: center;
+  height: 1.55em;
+  border-radius: 4px;
+  background: var(--nodata);
+  color: #0b1220;
+  font-size: 0.85em;
+}
+.tv-day b {
+  font-weight: 800;
+}
+.tv-day-operational {
+  background: var(--ok);
+}
+.tv-day-degraded {
+  background: var(--warn);
+}
+.tv-day-outage {
+  background: var(--bad);
+}
+.tv-day-maintenance {
+  background: var(--maint);
+}
+.tv-day-unknown {
+  background: var(--unk);
+}
+.tv-day-none {
+  background: transparent;
+  border: 1px dashed var(--nodata);
+  color: var(--nodata);
+}
+.tv-agenda {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tv-agenda-item {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.32fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 10px 16px;
+  border-left: 5px solid var(--maint);
+  border-radius: 6px;
+  background: #ffffff0d;
+}
+.tv-agenda-patch {
+  border-left-color: var(--warn);
+}
+.tv-agenda-event {
+  border-left-color: var(--mc-accent);
+}
+.tv-agenda-when {
+  display: flex;
+  flex-direction: column;
+  min-height: 1.2em;
+  font-size: clamp(14px, 1.2vw, 22px);
+  color: var(--tv-muted);
+}
+.tv-agenda-when strong {
+  color: var(--tv-ink);
+}
+.tv-agenda-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-size: clamp(16px, 1.45vw, 26px);
+  min-width: 0;
+}
+.tv-agenda-kind {
+  font-size: 0.6em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tv-muted);
+}
+
+/* Now playing in the board's radio bar */
+.radio-now {
+  display: none;
+}
+.board-mode #tv-radio-dock .radio-bar[data-track='true'][data-playing='true'] .radio-now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1.4;
+}
+.board-mode #tv-radio-dock .radio-bar[data-track='true'][data-playing='true'] #radio-state,
+.board-mode #tv-radio-dock .radio-bar[data-track='true'][data-playing='true'] .radio-art {
+  display: none;
+}
+.radio-now img {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+}
+.radio-now > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.radio-now strong {
+  font-size: clamp(18px, 1.7vw, 30px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.radio-now span {
+  font-size: clamp(14px, 1.2vw, 22px);
+  color: var(--tv-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -51,7 +51,7 @@ try {
   assert.equal(await page.locator('.service-card').count(), fixtureStatus().services.length);
   await page.locator('#services-more').click();
   assert.match(await page.locator('#location-name').innerText(), /Providence/);
-  assert.equal(await page.locator('#station option').count(), 4);
+  assert.equal(await page.locator('#station option').count(), 5);
   assert.equal(await page.locator('#station').inputValue(), 'river');
   // Closings: the East Bay delay first, then the rest, above the news.
   await page.locator('#closings:not([hidden])').waitFor();
@@ -298,6 +298,17 @@ try {
   await page.waitForFunction(() => !document.fullscreenElement);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.locator('#board').click();
+  // This test moves the clock almost an hour ahead, which the watchdog would treat as dead data and reload the
+  // page for. A reload that "just happened" keeps it quiet.
+  await page.evaluate(() =>
+    sessionStorage.setItem('signal:board-watchdog-reload', String(Date.now() + 24 * 3600 * 1000))
+  );
+  // The fixture has an outage, so the board starts in incident mode: it stays on Services and says why.
+  await page.locator('#tv-incident:not([hidden])').waitFor();
+  assert.match(await page.locator('#tv-incident').innerText(), /Incident mode · 1 outage/);
+  assert.equal(await page.locator('#tv-board').getAttribute('data-incident'), 'outage');
+  await page.locator('#tv-skip').press('Enter');
+  assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'services', 'rotation is paused');
   await page.getByRole('button', { name: 'Next issue', exact: true }).click();
   assert.equal(await page.locator('#tv-content .tv-tile').count(), fixtureStatus().services.length);
   assert.equal(
@@ -411,6 +422,23 @@ try {
   await page.screenshot({ path: 'artifacts/board-notification.png', animations: 'disabled' });
   await page.getByRole('button', { name: 'Dismiss service update', exact: true }).click();
   await page.locator('.tv-notice').waitFor({ state: 'detached' }); // Keep the status fixture stable during channel navigation.
+  // Rotation resumes only after a person snoozes incident mode.
+  if (await page.locator('#tv-incident').isVisible())
+    await page.locator('#tv-incident-resume').press('Enter');
+  await page.locator('#tv-incident[hidden]').waitFor({ state: 'attached' });
+  await page.locator('#tv-skip').press('Enter');
+  await page.waitForFunction(
+    expected => document.getElementById('tv-board').dataset.scene === expected,
+    'outlook'
+  );
+  await page.locator('#tv-content .tv-outlook-row').first().waitFor();
+  assert.ok(
+    (await page.locator('#tv-content .tv-day').count()) >= 34 * 7,
+    'a cell for every service and day'
+  );
+  assert.match(await page.locator('#tv-content .tv-outlook-lead').innerText(), /clean week/);
+  if (await page.locator('#tv-incident').isVisible())
+    await page.locator('#tv-incident-resume').press('Enter');
   await page.locator('#tv-skip').press('Enter');
   await page.waitForFunction(
     expected => document.getElementById('tv-board').dataset.scene === expected,
@@ -438,7 +466,9 @@ try {
   }
   assert.equal(await page.locator('#tv-board').getAttribute('data-scene'), 'power');
   await page.keyboard.press('Shift');
-  for (const expectedChannel of ['network', 'news', 'services', 'weather']) {
+  for (const expectedChannel of ['network', 'news', 'services', 'outlook', 'weather']) {
+    if (await page.locator('#tv-incident').isVisible())
+      await page.locator('#tv-incident-resume').press('Enter');
     await page.locator('#tv-skip').press('Enter');
     await page.waitForFunction(
       expected => document.getElementById('tv-board').dataset.scene === expected,
@@ -535,6 +565,8 @@ try {
     await page.locator('#tv-content .tv-hour[aria-current=time]').getAttribute('data-hour'),
     String(hourStart + 3600)
   );
+  if (await page.locator('#tv-incident').isVisible())
+    await page.locator('#tv-incident-resume').press('Enter');
   await page.locator('#tv-skip').press('Enter');
   await page.waitForFunction(
     expected => document.getElementById('tv-board').dataset.scene === expected,
@@ -565,6 +597,8 @@ try {
     true
   );
   await page.screenshot({ path: 'artifacts/board-power.png', animations: 'disabled' });
+  if (await page.locator('#tv-incident').isVisible())
+    await page.locator('#tv-incident-resume').press('Enter');
   await page.locator('#tv-skip').press('Enter');
   await page.waitForFunction(
     expected => document.getElementById('tv-board').dataset.scene === expected,
@@ -676,6 +710,8 @@ try {
     () => document.querySelector('.tv-power-count')?.textContent === '0 customers affected'
   );
   assert.match(await page.locator('#tv-content > .tv-heading .tv-subtitle').innerText(), /TEST VIEW/);
+  if (await page.locator('#tv-incident').isVisible())
+    await page.locator('#tv-incident-resume').press('Enter');
   await page.locator('#tv-skip').press('Enter');
   await page.waitForFunction(() => document.getElementById('tv-board').dataset.scene === 'network');
   await page.locator('#tv-exit').click();
