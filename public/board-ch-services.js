@@ -103,6 +103,15 @@ export function createServicesChannel(core) {
       )
     );
     verdict.append(icon, words);
+    // Five big numbers you can read from across the room.
+    const tally = node('ul', 'mc-tally');
+    tally.setAttribute('aria-label', 'Services by state');
+    for (const state of ['outage', 'degraded', 'maintenance', 'unknown', 'operational']) {
+      const item = node('li', `mc-tally-${state}${view.counts[state] ? '' : ' mc-tally-zero'}`);
+      item.append(node('b', '', String(view.counts[state] || 0)), node('span', '', names[state]));
+      tally.append(item);
+    }
+    verdict.append(tally);
     if (pageCount() > 1) {
       const paging = node('div', 'tv-paging');
       const previous = node('button', '', '←');
@@ -131,7 +140,20 @@ export function createServicesChannel(core) {
       const row = node('section', `mc-layer${worst ? ` mc-layer-hot tv-${worst}` : ''}`);
       row.dataset.layer = layer.id;
       const head = node('header', 'mc-layer-head');
-      head.append(node('h2', '', layer.name), node('small', '', layer.detail));
+      const healthy = members.filter(service => status(service) === 'operational').length;
+      head.title = layer.detail;
+      head.append(node('h2', '', layer.name));
+      const meter = node('div', 'mc-meter');
+      meter.setAttribute('aria-hidden', 'true');
+      for (const service of members) meter.append(node('i', `tv-${status(service)}`));
+      head.append(
+        meter,
+        node(
+          'strong',
+          `mc-layer-count${healthy === members.length ? ' mc-count-ok' : ''}`,
+          `${healthy} of ${members.length} operational`
+        )
+      );
       row.append(head);
       const chips = node('ul', 'mc-chips-row');
       for (const service of members) {
@@ -140,7 +162,8 @@ export function createServicesChannel(core) {
         const dot = node('i', 'mc-dot', STATUS_ICON[state]);
         dot.setAttribute('aria-hidden', 'true');
         const history = weekBar(service.id);
-        chip.append(dot, node('span', 'tv-tile-name', service.name), history.bar);
+        chip.append(dot, node('span', 'tv-tile-name', service.name));
+        if (state !== 'operational') chip.append(history.bar);
         chip.title = `${names[state]}${history.label ? ` · 7 days ${history.label}` : ''}${service.incidents?.[0]?.title ? ` · ${service.incidents[0].title}` : ''}`;
         chips.append(chip);
       }
@@ -154,14 +177,9 @@ export function createServicesChannel(core) {
         ? affected.map(lead).join(' · ')
         : unknown.length
           ? `${unknown.map(s => s.name).join(', ')} unconfirmed · others operational`
-          : `All ${members.length} operational`;
-      row.append(
-        node(
-          'p',
-          `mc-layer-why${affected.length ? '' : unknown.length ? ' mc-why-unknown' : ' mc-why-ok'}`,
-          summaryText
-        )
-      );
+          : '';
+      if (summaryText)
+        row.append(node('p', `mc-layer-why${affected.length ? '' : ' mc-why-unknown'}`, summaryText));
       stack.append(row);
     }
     stack.append(
@@ -169,7 +187,7 @@ export function createServicesChannel(core) {
         'p',
         'mc-foot',
         store.week
-          ? 'Layers show where trouble sits, not proven cause. Bars under each name: the last 7 days.'
+          ? 'Layers show where trouble sits, not proven cause. Bars under a name: its last 7 days.'
           : 'Layers show where trouble sits, not proven cause. Loading 7-day history…'
       )
     );

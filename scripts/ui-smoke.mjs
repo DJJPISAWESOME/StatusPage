@@ -234,9 +234,11 @@ try {
   );
   assert.equal(await page.locator('#tv-content .mc-layer-hot').count(), 3);
   assert.match(
-    await page.locator('#tv-content .mc-layer[data-layer=apps] .mc-layer-why').innerText(),
-    /All 8 operational/
+    await page.locator('#tv-content .mc-layer[data-layer=apps] .mc-layer-count').innerText(),
+    /8 of 8 operational/
   );
+  assert.equal(await page.locator('#tv-content .mc-tally li').count(), 5);
+  assert.equal(await page.locator('#tv-content .mc-tally-outage b').innerText(), '1');
   assert.equal(await page.locator('#tv-content .mc-queue button').count(), 4);
   assert.match(
     await page.locator('#tv-content .tv-verdict .tv-title').innerText(),
