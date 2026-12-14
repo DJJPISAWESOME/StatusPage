@@ -42,3 +42,20 @@ jobs:
         with:
           name: browser-${{ matrix.browser }}
           path: artifacts/*.png
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:visual
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: visual-diffs
+          path: artifacts/visual/*.png
